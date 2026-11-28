@@ -7,6 +7,10 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
 
 ROOT = Path(SPECPATH).parent
+# collect_submodules("app.…") imports the package before Analysis sets pathex. Run as
+# "python -m PyInstaller" the repository is already on sys.path; run as "pyinstaller"
+# (CI) it is not, and the Studio would silently be left out of the build.
+sys.path.insert(0, str(ROOT))
 
 datas = [
     (str(ROOT / "app" / "assets"), "app/assets"),
@@ -50,6 +54,12 @@ excludes = [
     "PySide6.QtLabsStyleKit",
 ]
 
+# The Studio is imported only when it is used (see app/features.py): list all of it,
+# and stop here rather than build an app without it.
+studio_modules = collect_submodules("app.studio") + collect_submodules("app.ui.studio") + ["app.ui.i18n_studio"]
+if "app.studio.engine_marker" not in studio_modules or "app.ui.studio.window" not in studio_modules:
+    raise SystemExit("The Studio modules were not found: run from the repository root")
+
 a = Analysis(
     [str(ROOT / "main.py")],
     pathex=[str(ROOT)],
@@ -57,7 +67,7 @@ a = Analysis(
     datas=datas,
     # The Studio is imported only when it is used (see app/features.py): list all of it.
     hiddenimports=collect_submodules("uvicorn") + collect_submodules("websockets")
-    + collect_submodules("app.studio") + collect_submodules("app.ui.studio") + ["app.ui.i18n_studio"],
+    + studio_modules,
     excludes=excludes,
     noarchive=False,
 )
