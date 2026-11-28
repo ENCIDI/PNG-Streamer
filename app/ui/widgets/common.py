@@ -1,13 +1,15 @@
 from typing import Callable, Optional
 
 from PySide6.QtCore import Property, QEasingCurve, QPointF, QPropertyAnimation, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QColorDialog,
     QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QSizePolicy,
     QSlider,
     QSpinBox,
@@ -331,3 +333,261 @@ class StatusPill(QWidget):
         p.drawEllipse(center, 3.5, 3.5)
         p.setPen(theme.color(base))
         p.drawText(QRectF(30, 0, self.width() - 30, self.height()), Qt.AlignVCenter, self._text)
+
+
+class ColorButton(QPushButton):
+    """A color swatch with its hex code; a click opens the color picker."""
+
+    colorChanged = Signal(str)
+
+    def __init__(self, color: str = "#FFFFFF"):
+        super().__init__()
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumHeight(36)
+        self._color = color
+        self._title = ""
+        self.clicked.connect(self._pick)
+
+    def color(self) -> str:
+        return self._color
+
+    def set_color(self, color: str) -> None:
+        self._color = QColor(color).name().upper() if QColor(color).isValid() else self._color
+        self.update()
+
+    def set_title(self, title: str) -> None:
+        self._title = title
+
+    def _pick(self) -> None:
+        chosen = QColorDialog.getColor(QColor(self._color), self.window(), self._title)
+        if chosen.isValid() and chosen.name().upper() != self._color:
+            self.set_color(chosen.name())
+            self.colorChanged.emit(self._color)
+
+    def sizeHint(self) -> QSize:
+        return QSize(120, 36)
+
+    def paintEvent(self, event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        hover = self.underMouse() and self.isEnabled()
+        p.setPen(QPen(theme.color(theme.BORDER_HOVER if hover else theme.BORDER_STRONG), 1))
+        p.setBrush(theme.color(theme.SURFACE_2))
+        p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 10, 10)
+        swatch = QRectF(8, (self.height() - 20) / 2, 20, 20)
+        p.setPen(QPen(theme.color(theme.BORDER_HOVER), 1))
+        p.setBrush(QColor(self._color))
+        p.drawRoundedRect(swatch, 5, 5)
+        p.setPen(theme.color(theme.TEXT if self.isEnabled() else theme.FAINT))
+        p.setFont(theme.mono_font(9))
+        p.drawText(QRectF(swatch.right() + 8, 0, self.width() - swatch.right() - 12, self.height()),
+                   Qt.AlignVCenter | Qt.AlignLeft, self._color)
+
+
+class Segmented(QFrame):
+    """A few mutually exclusive choices side by side (the app's segmented control)."""
+
+    changed = Signal(object)
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("segmented")
+        self._layout = QHBoxLayout(self)
+        self._layout.setContentsMargins(3, 3, 3, 3)
+        self._layout.setSpacing(2)
+        self._buttons: list = []
+
+    def set_options(self, options, current=None) -> None:
+        """options: (text, data) pairs."""
+        clear_layout(self._layout)
+        self._buttons = []
+        for text, data in options:
+            button = QPushButton(text)
+            button.setObjectName("segment")
+            button.setCheckable(True)
+            button.setCursor(Qt.PointingHandCursor)
+            button.setProperty("data", data)
+            button.clicked.connect(lambda _=False, d=data: self._choose(d))
+            self._layout.addWidget(button, 1)
+            self._buttons.append(button)
+        self.set_value(current)
+
+    def value(self):
+        return next((b.property("data") for b in self._buttons if b.isChecked()), None)
+
+    def set_value(self, data) -> None:
+        for button in self._buttons:
+            button.setChecked(button.property("data") == data)
+
+    def _choose(self, data) -> None:
+        self.set_value(data)  # a click on the chosen one keeps it chosen
+        self.changed.emit(data)
+
+
+class ElidedLabel(QLabel):
+    """One line of secondary text that gives way when room is short: cut with "…",
+    the whole text in the tooltip. Takes no minimum width, so it never pushes the
+    controls beside it out of view."""
+
+    def __init__(self, text: str = "", object_name: str = "faint"):
+        super().__init__()
+        self.setObjectName(object_name)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self._full = ""
+        self.set_full_text(text)
+
+    def set_full_text(self, text: str) -> None:
+        self._full = text
+        self._elide()
+
+    def full_text(self) -> str:
+        return self._full
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt API
+        return QSize(0, super().minimumSizeHint().height())
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
+        return QSize(self.fontMetrics().horizontalAdvance(self._full) + 4, super().sizeHint().height())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self) -> None:
+        shown = self.fontMetrics().elidedText(self._full, Qt.ElideRight, max(0, self.width()))
+        if shown != self.text():
+            self.setText(shown)
+        self.setToolTip(self._full if shown != self._full else "")
+
+
+class ElidedButton(QPushButton):
+    """A button with an icon and a label that gives way in a narrow panel: the label
+    is cut with "…", and with no room left only the icon stays (the label moves to
+    the tooltip). Never narrower than its icon, so it is never cut off itself."""
+
+    def __init__(self, text: str = "", parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        # a push button never goes below its full text by default; this one may
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self._full = ""
+        self._tip = ""
+        self.set_full_text(text)
+
+    def set_full_text(self, text: str) -> None:
+        self._full = text.strip()
+        self._fit()
+
+    def full_text(self) -> str:
+        return self._full
+
+    def setToolTip(self, tip: str) -> None:  # noqa: N802 - Qt API
+        self._tip = tip
+        self._fit()
+
+    def _chrome(self) -> int:
+        """Room the button needs besides its text: padding, borders and the icon."""
+        icon = self.iconSize().width() + 6 if not self.icon().isNull() else 0
+        return 32 + icon
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt API
+        hint = super().minimumSizeHint()
+        return QSize(self._chrome() if not self.icon().isNull() else min(hint.width(), 60), hint.height())
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
+        width = self._chrome() + self.fontMetrics().horizontalAdvance(self._full) + 4
+        return QSize(width, super().sizeHint().height())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self) -> None:
+        room = self.width() - self._chrome()
+        shown = self.fontMetrics().elidedText(self._full, Qt.ElideRight, max(0, room))
+        if not self.icon().isNull() and shown != self._full and room < 110:
+            shown = ""  # a short stub like "Pla…" reads worse than the icon alone
+        text = (" " + shown) if shown and not self.icon().isNull() else shown
+        if text != self.text():
+            super().setText(text)
+        cut = shown != self._full
+        tip = self._tip
+        if cut and self._full not in tip:
+            tip = f"{self._full} — {tip}" if tip else self._full
+        super().setToolTip(tip)
+
+
+class Caption(QLabel):
+    """A field's caption: on one line while there is room, wrapped at the spaces when the
+    panel gets narrow (never narrower than its longest word, never wider than `widest`)."""
+
+    def __init__(self, text: str = "", widest: int = 140, object_name: str = "muted"):
+        super().__init__(text)
+        self.setObjectName(object_name)
+        self.setWordWrap(True)
+        self._widest = widest
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
+        width = min(self.fontMetrics().horizontalAdvance(self.text()) + 2, self._widest)
+        return QSize(width, self.heightForWidth(width))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt API
+        words = self.text().split() or [""]
+        width = min(max(self.fontMetrics().horizontalAdvance(w) for w in words) + 2, self._widest)
+        return QSize(width, self.heightForWidth(width))
+
+
+def paint_badge(p: QPainter, right: float, center_y: float, text: str, ink: str, fill: str) -> float:
+    """A small rounded tag ("BETA") ending at x = `right`; returns its width."""
+    font = theme.font(7, QFont.Bold)
+    font.setLetterSpacing(QFont.AbsoluteSpacing, 0.8)
+    p.save()
+    p.setFont(font)
+    metrics = p.fontMetrics()
+    width = metrics.horizontalAdvance(text) + 12
+    height = metrics.height() + 2
+    rect = QRectF(right - width, center_y - height / 2, width, height)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(theme.color(fill))
+    p.drawRoundedRect(rect, height / 2, height / 2)
+    p.setPen(theme.color(ink))
+    p.drawText(rect, Qt.AlignCenter, text)
+    p.restore()
+    return width
+
+
+def badge_width(text: str) -> int:
+    from PySide6.QtGui import QFontMetrics
+
+    font = theme.font(7, QFont.Bold)
+    font.setLetterSpacing(QFont.AbsoluteSpacing, 0.8)
+    return QFontMetrics(font).horizontalAdvance(text) + 12
+
+
+class BadgeButton(QPushButton):
+    """A button with a small tag at its right edge ("BETA"). The room for the tag is
+    kept free (padding), so the label and the tag never overlap."""
+
+    def __init__(self, padding: int = 12, fill: str = "", ink: str = ""):
+        super().__init__()
+        self._badge = ""
+        self._padding = padding
+        self._fill = fill or theme.WARNING
+        self._ink = ink or theme.ACCENT_INK
+
+    def set_badge(self, text: str, tip: str = "") -> None:
+        self._badge = text.upper()
+        if tip:
+            self.setToolTip(tip)
+        room = badge_width(self._badge) + self._padding + 8 if self._badge else self._padding
+        name = self.objectName()
+        selector = f"QPushButton#{name}" if name else "QPushButton"
+        self.setStyleSheet(f"{selector} {{ padding-right: {room}px; }}")
+        self.updateGeometry()
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self._badge:
+            p = QPainter(self)
+            paint_badge(p, self.width() - self._padding, self.height() / 2, self._badge, self._ink, self._fill)

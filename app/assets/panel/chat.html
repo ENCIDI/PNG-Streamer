@@ -4,20 +4,36 @@
 <meta charset="utf-8" />
 <title>PNG Streamer chat</title>
 <style>
+  @font-face { font-family: "Inter"; src: url("/chat/fonts/Inter-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Inter"; src: url("/chat/fonts/Inter-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Inter"; src: url("/chat/fonts/Inter-SemiBold.ttf"); font-weight: 600 900; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
-  :root { --font: __FONT__px; --bg: __BG__; }
-  body { font: 600 var(--font)/1.35 Inter, "Segoe UI", system-ui, sans-serif; color: #fff; }
-  /* Anchored to the bottom: when there are too many messages the oldest go off the top. */
-  #list { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; }
-  .msg { margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: rgba(13, 14, 18, var(--bg));
-    text-shadow: 0 1px 2px rgba(0,0,0,.6); word-wrap: break-word; max-width: 100%;
+  :root { --font: 20px; --family: Inter; --text: #fff; --bg: rgba(13, 14, 18, .72); --radius: 12px; --emote: 1.5em;
+    --shift-in: 10px; --shift-out: -12px; }
+  body { font: 600 var(--font)/1.35 var(--family), "Segoe UI", system-ui, sans-serif; color: var(--text); }
+  /* Anchored to the bottom (or the top): when there are too many messages the oldest go off the far edge. */
+  #list { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column;
+    align-items: flex-start; gap: 8px; }
+  .down #list { top: 12px; bottom: auto; flex-direction: column-reverse; --shift-in: -10px; }
+  .right #list { align-items: flex-end; }
+  .right .msg { text-align: right; }
+  .full #list { align-items: stretch; }
+  .right { --shift-out: 12px; }
+  .msg { padding: 8px 12px; border-radius: var(--radius); background: var(--bg);
+    text-shadow: 0 1px 2px rgba(0,0,0,.6); word-wrap: break-word; max-width: 100%; box-sizing: border-box;
     animation: in .25s ease-out; transition: opacity .6s ease, transform .6s ease; }
-  .msg.out { opacity: 0; transform: translateX(-12px); }
+  .flat .msg { text-shadow: none; }
+  .msg.out { opacity: 0; transform: translateX(var(--shift-out)); }
+  .fade .msg { animation-name: fade; }
+  .fade .msg.out { transform: none; }
+  .still .msg { animation: none; transition: none; }
   .msg b { font-weight: 800; }
-  .msg img { height: 1.5em; vertical-align: middle; margin: -3px 1px; }
+  .plain .msg b { color: inherit !important; }
+  .msg img { height: var(--emote); vertical-align: middle; margin: -3px 1px; }
   .em { position: relative; display: inline-block; vertical-align: middle; }
   .em img.zw { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; }
-  @keyframes in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes in { from { opacity: 0; transform: translateY(var(--shift-in)); } to { opacity: 1; transform: none; } }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 </style>
 </head>
 <body>
@@ -31,10 +47,24 @@ function appendEmote(row, f) {
   if (f.zero_width && last && last.classList && last.classList.contains("em")) { img.className = "zw"; last.append(img); return; }
   const box = document.createElement("span"); box.className = "em"; box.append(img); row.append(box);
 }
-let MAX = __MAX__, FADE = __FADE__ * 1000;
+let MAX = 12, FADE = 45000, STILL = false;
 function applyStyle(s) {
-  document.documentElement.style.setProperty("--font", `${s.font}px`);
-  document.documentElement.style.setProperty("--bg", s.bg);
+  const root = document.documentElement.style;
+  root.setProperty("--font", `${s.font}px`);
+  root.setProperty("--family", JSON.stringify(s.family));
+  root.setProperty("--text", s.text);
+  root.setProperty("--bg", s.bg_css);
+  root.setProperty("--radius", `${s.radius}px`);
+  root.setProperty("--emote", `${s.emote}em`);
+  const body = document.body.classList;
+  body.toggle("down", s.direction === "down");
+  body.toggle("right", s.align === "right");
+  body.toggle("full", s.full_width);
+  body.toggle("flat", !s.shadow);
+  body.toggle("plain", !s.name_colors);
+  body.toggle("fade", s.animation === "fade");
+  body.toggle("still", s.animation === "none");
+  STILL = s.animation === "none";
   MAX = s.max; FADE = s.fade * 1000;
   while (shown.size > MAX) remove(shown.keys().next().value);
 }
@@ -55,7 +85,9 @@ function render(m) {
 }
 function remove(id) {
   const row = shown.get(id); if (!row) return;
-  shown.delete(id); row.classList.add("out"); setTimeout(() => row.remove(), 650);
+  shown.delete(id);
+  if (STILL) { row.remove(); return; }
+  row.classList.add("out"); setTimeout(() => row.remove(), 650);
 }
 function sync(messages) {
   const ids = new Set(messages.map((m) => m.id));
@@ -64,6 +96,7 @@ function sync(messages) {
   for (const m of messages.slice(-MAX)) if (!shown.has(m.id) && m.time >= fresh && !seen.has(m.id)) { seen.add(m.id); render(m); }
 }
 const seen = new Set();
+applyStyle(__STYLE__);
 function connect() {
   const ws = new WebSocket(`ws://${location.host}/chat/ws`);
   ws.onmessage = (e) => { const msg = JSON.parse(e.data); if (msg.type === "chat") sync(msg.messages); else if (msg.type === "style") applyStyle(msg); };

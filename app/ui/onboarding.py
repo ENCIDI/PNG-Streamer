@@ -387,6 +387,10 @@ class OnboardingDialog(QDialog):
         super().reject()
 
     def _retranslate(self) -> None:
+        if hasattr(self, "_devices"):  # "Default" in the device list follows the language too
+            self.device_combo.blockSignals(True)
+            self._fill_devices(self.device_combo.currentData())
+            self.device_combo.blockSignals(False)
         self.welcome_title.setText(i18n.t("onboarding.welcome_title"))
         self.welcome_text.setText(i18n.t("onboarding.welcome_text"))
         self.mic_title.setText(i18n.t("onboarding.mic_title"))

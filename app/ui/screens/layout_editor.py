@@ -941,6 +941,7 @@ class LayoutEditor(QWidget):
         super().__init__()
         self.state = state
         self.model = LayoutModel(state)
+        self.model.setParent(self)  # dies with the editor (rebuilt on a language change)
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)

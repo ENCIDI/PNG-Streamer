@@ -12,9 +12,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QSizePolicy,
     QSpinBox,
-    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -26,7 +24,7 @@ from app.ui.calibration_panel import CalibrationDialog, apply_gate
 from app.ui.screens.base import ProfileScreen
 from app.ui.state import AppState
 from app.ui.screens.profile_panels import OutputCard
-from app.ui.widgets.common import Card, LabeledSlider, clear_layout, muted, number_field
+from app.ui.widgets.common import BadgeButton, Card, LabeledSlider, clear_layout, muted, number_field
 from app.ui.widgets.image_picker import ImagePicker
 from app.ui.widgets.meter import LevelMeter
 from app.ui.widgets.stage import AvatarStage
@@ -153,7 +151,7 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         mode_layout.setSpacing(2)
         self.mode_buttons: Dict[str, QPushButton] = {}
         for mode in sm.IMAGE_PROFILE_MODES:
-            button = QPushButton()
+            button = BadgeButton(padding=10)  # the advanced mode is tagged "beta"
             button.setObjectName("segment")
             button.setCheckable(True)
             button.setCursor(Qt.PointingHandCursor)
@@ -165,17 +163,22 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         mode_row.addWidget(self.mode_hint, 1)
         self.editor_layout.addLayout(mode_row)
 
-        self.pages = QStackedWidget()
+        # The two modes' pages, one shown: a hidden page takes no room (a QStackedWidget
+        # would keep the advanced page as tall as the simple one, with empty space).
+        self.pages = QWidget()
+        self.pages_layout = QVBoxLayout(self.pages)
+        self.pages_layout.setContentsMargins(0, 0, 0, 0)
+        self.pages_layout.setSpacing(0)
         self.editor_layout.addWidget(self.pages)
         self.simple_page = QWidget()
         self.simple_layout = QVBoxLayout(self.simple_page)
         self.simple_layout.setContentsMargins(0, 0, 0, 0)
         self.simple_layout.setSpacing(16)
-        self.pages.addWidget(self.simple_page)
+        self.pages_layout.addWidget(self.simple_page)
         self._build_simple()
         self.advanced_page = QWidget()
         self._build_advanced()
-        self.pages.addWidget(self.advanced_page)
+        self.pages_layout.addWidget(self.advanced_page)
         self.output_card = OutputCard()
         self.output_card.changed.connect(self._changed)
         self.editor_layout.addWidget(self.output_card)
@@ -365,16 +368,11 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         self.mode_hint.setText(self._mode_hint())
         self.mode_frame.setVisible(features.STUDIO)
         self.mode_hint.setVisible(features.STUDIO)
-        current = self.advanced_page if advanced else self.simple_page
-        for page in (self.simple_page, self.advanced_page):
-            # A stacked widget is as tall as its tallest page unless hidden pages are ignored.
-            policy = QSizePolicy.Preferred if page is current else QSizePolicy.Ignored
-            page.setSizePolicy(QSizePolicy.Preferred, policy)
-        self.pages.setCurrentWidget(current)
+        self.simple_page.setVisible(not advanced)
+        self.advanced_page.setVisible(advanced)
         if advanced:
             self._refresh_studio_card()
         self._refresh_output_preview()
-        self.pages.adjustSize()
 
     def _refresh_output_preview(self) -> None:
         if self._mode == "advanced":

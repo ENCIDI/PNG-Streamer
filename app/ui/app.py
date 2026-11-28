@@ -50,6 +50,13 @@ def _pack_argument(argv: List[str]) -> str:
     return ""
 
 
+def _studio_language() -> None:
+    if features.STUDIO:
+        from app.ui.studio.window import reopen_for_language
+
+        reopen_for_language()
+
+
 def _close_studio() -> None:
     if features.STUDIO:
         from app.ui.studio.window import close_all
@@ -73,6 +80,7 @@ class Application:
         self.window.screens[-1].wizard_requested.connect(self.run_onboarding)
         if features.STUDIO:
             self.window.studio_requested.connect(self.open_studio)
+            self.state.language_changed.connect(_studio_language)
         self.tray: Optional[Tray] = None
         if Tray.available() and not self_test:
             self.tray = Tray(self.state, self.updater)
@@ -193,6 +201,39 @@ def _self_test_tls() -> bool:
     return True
 
 
+def _self_test_studio(state: AppState) -> bool:
+    """The Studio is imported only when used: a build must carry it (its modules and its
+    translations), open a scene and show every page."""
+    if not features.STUDIO:
+        # From the sources it may be switched off (PNGSTREAMER_STUDIO=0); a build must have it.
+        if paths.is_frozen():
+            logm.get_logger(__name__).error("Self-test: the Studio is missing from the build")
+            return False
+        return True
+    try:
+        from app.studio import convert
+        from app.ui.studio import window as studio
+        from app.ui.studio.window import PAGES
+
+        profile = next((p for p in sm.list_profiles() if p.get("images")), None)
+        if profile is None:
+            return True
+        avatar = convert.create_from_simple(profile, "bouncy")
+        window = studio.open_studio(avatar, state)
+        window.open_scene(avatar)
+        for page in PAGES:
+            window.show_page(page)
+            QApplication.processEvents()
+        if i18n._TRANSLATIONS.get("de", {}).get("studio.layers") == i18n._TRANSLATIONS["en"].get("studio.layers"):
+            logm.get_logger(__name__).error("Self-test: the Studio's translations are missing")
+            return False
+        studio.close_all()
+    except Exception:
+        logm.get_logger(__name__).exception("Self-test: the Studio failed")
+        return False
+    return True
+
+
 def _self_test_server(state: AppState) -> bool:
     import socket
     import urllib.request
@@ -247,6 +288,7 @@ def run(argv: Optional[List[str]] = None) -> int:
     sm.init_storage()
     am.log_environment()
     i18n.init_language()
+    i18n.sync_qt_translator()
     if paths.is_frozen():
         autostart.refresh()
 
@@ -260,7 +302,7 @@ def run(argv: Optional[List[str]] = None) -> int:
             for index in range(len(application.window.screens)):
                 application.window.show_page(index)
                 qt_app.processEvents()
-            ok = _self_test_server(application.state) and _self_test_tls()
+            ok = _self_test_server(application.state) and _self_test_tls() and _self_test_studio(application.state)
             logger.info("Self-test %s", "passed" if ok else "FAILED")
             application.quit(confirm=False)
             if not ok:

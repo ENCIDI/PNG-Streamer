@@ -11,6 +11,7 @@ ROOT = Path(SPECPATH).parent
 datas = [
     (str(ROOT / "app" / "assets"), "app/assets"),
     (str(ROOT / "app" / "defaults"), "app/defaults"),
+    (str(ROOT / "app" / "studio" / "locales"), "app/studio/locales"),
     (str(ROOT / "licenses"), "licenses"),
     (str(ROOT / "LICENSE"), "licenses"),
 ]
@@ -47,10 +48,6 @@ excludes = [
     "PySide6.QtPrintSupport",
     "PySide6.QtSvgWidgets",
     "PySide6.QtLabsStyleKit",
-    # The Studio is developed locally and not released yet (see app/features.py).
-    "app.studio",
-    "app.ui.studio",
-    "app.ui.i18n_studio",
 ]
 
 a = Analysis(
@@ -58,17 +55,21 @@ a = Analysis(
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,
-    hiddenimports=collect_submodules("uvicorn") + collect_submodules("websockets"),
+    # The Studio is imported only when it is used (see app/features.py): list all of it.
+    hiddenimports=collect_submodules("uvicorn") + collect_submodules("websockets")
+    + collect_submodules("app.studio") + collect_submodules("app.ui.studio") + ["app.ui.i18n_studio"],
     excludes=excludes,
     noarchive=False,
 )
-# Software OpenGL fallback and Qt's own translations are not used by a widgets app.
+# The software OpenGL fallback is not used by a widgets app; of Qt's own translations only
+# qtbase (colour/file dialogs, standard buttons) is needed.
 a.binaries = [entry for entry in a.binaries if "opengl32sw" not in entry[0]]
 # alsa-lib must come from the user's system: a bundled copy looks for its plugins
 # (pipewire, pulse) at the build distro's paths and then cannot see PipeWire or
 # PulseAudio devices on other distributions.
 a.binaries = [entry for entry in a.binaries if not Path(entry[0]).name.startswith("libasound.so")]
-a.datas = [entry for entry in a.datas if "PySide6/translations" not in entry[0].replace("\\", "/")]
+a.datas = [entry for entry in a.datas if "PySide6/translations" not in entry[0].replace("\\", "/")
+           or Path(entry[0]).name.startswith("qtbase_")]
 
 pyz = PYZ(a.pure)
 exe = EXE(

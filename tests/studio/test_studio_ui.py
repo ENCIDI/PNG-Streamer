@@ -1,0 +1,470 @@
+from app.modules import storage_manager as sm
+
+
+def test_switch_to_advanced_creates_studio_project(application, qt_app, monkeypatch):
+    from app.studio import convert, project as pj
+    from app.ui.studio import profile_page as images_screen
+
+    class FakeDialog:
+        Accepted = 1
+
+        def __init__(self, parent, profile):
+            self.avatar_id = convert.create_from_simple(profile, "bouncy")
+            self.from_frames = True
+
+        def exec(self):
+            return 1
+
+    opened = []
+    monkeypatch.setattr(images_screen, "CreateAvatarDialog", FakeDialog)
+    monkeypatch.setattr(images_screen.AdvancedMixin, "_open_studio", lambda self: opened.append(self._avatar))
+    screen = application.window.screens[2]
+    application.window.show_page(2)
+    screen._switch_mode("advanced")
+
+    profile = sm.get_profile_by_id(1)
+    assert profile["mode"] == "advanced" and pj.load(profile["avatar"]) is not None
+    assert profile["images"], "frames kept for switching back"
+    assert screen.advanced_page.isVisible() and not screen.simple_page.isVisible()
+    launch = application.window.screens[0]
+    assert launch.previews.currentWidget() is launch.live_view
+
+    screen._switch_mode("simple")
+    assert sm.get_profile_by_id(1)["mode"] == "simple"
+    assert sm.get_profile_by_id(1)["avatar"] == profile["avatar"], "project kept for later"
+
+
+def test_api_param_change_reaches_ui(application, qt_app):
+    from fastapi.testclient import TestClient
+
+    from app.modules import web_manager as wm
+    from app.studio import convert, project as pj
+    from app.studio.service import service
+
+    avatar = convert.create_from_simple(sm.get_profile_by_id(1), "classic")
+    doc = pj.load(avatar)
+    doc["params"].append({"id": "hat", "name": "Hat", "type": "bool"})
+    pj.save(avatar, doc)
+    profile = sm.get_profile_by_id(1)
+    profile.update(mode="advanced", avatar=avatar, bindings={"hat": {"show_in_launch": True}})
+    sm.update_profile(profile)
+    application.state.profiles_changed.emit()
+    service._tick(16)
+    launch = application.window.screens[0]
+    assert [b.text() for _, b in launch.param_buttons] == ["Hat"]
+
+    client = TestClient(wm._APP, client=("127.0.0.1", 5000))
+    assert client.post("/api/param/hat").json()["ok"]
+    assert client.get("/api/param/nope").status_code == 404
+    application.state._poll()
+    assert launch.param_buttons[0][1].isChecked()
+    assert client.get("/api/state").json()["params"]["hat"] is True
+
+
+def test_studio_window_opens_and_edits(application, qt_app):
+    from app.studio import convert, project as pj
+    from app.ui.studio import window as studio
+
+    avatar = convert.create_from_simple(sm.get_profile_by_id(1), "bouncy")
+    window = studio.open_studio(avatar, application.state)
+    assert studio.open_studio(None) is window, "one Studio per app"
+    qt_app.processEvents()
+    assert window.page == "rig" and window.scene_id == avatar
+    controller = window.controller
+    for page in ("media", "animate", "logic", "test", "rig"):
+        window.show_page(page)
+        qt_app.processEvents()
+        assert controller.mode == studio.PAGE_MODES[page]
+        assert window.viewer_box.parent() is not None
+    window.document.select("node", "avatar")
+    controller.edit_props("avatar", {"x": 10.0}, merge="t")
+    assert window.document.get(("nodes", "avatar", "x")) == 10.0, "rig mode edits the rest pose"
+    window.show_page("animate")
+    window.document.select("clip", "hop", focus=False)
+    controller.set_playhead(100)
+    assert controller.auto_key is False, "auto-key starts off, like in other editors"
+    controller.edit_props("avatar", {"rotation": 5.0})
+    assert not any(t["prop"] == "rotation" for t in pj.find(window.document.doc["clips"], "hop")["tracks"])
+    assert window.document.get(("nodes", "avatar", "rotation")) == 0.0, "Animation never edits the rig"
+    assert controller.key_state("avatar", "rotation") == "pending" and controller.current_value("avatar", "rotation") == 5.0
+    controller.set_playhead(0)
+    assert not controller.pending, "moving the playhead drops an unrecorded change"
+    controller.set_playhead(100)
+    window.auto_key_button.setChecked(True)
+    controller.edit_props("avatar", {"rotation": 15.0})
+    track = next(t for t in pj.find(window.document.doc["clips"], "hop")["tracks"] if t["prop"] == "rotation")
+    assert track["keys"] == [{"t": 100, "v": 15.0}], "animate mode keys the playhead"
+    window.document.undo_stack.undo()
+    assert not any(t["prop"] == "rotation" for t in pj.find(window.document.doc["clips"], "hop")["tracks"])
+    for key in ("timeline", "curves", "sequences", "history"):
+        window.docks[key].show()
+        window.docks[key].raise_()
+        qt_app.processEvents()
+
+    # switching scenes saves the one being left
+    window.show_page("rig")
+    controller.edit_props("avatar", {"x": 20.0}, merge="u")
+    other = pj.duplicate(avatar)
+    window.open_scene(other)
+    assert pj.load(avatar)["nodes"][0]["x"] == 20.0, "saved when switching scenes"
+    assert window.scene_id == other and window.document.avatar_id == other
+
+    window.controller.edit_props("avatar", {"x": 30.0}, merge="v")
+    application.quit(confirm=False)  # quitting the app from the tray closes the Studio too
+    qt_app.processEvents()
+    assert studio.current_window() is None
+    assert pj.load(other)["nodes"][0]["x"] == 30.0, "saved on close"
+    assert sm.load_settings()["settings"]["studio-last-scene"] == other
+
+
+def test_studio_tour_walks_every_page(application, qt_app):
+    from app.ui.studio import tour, window as studio
+
+    window = studio.open_studio(None, application.state)
+    qt_app.processEvents()
+    window.start_tour()  # no scenes yet: a tutorial scene is made from the sample frames
+    overlay = window.findChild(tour.TourOverlay)
+    assert window.scene_id is not None and overlay is not None
+    seen_pages = set()
+    for index in range(len(overlay.steps)):
+        overlay.go(index)
+        qt_app.processEvents()
+        page, target, _ = overlay.steps[index]
+        seen_pages.add(window.page)
+        if target:
+            assert overlay.hole is not None, f"step {index} highlights {target}"
+        assert overlay.rect().contains(overlay.card.geometry()), f"card of step {index} stays inside the window"
+    assert seen_pages == set(studio.PAGES)
+    overlay.go(len(overlay.steps))
+    qt_app.processEvents()
+    assert sm.load_settings()["settings"]["studio-tour-done"] is True
+    window.close()
+    qt_app.processEvents()
+
+
+def _wait_for(condition, timeout_ms=2000):
+    import time
+
+    from PySide6.QtTest import QTest
+
+    deadline = time.monotonic() + timeout_ms / 1000
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        QTest.qWait(20)
+    return condition()
+
+
+def _key_button(window, prop):
+    from app.ui.studio.inspector import KeyButton
+
+    holder = window.inspector.widget()
+    return next((b for b in holder.findChildren(KeyButton) if b.prop == prop), None) if holder else None
+
+
+def _studio(application, qt_app, template="bouncy"):
+    from app.studio import convert
+    from app.ui.studio import window as studio
+
+    sm.update_settings({"studio-tour-done": True})
+    avatar = convert.create_from_simple(sm.get_profile_by_id(1), template)
+    window = studio.open_studio(avatar, application.state)
+    window.resize(1500, 900)
+    window.show()
+    qt_app.processEvents()
+    return window
+
+
+def test_studio_keys_by_button_and_inspector(application, qt_app):
+    from PySide6.QtTest import QTest
+    from PySide6.QtCore import Qt
+    from app.studio import project as pj
+    window = _studio(application, qt_app)
+    window.show_page("animate")
+    doc = window.document
+    doc.select("clip", "hop", focus=False)
+    doc.select("node", "avatar")
+    controller = window.controller
+    controller.set_playhead(200)
+    qt_app.processEvents()
+
+    # I keys the transform at the playhead
+    QTest.keyClick(window, Qt.Key_I)
+    tracks = {t["prop"]: t for t in pj.find(doc.doc["clips"], "hop")["tracks"]}
+    assert all(any(k["t"] == 200 for k in tracks[p]["keys"]) for p in ("x", "rotation", "scale_x"))
+    assert controller.key_state("avatar", "rotation") == "key"
+
+    # the ◆ beside a property removes / adds its key (the inspector refreshes a moment later)
+    assert _wait_for(lambda: _key_button(window, "rotation") is not None and _key_button(window, "rotation").state == "key")
+    _key_button(window, "rotation").click()  # the only rotation key: the track goes away
+    assert controller.key_state("avatar", "rotation") == "none"
+    assert _wait_for(lambda: _key_button(window, "rotation").state == "none")
+    _key_button(window, "rotation").click()
+    assert controller.key_state("avatar", "rotation") == "key"
+
+    # auto-key off: an animated property still gets keys, a new one waits unrecorded (never the rig)
+    window.auto_key_button.setChecked(False)
+    controller.set_playhead(250)
+    controller.edit_props("avatar", {"rotation": 12.0, "opacity": 0.5})
+    rotation = next(t for t in pj.find(doc.doc["clips"], "hop")["tracks"] if t["prop"] == "rotation")
+    assert any(k["t"] == 250 and k["v"] == 12.0 for k in rotation["keys"])
+    assert doc.get(("nodes", "avatar", "opacity")) == 1.0
+    assert controller.key_state("avatar", "opacity") == "pending"
+    controller.toggle_key("avatar", "opacity")  # the orange ◆ records it
+    opacity = next(t for t in pj.find(doc.doc["clips"], "hop")["tracks"] if t["prop"] == "opacity")
+    assert any(k["t"] == 250 and k["v"] == 0.5 for k in opacity["keys"]) and not controller.pending
+    window.auto_key_button.setChecked(True)
+
+    # a selected key is edited in the inspector: value, time and easing
+    doc.select("keys", {("avatar", "rotation", 250.0)})
+    qt_app.processEvents()
+    window.inspector._set_key_value(30.0)
+    window.inspector._set_key_time(300)
+    window.inspector._set_key_ease("hold")
+    rotation = next(t for t in pj.find(doc.doc["clips"], "hop")["tracks"] if t["prop"] == "rotation")
+    key = next(k for k in rotation["keys"] if k["t"] == 300)
+    assert key["v"] == 30.0 and key["ease"] == "hold"
+    assert doc.selected("keys") == {("avatar", "rotation", 300)}
+
+    # [ and ] walk the layer's keys
+    controller.set_playhead(0)
+    controller.jump_key(1)
+    assert controller.playhead > 0
+    window.close()
+    qt_app.processEvents()
+
+
+def test_studio_mesh_points_edit(application, qt_app):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    window = _studio(application, qt_app, "classic")
+    window.show_page("rig")
+    doc = window.document
+    doc.select("node", "avatar")
+    window._set_tool("mesh")
+    qt_app.processEvents()
+    window.inspector._toggle_mesh("avatar", True)  # what the bar's button does
+    qt_app.processEvents()
+    assert not doc.selection.get("shape"), "a new mesh edits the base: the picture itself"
+    base = ("nodes", "avatar", "mesh", "base")
+    canvas = window.canvas
+    canvas.mesh_mode = "points"
+    qt_app.processEvents()
+    points = canvas.mesh.widget_points()
+    assert len(points) == 25  # 4x4 cells
+
+    # drag one point
+    start = points[12].toPoint()
+    QTest.mousePress(canvas, Qt.LeftButton, Qt.NoModifier, start)
+    QTest.mouseMove(canvas, start + QPoint(30, 0))
+    QTest.mouseRelease(canvas, Qt.LeftButton, Qt.NoModifier, start + QPoint(30, 0))
+    offsets = doc.get(base)
+    assert offsets[12][0] > 5 and offsets[11] == [0.0, 0.0], "only the dragged point moves"
+    doc.undo_stack.undo()
+    assert doc.get(base)[12] == [0.0, 0.0], "a drag is one undo step"
+    qt_app.processEvents()
+
+    # drag an edge: both of its points move
+    points = canvas.mesh.widget_points()
+    middle = ((points[0] + points[1]) / 2).toPoint()
+    QTest.mousePress(canvas, Qt.LeftButton, Qt.NoModifier, middle)
+    QTest.mouseMove(canvas, middle + QPoint(0, -20))
+    QTest.mouseRelease(canvas, Qt.LeftButton, Qt.NoModifier, middle + QPoint(0, -20))
+    offsets = doc.get(base)
+    assert offsets[0][1] < -5 and offsets[1][1] < -5 and offsets[2] == [0.0, 0.0]
+
+    # box select, softness, scale with the box corner, reset
+    canvas.mesh.selection = set()
+    points = canvas.mesh.widget_points()
+    corner_a = (points[6] - QPoint(7, 7)).toPoint()
+    corner_b = (points[8] + QPoint(4, 4)).toPoint()
+    QTest.mousePress(canvas, Qt.LeftButton, Qt.NoModifier, corner_a + QPoint(-2, -2))
+    QTest.mouseMove(canvas, corner_b)
+    QTest.mouseRelease(canvas, Qt.LeftButton, Qt.NoModifier, corner_b)
+    assert canvas.mesh.selection == {6, 7, 8}
+    canvas.mesh.softness = 1000.0
+    canvas.mesh.nudge(10, 0)
+    offsets = doc.get(base)
+    assert offsets[7][0] > 0 and 0 < offsets[2][0] < offsets[7][0], "softness pulls the neighbours less"
+    canvas.mesh.softness = 0.0
+    canvas.mesh.reset_selected()
+    offsets = doc.get(base)
+    assert offsets[7] == [0.0, 0.0]
+    QTest.keyClick(canvas, Qt.Key_A, Qt.ControlModifier)
+    assert len(canvas.mesh.selection) == 25
+    window.close()
+    qt_app.processEvents()
+
+
+def test_studio_layers_multi_select_copy_delete_drop(application, qt_app, tmp_path):
+    from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
+    from PySide6.QtGui import QDropEvent
+    from PySide6.QtTest import QTest
+    from app.studio import project as pj
+    from app.ui.studio.edit_ops import add_node
+
+    window = _studio(application, qt_app, "classic")
+    window.show_page("rig")
+    doc, canvas = window.document, window.canvas
+    asset = doc.doc["assets"][0]["id"]
+    second = add_node(doc, asset, at=(100.0, 100.0), name="Second")
+    qt_app.processEvents()
+
+    doc.select_nodes(["avatar", second])
+    assert doc.selected_nodes() == ["avatar", second]
+    before = {n["id"]: (n["x"], n["y"]) for n in doc.doc["nodes"]}
+    canvas.setFocus()
+    QTest.keyClick(canvas, Qt.Key_Right, Qt.ShiftModifier)
+    after = {n["id"]: (n["x"], n["y"]) for n in doc.doc["nodes"]}
+    assert after["avatar"][0] == before["avatar"][0] + 10 and after[second][0] == before[second][0] + 10
+    assert doc.undo_stack.undo() is None and doc.get(("nodes", second, "x")) == before[second][0], "one undo step"
+
+    QTest.keyClick(canvas, Qt.Key_C, Qt.ControlModifier)
+    QTest.keyClick(canvas, Qt.Key_V, Qt.ControlModifier)
+    assert len(doc.doc["nodes"]) == 4 and len(doc.selected_nodes()) == 2
+    pasted = doc.selected_nodes()
+    QTest.keyClick(canvas, Qt.Key_Delete)
+    assert len(doc.doc["nodes"]) == 2 and not any(pj.find(doc.doc["nodes"], n) for n in pasted)
+    doc.undo_stack.undo()
+    assert len(doc.doc["nodes"]) == 4, "Delete is undoable"
+
+    # dropping an image file onto the canvas makes a layer where it was dropped
+    image = tmp_path / "hat.png"
+    from PySide6.QtGui import QImage
+    picture = QImage(40, 30, QImage.Format_ARGB32)
+    picture.fill(Qt.red)
+    picture.save(str(image))
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(image))])
+    drop_at = canvas.to_widget(150, 120)
+    event = QDropEvent(QPointF(drop_at), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
+    canvas.dropEvent(event)
+    new = doc.selected_nodes()
+    assert len(new) == 1 and doc.get(("nodes", new[0], "x")) == 150.0
+    assert any(a["file"] == "hat.png" for a in doc.doc["assets"])
+    del QPoint
+    window.close()
+    qt_app.processEvents()
+
+
+def test_studio_canvas_snap_onion_and_size(application, qt_app):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from app.ui.studio import canvas_dialog
+
+    window = _studio(application, qt_app, "bouncy")
+    window.show_page("rig")
+    doc, canvas = window.document, window.canvas
+    doc.select("node", "avatar")
+    qt_app.processEvents()
+
+    # dragging near the canvas center snaps onto it and shows a guide
+    w, h = doc.doc["canvas"]["w"], doc.doc["canvas"]["h"]
+    window.controller.edit_props("avatar", {"scale_x": 0.3, "scale_y": 0.3, "x": 80.0})
+    qt_app.processEvents()
+    box = canvas._boxes(["avatar"])
+    dx, dy = canvas._snapped(w / 2 - box.center().x() + 2 / canvas.zoom, 0, box, ["avatar"], Qt.NoModifier)
+    assert abs(box.center().x() + dx - w / 2) < 0.01 and ("x", w / 2) in canvas._guides
+    dx, _ = canvas._snapped(3 / canvas.zoom, 0, box, ["avatar"], Qt.AltModifier)
+    assert abs(dx - 3 / canvas.zoom) < 1e-6 and not canvas._guides, "Alt turns snapping off"
+
+    # onion skin draws without errors on the Animation page
+    window.show_page("animate")
+    doc.select("clip", doc.doc["clips"][2]["id"] if len(doc.doc["clips"]) > 2 else doc.doc["clips"][0]["id"], focus=False)
+    window.onion_button.setChecked(True)
+    window.controller.set_playhead(150)
+    canvas.grab()
+    window.show_page("rig")
+
+    # the canvas grows around the content: layers and their position keys move with it
+    x0 = doc.get(("nodes", "avatar", "x"))
+    canvas_dialog.resize(doc, w + 200, h, "center")
+    assert doc.doc["canvas"]["w"] == w + 200 and doc.get(("nodes", "avatar", "x")) == x0 + 100
+    doc.undo_stack.undo()
+    assert doc.doc["canvas"]["w"] == w and doc.get(("nodes", "avatar", "x")) == x0, "one undo step"
+    del QPoint, QTest
+    window.close()
+    qt_app.processEvents()
+
+
+def test_studio_value_graph_drag_and_add(application, qt_app):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from app.studio import project as pj
+    from app.ui.studio.value_graph import ValueGraph
+
+    window = _studio(application, qt_app, "bouncy")
+    window.show_page("animate")
+    doc = window.document
+    clip = next(c for c in doc.doc["clips"] if c["id"] == "hop")
+    doc.select("clip", "hop", focus=False)
+    doc.select("node", "avatar")
+    window.docks["curves"].raise_()
+    qt_app.processEvents()
+    graph = window.curves.findChild(ValueGraph)
+    graph.resize(900, 300)
+    track = next(t for t in clip["tracks"] if t["prop"] == "y")
+    key = track["keys"][1]
+    rng = graph._range(next(t for t in graph.tracks() if t["prop"] == "y"))
+    start = graph.to_widget(float(key["t"]), float(key["v"]), rng).toPoint()
+    QTest.mousePress(graph, Qt.LeftButton, Qt.NoModifier, start)
+    QTest.mouseMove(graph, start + QPoint(0, -40))
+    QTest.mouseRelease(graph, Qt.LeftButton, Qt.NoModifier, start + QPoint(0, -40))
+    moved = next(t for t in pj.find(doc.doc["clips"], "hop")["tracks"] if t["prop"] == "y")["keys"][1]
+    assert moved["t"] == key["t"] and moved["v"] > key["v"], "dragging up raises the value"
+    doc.undo_stack.undo()
+    assert next(t for t in pj.find(doc.doc["clips"], "hop")["tracks"] if t["prop"] == "y")["keys"][1]["v"] == key["v"]
+
+    # a double click on a curve adds a key there
+    y_track = next(t for t in graph.tracks() if t["prop"] == "y")
+    rng = graph._range(y_track)
+    from app.studio import clips as cl
+    value = cl.sample_keys(y_track["keys"], 60, False)
+    point = graph.to_widget(60, float(value), rng).toPoint()
+    before = len(y_track["keys"])
+    QTest.mouseDClick(graph, Qt.LeftButton, Qt.NoModifier, point)
+    after = next(t for t in pj.find(doc.doc["clips"], "hop")["tracks"] if t["prop"] == "y")["keys"]
+    assert len(after) == before + 1
+    window.close()
+    qt_app.processEvents()
+
+
+def test_studio_lessons_have_texts_and_advance(application, qt_app):
+    from app.ui import i18n_studio
+    from app.ui.studio import edit_ops as ops
+    from app.ui.studio.lessons import LESSONS, start_lesson
+
+    for name, steps in LESSONS.items():
+        for _, _, key, _ in steps:
+            for table in (i18n_studio.RU, i18n_studio.EN):
+                assert f"lesson.{key}_title" in table and f"lesson.{key}_text" in table, key
+        assert f"lesson.{name}_name" in i18n_studio.RU
+
+    window = _studio(application, qt_app, "bouncy")
+    original = window.scene_id
+    runner = start_lesson(window, "reaction")
+    assert window.scene_id != original, "lessons work on a copy"
+    doc = window.document
+
+    def advance(expected):
+        assert _wait_for(lambda: runner.index == expected, 3000), (runner.index, expected)
+
+    param = ops.add_param(doc, "trigger", "Wave")
+    advance(1)
+    machine = doc.doc["machines"][0]["id"]
+    doc.select("machine", machine)
+    state = ops.add_state(doc, machine, (300, 200))
+    advance(2)
+    doc.set(("machines", machine, "states", state, "clip"), doc.doc["clips"][0]["id"])
+    advance(3)
+    transition = ops.add_transition(doc, machine, "*", state)
+    advance(4)
+    doc.set(("machines", machine, "transitions", transition, "trigger"), param)
+    advance(5)
+    assert window.page == "test"
+    window.controller.fire(param)
+    advance(6)
+    runner.stop()
+    window.close()
+    qt_app.processEvents()

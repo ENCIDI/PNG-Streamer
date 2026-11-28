@@ -1,9 +1,8 @@
-"""Parts of the app that are developed but not released yet.
+"""Optional parts of the app.
 
-The Studio (app/studio, app/ui/studio and the modules that only serve it) is kept
-out of git and out of the build. The app looks for it at start and hides
-everything that needs it when it is missing; set PNGSTREAMER_STUDIO=0 to hide it
-even when the code is there.
+The Studio (app/studio, app/ui/studio and the modules that only serve it) ships with
+the app. Everything that needs it checks STUDIO, so the rest of the app also runs
+without it: set PNGSTREAMER_STUDIO=0 to hide it (the tests run both ways).
 """
 import importlib.util
 import os

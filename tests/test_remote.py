@@ -114,10 +114,26 @@ def test_moderation_removes_messages():
     assert sock.sent == b"PONG :tmi.twitch.tv\r\n"
 
 
+def _initial_style(page: str) -> dict:
+    import json
+
+    start = page.index("applyStyle({") + len("applyStyle(")
+    return json.loads(page[start:page.index(");", start)])
+
+
 def test_chat_overlay_page_uses_settings(data):
     sm.update_settings({"chat-max": 7, "chat-fade-seconds": 0, "chat-font-size": 30})
     page = TestClient(wm._APP, client=LOCAL).get("/chat").text
-    assert "let MAX = 7, FADE = 0 * 1000" in page and "--font: 30px; --bg: 0.72;" in page
+    style = _initial_style(page)
+    assert style["max"] == 7 and style["fade"] == 0 and style["font"] == 30
+    assert style["bg_css"] == "rgba(13, 14, 18, 0.72)", "the page starts with the saved look, no flash of defaults"
+
+
+def test_chat_overlay_serves_its_font(data):
+    client = TestClient(wm._APP, client=LOCAL)
+    assert client.get("/chat/fonts/Inter-SemiBold.ttf").status_code == 200
+    assert client.get("/chat/fonts/..%2Fapp.py").status_code == 404
+    assert client.get("/chat/fonts/OFL.txt").status_code == 404
 
 
 def test_chat_filters_bots_and_commands():
@@ -132,10 +148,36 @@ def test_chat_filters_bots_and_commands():
 
 
 def test_chat_socket_sends_style_first(data):
-    sm.update_settings({"chat-font-size": 26, "chat-bg-opacity": 40})
+    sm.update_settings({"chat-font-size": 26, "chat-bg-opacity": 40, "chat-bg-color": "#102030",
+                        "chat-direction": "down", "chat-align": "right"})
     with TestClient(wm._APP, client=LOCAL).websocket_connect("/chat/ws") as ws:
         style = ws.receive_json()
-    assert style == {"type": "style", "max": 12, "fade": 45, "font": 26, "bg": 0.4}
+    assert style["type"] == "style" and style["max"] == 12 and style["fade"] == 45 and style["font"] == 26
+    assert style["bg_css"] == "rgba(16, 32, 48, 0.40)"
+    assert style["direction"] == "down" and style["align"] == "right"
+
+
+def test_chat_style_checks_every_value():
+    from app.modules import chat_style
+
+    assert chat_style.style({}) == chat_style.style(chat_style.DEFAULTS), "missing settings fall back to the defaults"
+    broken = chat_style.style({"chat-font-size": 999, "chat-text-color": "red", "chat-font-family": "<script>",
+                               "chat-direction": "sideways", "chat-radius": "x", "chat-emote-size": 50,
+                               "chat-shadow": None})
+    assert broken["font"] == 72 and broken["text"] == "#FFFFFF" and broken["family"] == "Inter"
+    assert broken["direction"] == "up" and broken["radius"] == 12 and broken["emote"] == 1.0 and broken["shadow"] is True
+    assert chat_style.style({"chat-text-color": "#ffe08a"})["text"] == "#FFE08A"
+
+
+def test_chat_can_hide_links():
+    messages = [
+        tc.message_from(tc.parse_line(f":viewer!x@x PRIVMSG #c :{text}"))
+        for text in ("see https://example.com", "free followers at bit.ly/xyz", "www.site.org", "i like google.com",
+                     "version 2.5 is out", "hello... world", "gg")
+    ]
+    shown = [m["text"] for m in tc.visible(messages, {"chat-hide-links": True, "chat-7tv": False})]
+    assert shown == ["version 2.5 is out", "hello... world", "gg"]
+    assert len(tc.visible(messages, {"chat-7tv": False})) == len(messages)
 
 
 def test_dark_name_colors_are_lightened():

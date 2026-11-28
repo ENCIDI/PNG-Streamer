@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainte
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from app.modules import twitch_chat as tc
+from app.modules import chat_style, twitch_chat as tc
 from app.ui import i18n, theme
 
 SOURCE_W, SOURCE_H = 400, 600  # the browser source size the README suggests
@@ -91,7 +91,7 @@ class ChatPreview(QWidget):
 
     def set_state(self, settings: Dict[str, Any], messages: List[Dict[str, Any]]) -> None:
         self.settings = settings
-        fade = int(settings.get("chat-fade-seconds", 45) or 0)
+        fade = chat_style.style(settings)["fade"]
         live = tc.visible(messages, settings)
         if fade > 0:
             live = [m for m in live if time.time() - m["time"] < fade]
@@ -100,14 +100,17 @@ class ChatPreview(QWidget):
         self.update()
 
     # --- layout of one message ---------------------------------------------------------
-    def _layout(self, message: Dict[str, Any], width: float, fonts: Tuple[QFont, QFont]) -> Tuple[List[Tuple], float]:
-        """Returns ([(kind, x, y, payload, color, w)], height) for a bubble whose text
-        area is `width` wide. kind is "name", "text" or "emote" (payload: url)."""
+    def _layout(self, message: Dict[str, Any], width: float, fonts: Tuple[QFont, QFont],
+                emote_scale: float = 1.5) -> Tuple[List[Tuple], float]:
+        """Returns ([(kind, x, y, payload, color, w, line_h)], height) for a bubble whose
+        text area is `width` wide. kind is "name", "text" or "emote" (payload: url); y is
+        the top of the run's line and line_h its height (taller only where an emote is,
+        as in the browser)."""
         name_font, text_font = fonts
         metrics = QFontMetricsF(text_font)
         name_metrics = QFontMetricsF(name_font)
-        line_h = metrics.height() * 1.05
-        emote_h = metrics.height() * 1.25
+        emote_h = metrics.height() * emote_scale / 1.2
+        line_h = 1.0  # while laying out, y counts lines; turned into pixels at the end
         runs: List[Tuple] = []
         x, y = 0.0, 0.0
         tokens: List[Tuple[str, str, Optional[Dict[str, Any]]]] = []
@@ -155,7 +158,14 @@ class ChatPreview(QWidget):
             else:
                 runs.append((kind, x, y, text, message["color"] if kind == "name" else None, advance))
             x += advance
-        return runs, y + line_h
+        text_h = metrics.height() * 1.05
+        heights = [text_h] * (int(y) + 1)
+        for run in runs:
+            if run[0] == "emote":
+                heights[int(run[2])] = max(text_h, emote_h)
+        tops = [sum(heights[:i]) for i in range(len(heights))]
+        placed = [(*run[:2], tops[int(run[2])], *run[3:], heights[int(run[2])]) for run in runs]
+        return placed, sum(heights)
 
     # --- painting ------------------------------------------------------------------------
     def paintEvent(self, event) -> None:
@@ -188,43 +198,61 @@ class ChatPreview(QWidget):
         caption = f"{SOURCE_W} × {SOURCE_H}"
         p.drawText(QRectF(source.left(), source.bottom() + 4, source.width(), 18), Qt.AlignCenter, caption)
 
-        font_px = max(10, int(self.settings.get("chat-font-size", 20) or 20)) * scale
+        look = chat_style.style(self.settings)
+        font_px = look["font"] * scale
         name_font = theme.font(9, QFont.ExtraBold)
-        name_font.setPixelSize(max(6, round(font_px)))
         text_font = theme.font(9, QFont.DemiBold)
+        if look["family"] != "Inter":  # the app's own font is Inter
+            name_font.setFamily(look["family"])
+            text_font.setFamily(look["family"])
+        name_font.setPixelSize(max(6, round(font_px)))
         text_font.setPixelSize(max(6, round(font_px)))
-        alpha = max(0, min(100, int(self.settings.get("chat-bg-opacity", 72)))) / 100
-        limit = max(1, int(self.settings.get("chat-max", 12) or 12))
+        background = QColor(look["bg_color"])
+        background.setAlphaF(look["bg"])
+        text_color = QColor(look["text"])
+        right, down = look["align"] == "right", look["direction"] == "down"
 
         p.save()
         p.setClipRect(source.adjusted(1, 1, -1, -1))
         pad_x, pad_y, gap, edge = 12 * scale, 8 * scale, 8 * scale, 12 * scale
+        radius = look["radius"] * scale
         inner = source.width() - 2 * edge - 2 * pad_x
-        bottom = source.bottom() - edge
-        for message in reversed(self.messages[-limit:]):
-            runs, text_h = self._layout(message, inner, (name_font, text_font))
+        # Newest first, away from the anchored edge (the bottom, or the top for "down").
+        cursor = source.top() + edge if down else source.bottom() - edge
+        metrics = QFontMetricsF(text_font)
+        for message in reversed(self.messages[-look["max"]:]):
+            runs, text_h = self._layout(message, inner, (name_font, text_font), look["emote"])
             used = max((r[1] + r[5] for r in runs), default=0)
-            bubble = QRectF(source.left() + edge, bottom - text_h - 2 * pad_y, min(inner, used) + 2 * pad_x, text_h + 2 * pad_y)
+            width = inner + 2 * pad_x if look["full_width"] else min(inner, used) + 2 * pad_x
+            height = text_h + 2 * pad_y
+            left = source.right() - edge - width if right else source.left() + edge
+            top = cursor if down else cursor - height
+            bubble = QRectF(left, top, width, height)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(13, 14, 18, round(alpha * 255)))
-            p.drawRoundedRect(bubble, 12 * scale, 12 * scale)
-            metrics = QFontMetricsF(text_font)
-            for kind, rx, ry, payload, color, run_w in runs:
-                left, top = bubble.left() + pad_x + rx, bubble.top() + pad_y + ry
+            p.setBrush(background)
+            p.drawRoundedRect(bubble, radius, radius)
+            # Right-aligned text: each line is pushed to the bubble's right edge.
+            line_ends: Dict[float, float] = {}
+            for run in runs:
+                line_ends[run[2]] = max(line_ends.get(run[2], 0.0), run[1] + run[5])
+            for kind, rx, ry, payload, color, run_w, box_h in runs:
+                shift = (width - 2 * pad_x - line_ends[ry]) if right else 0.0
+                x, y = bubble.left() + pad_x + rx + shift, bubble.top() + pad_y + ry
                 if kind == "emote":
-                    size = metrics.height() * 1.25
+                    size = metrics.height() * look["emote"] / 1.2
                     pixmap = _EMOTES.get(payload, self)
-                    target = QRectF(left, top + (metrics.height() * 1.05 - size) / 2, run_w, size)
+                    target = QRectF(x, y + (box_h - size) / 2, run_w, size)
                     if pixmap is not None:
                         p.drawPixmap(target, pixmap, QRectF(pixmap.rect()))
                     continue
                 font = name_font if kind == "name" else text_font
                 p.setFont(font)
-                p.setPen(QColor(0, 0, 0, 150))
-                p.drawText(QRectF(left, top + 1, 2000, metrics.height() * 1.05), Qt.AlignLeft | Qt.AlignTop, payload)
-                p.setPen(QColor(color) if color else QColor("#FFFFFF"))
-                p.drawText(QRectF(left, top, 2000, metrics.height() * 1.05), Qt.AlignLeft | Qt.AlignTop, payload)
-            bottom = bubble.top() - gap
-            if bottom < source.top():
+                if look["shadow"]:
+                    p.setPen(QColor(0, 0, 0, 150))
+                    p.drawText(QRectF(x, y + 1, 2000, box_h), Qt.AlignLeft | Qt.AlignVCenter, payload)
+                p.setPen(QColor(color) if color and look["name_colors"] else text_color)
+                p.drawText(QRectF(x, y, 2000, box_h), Qt.AlignLeft | Qt.AlignVCenter, payload)
+            cursor = bubble.bottom() + gap if down else bubble.top() - gap
+            if (down and cursor > source.bottom()) or (not down and cursor < source.top()):
                 break
         p.restore()

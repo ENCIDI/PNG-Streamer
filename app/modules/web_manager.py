@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import json
 import threading
 import time
 from pathlib import Path
@@ -230,7 +231,7 @@ async def panel_socket(websocket: WebSocket) -> None:
                 last_state = state
             settings = sm.load_settings()["settings"]
             chat_key = (twitch_chat.revision, settings.get("chat-hide-commands"), settings.get("chat-hidden-users"),
-                        settings.get("chat-7tv"))
+                        settings.get("chat-7tv"), settings.get("chat-hide-links"))
             if state["chat_shown"] and chat_key != last_chat:
                 last_chat = chat_key
                 await feed.send({"type": "chat", "messages": _chat_messages(150)})
@@ -246,25 +247,28 @@ async def panel_socket(websocket: WebSocket) -> None:
 # --- Twitch chat overlay -------------------------------------------------------------
 @_APP.get("/chat", response_class=HTMLResponse)
 def chat_page() -> str:
-    settings = sm.load_settings()["settings"]
+    # The page starts with the current style, so OBS never shows a flash of the defaults.
     html = (_PANEL_ASSETS / "chat.html").read_text(encoding="utf-8")
-    return (
-        html.replace("__MAX__", str(max(1, int(settings.get("chat-max", 12) or 12))))
-        .replace("__FADE__", str(max(0, int(settings.get("chat-fade-seconds", 45) or 0))))
-        .replace("__FONT__", str(max(10, int(settings.get("chat-font-size", 20) or 20))))
-        .replace("__BG__", f"{max(0, min(100, int(settings.get('chat-bg-opacity', 72) or 0))) / 100:.2f}")
-    )
+    return html.replace("__STYLE__", json.dumps(_chat_style()))
+
+
+_CHAT_FONTS = {"Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf"}
+
+
+@_APP.get("/chat/fonts/{name}")
+def chat_font(name: str) -> Response:
+    """The app's Inter for the overlay: OBS shows the chat in the same font as the preview."""
+    path = paths.RESOURCES_DIR / "assets" / "fonts" / Path(name).name
+    if path.name not in _CHAT_FONTS or not path.is_file():
+        return Response(status_code=404)
+    return FileResponse(path, media_type="font/ttf", headers={"Cache-Control": "max-age=86400"})
 
 
 def _chat_style() -> Dict[str, Any]:
-    settings = sm.load_settings()["settings"]
-    return {
-        "type": "style",
-        "max": max(1, int(settings.get("chat-max", 12) or 12)),
-        "fade": max(0, int(settings.get("chat-fade-seconds", 45) or 0)),
-        "font": max(10, int(settings.get("chat-font-size", 20) or 20)),
-        "bg": max(0, min(100, int(settings.get("chat-bg-opacity", 72) or 0))) / 100,
-    }
+    from app.modules import chat_style
+
+    look = chat_style.style(sm.load_settings()["settings"])
+    return {"type": "style", **look, "bg_css": chat_style.rgba(look["bg_color"], look["bg"])}
 
 
 def _chat_messages(limit: int) -> List[Dict[str, Any]]:
@@ -290,7 +294,8 @@ async def chat_socket(websocket: WebSocket) -> None:
                 await feed.send(style)
                 last_style = style
             settings = sm.load_settings()["settings"]
-            chat_filter = (settings.get("chat-hide-commands"), settings.get("chat-hidden-users"), settings.get("chat-7tv"))
+            chat_filter = (settings.get("chat-hide-commands"), settings.get("chat-hidden-users"), settings.get("chat-7tv"),
+                           settings.get("chat-hide-links"))
             if twitch_chat.revision != last or chat_filter != last_filter:
                 last, last_filter = twitch_chat.revision, chat_filter
                 await feed.send({"type": "chat", "messages": _chat_messages(50)})
@@ -661,14 +666,11 @@ _WIDGET_HTML = """<!doctype html>
       }
 
       function drawMesh(img, item) {
-        const { cols, rows, pts } = item.mesh;
-        const w = item.w, h = item.h, stride = cols + 1;
-        const src = (i) => [(i % stride) / cols * w, Math.floor(i / stride) / rows * h];
-        const dst = (i) => [pts[i * 2], pts[i * 2 + 1]];
-        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-          const a = r * stride + c, b = a + 1, d = a + stride, e = d + 1;
-          drawTriangle(img, src(a), src(b), src(d), dst(a), dst(b), dst(d));
-          drawTriangle(img, src(b), src(e), src(d), dst(b), dst(e), dst(d));
+        const { src, pts, tris } = item.mesh;
+        const at = (list, i) => [list[i * 2], list[i * 2 + 1]];
+        for (let k = 0; k + 2 < tris.length; k += 3) {
+          const a = tris[k], b = tris[k + 1], c = tris[k + 2];
+          drawTriangle(img, at(src, a), at(src, b), at(src, c), at(pts, a), at(pts, b), at(pts, c));
         }
       }
 

@@ -13,6 +13,7 @@ from typing import Any, Callable, Deque, Dict, List, Optional
 
 from app import features
 from app.modules import logging_manager as logm
+from app.modules.chat_style import has_link
 from app.modules.seventv import apply as apply_7tv, seventv
 
 _LOGGER = logm.get_logger(__name__)
@@ -120,13 +121,15 @@ def hidden_users(text: str) -> set:
 
 def visible(messages: List[Dict[str, Any]], settings: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Messages the overlay and the panel show: without bots the streamer
-    listed and, if asked, without !commands."""
+    listed and, if asked, without !commands and without links."""
     hidden = hidden_users(settings.get("chat-hidden-users", ""))
     commands = bool(settings.get("chat-hide-commands"))
+    links = bool(settings.get("chat-hide-links"))
     kept = [
         m for m in messages
         if m["user"].lower() not in hidden and m["name"].lower() not in hidden
         and not (commands and m["text"].lstrip().startswith("!"))
+        and not (links and has_link(m["text"]))
     ]
     if settings.get("chat-7tv", True):
         emotes = seventv.emotes()

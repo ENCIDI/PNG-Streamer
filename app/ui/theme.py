@@ -91,6 +91,10 @@ QPushButton#nav:checked {{ background: {SURFACE_2}; color: {TEXT}; }}
 #banner {{
     background: {rgba(ACCENT, 0.08)}; border: 1px solid {rgba(ACCENT, 0.28)}; border-radius: 12px;
 }}
+#notice {{
+    background: {rgba(WARNING, 0.07)}; border: 1px solid {rgba(WARNING, 0.30)}; border-radius: 8px;
+}}
+QLabel#noticeTitle {{ color: {WARNING}; font-weight: 600; }}
 
 QPushButton {{
     background: {SURFACE_2}; border: 1px solid {BORDER_STRONG}; border-radius: 10px;

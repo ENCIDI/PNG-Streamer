@@ -319,3 +319,40 @@ def test_grid_canvas_mouse_move_and_resize(application, qt_app):
     assert model.item(item_id) is not None
 
 
+
+
+def test_chat_appearance_settings(application, qt_app, monkeypatch):
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QColorDialog
+
+    from app.modules import chat_style
+    from app.ui.screens.stream import ChatScreen
+
+    window = application.window
+    index = next(i for i, s in enumerate(window.screens) if isinstance(s, ChatScreen))
+    window.show_page(index)
+    qt_app.processEvents()
+    screen = window.screens[index]
+    look = screen.look_card
+    settings = lambda: sm.load_settings()["settings"]  # noqa: E731
+
+    look.direction._buttons[1].click()
+    look.align._buttons[1].click()
+    look.animation._buttons[2].click()
+    look.full_width.switch.click()
+    look.radius.slider.setValue(4)
+    look.family.setCurrentIndex(look.family.findData("Georgia"))
+    monkeypatch.setattr(QColorDialog, "getColor", staticmethod(lambda *a, **k: QColor("#ffe08a")))
+    look.text_color.click()
+    saved = chat_style.style(settings())
+    assert (saved["direction"], saved["align"], saved["animation"], saved["full_width"]) == ("down", "right", "none", True)
+    assert saved["radius"] == 4 and saved["family"] == "Georgia" and saved["text"] == "#FFE08A"
+    assert screen.preview.settings.get("chat-direction") == "down", "the preview follows at once"
+
+    screen.messages_card.links.switch.click()
+    assert settings()["chat-hide-links"] is True
+
+    look.reset.click()
+    assert chat_style.style(settings()) == chat_style.style({**settings(), **chat_style.DEFAULTS}), "Reset brings back the look"
+    assert settings()["chat-hide-links"] is True, "but keeps the filters"
+    assert look.direction.value() == "up" and look.text_color.color() == "#FFFFFF"
