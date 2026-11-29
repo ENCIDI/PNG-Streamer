@@ -31,11 +31,10 @@ class AvatarService:
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self._mouse = (0.0, 0.0)
-        self._held_keys: Dict[str, int] = {}  # param id -> virtual key (hold-mode hotkeys)
+        self._held_keys: Dict[str, int] = {}
         self._keys_down: set = set()
         self.frame_revision = 0
 
-    # --- lifecycle ---------------------------------------------------------------
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             return
@@ -61,7 +60,6 @@ class AvatarService:
             last = started
             self._stop.wait(max(0.0, period - (time.perf_counter() - started)))
 
-    # --- frame ---------------------------------------------------------------------
     def _active_avatar(self) -> Optional[str]:
         profile = lm.get_active_image_profile()
         return profile.get("avatar") if lm.is_advanced(profile) else None
@@ -75,7 +73,6 @@ class AvatarService:
                 self._avatar_id = None
                 self._frame = None
                 return
-            # The scene file and the profile's bindings both shape the runtime.
             revision = (pj.revision(avatar_id), json.dumps(profile.get("bindings") or {}, sort_keys=True))
             if avatar_id != self._avatar_id or revision != self._revision:
                 doc = pj.load(avatar_id)
@@ -87,7 +84,7 @@ class AvatarService:
                     self._frame = None
                     return
                 if avatar_id == self._avatar_id and self._runtime is not None:
-                    self._runtime.load(doc)  # hot reload keeps states and values
+                    self._runtime.load(doc)
                 else:
                     self._runtime = AvatarRuntime(doc)
                 self._avatar_id = avatar_id
@@ -132,7 +129,6 @@ class AvatarService:
         for pid, vk in self._held_keys.items():
             runtime.params.set_held(pid, bool(state(vk) & 0x8000))
 
-    # --- reading -----------------------------------------------------------------
     def frame(self) -> Optional[Dict[str, Any]]:
         with self._lock:
             return copy.deepcopy(self._frame) if self._frame is not None else None
@@ -149,7 +145,6 @@ class AvatarService:
         with self._lock:
             return self._runtime.debug() if self._runtime else None
 
-    # --- control -----------------------------------------------------------------
     def _with_runtime(self, action) -> bool:
         with self._lock:
             if self._runtime is None:

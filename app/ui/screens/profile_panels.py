@@ -10,11 +10,10 @@ from app.ui import i18n, theme
 from app.ui.widgets.common import Card, LabeledSlider, SwitchRow, muted
 
 
-# --- output in OBS --------------------------------------------------------------------------
 class OutputPreview(QWidget):
     """The OBS browser source with the avatar in it; drag to move, wheel to scale."""
 
-    moved = Signal(float, float)   # x, y in % of the source
+    moved = Signal(float, float)
     scaled = Signal(float)
 
     SOURCE = (600, 600)

@@ -17,7 +17,7 @@ _ROLE = Qt.UserRole + 1
 
 
 def version_label(path) -> str:
-    stamp = path.stem  # YYYYMMDD-HHMMSS…
+    stamp = path.stem
     return f"{stamp[6:8]}.{stamp[4:6]}.{stamp[0:4]}  {stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}"
 
 
@@ -71,7 +71,7 @@ class HistoryPanel(QWidget):
         index = self.view.indexAt(point)
         menu = QMenu(self)
         if index.isValid():
-            row = index.row()  # 0 is "opened", row n is the state after n steps
+            row = index.row()
             menus.title(menu, index.data() or "")
             menus.item(menu, i18n.t("history.go_here"), lambda: stack.setIndex(row), "history", enabled=row != stack.index())
             menu.addSeparator()

@@ -28,7 +28,6 @@ def png_bytes(w, h):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
 
 
-# --- easing / math ---------------------------------------------------------------
 def test_easing_endpoints_and_shapes():
     for name in easing.PRESET_NAMES:
         assert easing.ease(name, 1.0) == pytest.approx(1.0, abs=1e-3), name
@@ -44,13 +43,12 @@ def test_easing_endpoints_and_shapes():
 def test_local_matrix_puts_pivot_on_position():
     m = math2d.local_matrix(100, 50, 90, 2, 2, 0, 10, 20)
     assert math2d.apply(m, 10, 20) == pytest.approx((100, 50))
-    x, y = math2d.apply(m, 11, 20)  # one pixel right of the pivot, rotated 90°, scaled 2
+    x, y = math2d.apply(m, 11, 20)
     assert (x, y) == pytest.approx((100, 52))
     inverse = math2d.invert(m)
     assert math2d.apply(inverse, 100, 52) == pytest.approx((11, 20))
 
 
-# --- project -----------------------------------------------------------------------
 def test_normalize_repairs_broken_projects():
     doc = pj.normalize({
         "nodes": [{"id": "a", "parent": "b"}, {"id": "b", "parent": "a"}, {"id": "c", "parent": "missing"}, {"name": "no id"}],
@@ -92,7 +90,6 @@ def test_project_storage_roundtrip(env, tmp_path):
         pj.project_dir("../..")
 
 
-# --- params --------------------------------------------------------------------------
 def test_curve_and_smoothing():
     assert curve_value([[0, 0], [0.2, 0], [1, 1]], 0.1) == 0
     assert curve_value([[0, 0], [0.2, 0], [1, 1]], 0.6) == pytest.approx(0.5)
@@ -140,7 +137,6 @@ def test_manual_params_and_toggle():
     assert not state.fire("mood", 0) and not state.set("missing", 1, 0)
 
 
-# --- clips -------------------------------------------------------------------------------
 CLIP = {
     "id": "c", "duration": 1000, "loop": "loop",
     "tracks": [
@@ -168,7 +164,6 @@ def test_pose_blend_crossfades_sprites():
     assert blended["n"]["_sprite_from"] == "a" and blended["n"]["_sprite_w"] == 0.25
 
 
-# --- machine + runtime -----------------------------------------------------------------
 def make_avatar(**extra):
     doc = {
         "canvas": {"w": 200, "h": 200},
@@ -214,7 +209,7 @@ def test_trigger_transition_blends_then_returns_on_end():
     runtime = make_avatar()
     run(runtime, 100)
     assert runtime.fire("angry")
-    runtime.step(16)  # the transition starts on this frame
+    runtime.step(16)
     frame = runtime.step(50)
     body = item(frame, "body")
     assert 100 < body["m"][4] + 10 < 140, "halfway through a 100 ms blend"
@@ -343,7 +338,7 @@ def test_modifiers_wave_drive_look_and_spring_settles():
     assert math2d.rotation_of(tuple(item(frame, "body")["m"])) == pytest.approx(10, abs=0.5), "quarter period of the wave"
     runtime.doc["modifiers"] = [m for m in runtime.doc["modifiers"] if m["id"] != "w"]
     runtime.load(runtime.doc)
-    for i in range(20):  # shake the body around to excite the spring
+    for i in range(20):
         runtime.rest["body"]["x"] = 100 + (30 if i % 2 else -30)
         runtime.step(16)
     runtime.rest["body"]["x"] = 100
@@ -399,7 +394,6 @@ def test_performance_many_nodes():
     assert per_frame < 0.008, f"{per_frame * 1000:.2f} ms per frame"
 
 
-# --- convert / ora -----------------------------------------------------------------------
 def test_classic_from_simple_profile_matches_simple_behaviour(env):
     from app.modules import storage_manager as sm
     from app.studio import convert

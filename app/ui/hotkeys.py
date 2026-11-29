@@ -19,7 +19,7 @@ _LOGGER = logm.get_logger(__name__)
 
 SUPPORTED = sys.platform == "win32"
 
-Binding = str  # param id of the active Studio avatar
+Binding = str
 
 
 def shortcut_command(param_id: str, port: int) -> str:
@@ -53,7 +53,6 @@ def collect_held() -> Dict[str, int]:
     return held
 
 
-# --- Windows key mapping -------------------------------------------------------
 _MOD_ALT, _MOD_CONTROL, _MOD_SHIFT, _MOD_WIN, _MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x8, 0x4000
 
 _SPECIAL_KEYS = {
@@ -127,7 +126,6 @@ class _WindowsHotkeyThread(threading.Thread):
         user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
         self._thread_id = ctypes.windll.kernel32.GetCurrentThreadId()
         msg = wintypes.MSG()
-        # Make sure the thread has a message queue before anyone posts to it.
         user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
         self._ready.set()
         registered: Dict[int, Binding] = {}
@@ -172,7 +170,7 @@ class _WindowsHotkeyThread(threading.Thread):
 
 
 class HotkeyManager(QObject):
-    triggered = Signal(str)  # param id
+    triggered = Signal(str)
     failed_changed = Signal(list)
 
     def __init__(self):

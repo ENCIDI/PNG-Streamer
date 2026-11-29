@@ -81,7 +81,6 @@ def addresses() -> List[str]:
                 found.append(address)
     except OSError:
         pass
-    # Home networks (192.168.x.x) before VPN/virtual adapters (10.x, 172.16-31.x).
     primary, rest = found[:1], found[1:]
     rest.sort(key=lambda a: (not a.startswith("192.168."), a))
     return primary + rest

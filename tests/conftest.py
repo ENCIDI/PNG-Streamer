@@ -26,7 +26,6 @@ def env(tmp_path, monkeypatch):
 
 
 def pytest_ignore_collect(collection_path, config):
-    # The Studio's tests live with its code outside git; skip them where it is missing.
     from app import features
 
     return collection_path.name == "studio" and not features.STUDIO

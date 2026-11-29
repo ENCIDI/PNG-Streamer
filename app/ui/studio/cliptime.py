@@ -11,10 +11,10 @@ from app.studio import project as pj
 from app.ui import i18n
 
 
-FPS = 30  # frames per second when time is shown in frames (the common animation rate)
+FPS = 30
 
 
-_unit: Optional[str] = None  # read from the settings once, kept here (painting asks a lot)
+_unit: Optional[str] = None
 
 
 def unit() -> str:

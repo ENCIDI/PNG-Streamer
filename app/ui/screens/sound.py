@@ -30,7 +30,6 @@ class SoundScreen(ProfileScreen):
         self._applied_device: Any = object()
         self._devices: List[am.AudioDevice] = []
 
-        # input
         self.input_card = Card()
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)
@@ -63,7 +62,6 @@ class SoundScreen(ProfileScreen):
         self.input_card.body.addWidget(self.mic_error)
         self.editor_layout.addWidget(self.input_card)
 
-        # noise
         self.noise_card = Card()
         self.noise_switch = SwitchRow()
         self.noise_switch.label.setFont(theme.font(10.5, QFont.DemiBold))
@@ -79,7 +77,6 @@ class SoundScreen(ProfileScreen):
         self.noise_card.body.addWidget(self.threshold)
         self.editor_layout.addWidget(self.noise_card)
 
-        # compressor
         self.compressor_card = Card()
         self.compressor_switch = SwitchRow()
         self.compressor_switch.label.setFont(theme.font(10.5, QFont.DemiBold))
@@ -108,7 +105,6 @@ class SoundScreen(ProfileScreen):
         self.retranslate()
         self.reload()
 
-    # --- ProfileScreen hooks -------------------------------------------------
     def list_profiles(self) -> List[Dict[str, Any]]:
         return sm.list_sound_profiles()
 
@@ -171,7 +167,6 @@ class SoundScreen(ProfileScreen):
         super().revert()
         self._apply_live()
 
-    # --- editor --------------------------------------------------------------
     def _fill_devices(self, wanted_id: Optional[int], wanted_name: str) -> None:
         self._devices = am.list_audio_devices(host_api_index=self.api_combo.currentData())
         items = []
@@ -184,7 +179,6 @@ class SoundScreen(ProfileScreen):
                 items.append((device.name, device.device_id))
         current = _DEFAULT_DEVICE if wanted_id is None else wanted_id
         if wanted_id is not None and all(d.device_id != wanted_id for d in self._devices):
-            # Device indexes shift when hardware changes; fall back to the saved name.
             clean = (wanted_name or "").lstrip("🎤🔊 ").strip()
             current = next((d.device_id for d in self._devices if d.name == clean), _DEFAULT_DEVICE)
         self.device_combo.set_items(items, current)

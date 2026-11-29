@@ -91,8 +91,6 @@ class AnimatedField(Field):
             self.editor = Switch()
             self.editor.toggled.connect(lambda on: controller.edit_prop(node_id, prop, bool(on)))
         else:
-            # A value is shown with its unit; `factor` turns stored values into shown ones
-            # (opacity 0.5 is shown as 50 %).
             self.factor = factor
             self.editor = ValueBox()
             self.editor.setRange(minimum * factor, maximum * factor)
@@ -136,7 +134,6 @@ class AnimatedField(Field):
             except (TypeError, ValueError):
                 self.editor.setValue(0.0)
         self.editor.blockSignals(False)
-        # An unrecorded change (Animation) is drawn orange until it is keyed.
         pending = self.controller.mode == "animate" and self.controller.is_pending(self.node_id, self.prop)
         if pending != bool(self.editor.property("pending")):
             self.editor.setProperty("pending", pending)
@@ -166,7 +163,7 @@ def _clips(doc: Dict[str, Any], none: bool = True) -> List:
 
 
 class InspectorPanel(QScrollArea):
-    rig_requested = Signal()  # "Edit in Rig": the window opens the Rig page
+    rig_requested = Signal()
 
     def __init__(self, controller: StudioController, hotkey_manager=None):
         super().__init__()
@@ -187,7 +184,6 @@ class InspectorPanel(QScrollArea):
         controller.mode_changed.connect(self.rebuild)
         self.rebuild()
 
-    # --- lifecycle ---------------------------------------------------------------------
     def _on_change(self, paths) -> None:
         key = self._selection_key()
         if key != self._key or any(len(p) <= 1 for p in paths):
@@ -240,7 +236,7 @@ class InspectorPanel(QScrollArea):
         if builder is not None:
             try:
                 built = builder()
-            except Exception:  # selection pointing at something just removed
+            except Exception:
                 built = False
         if not built:
             hint = muted(i18n.t("studio.inspector_empty"), "faint", wrap=True)
@@ -248,7 +244,6 @@ class InspectorPanel(QScrollArea):
         self.form.refresh()
         self.setWidget(holder)
 
-    # --- keys ----------------------------------------------------------------------------
     def _selected_keys(self):
         clip = self.controller.clip()
         if clip is None:
@@ -276,7 +271,6 @@ class InspectorPanel(QScrollArea):
             (node, prop, _), key = found[0]
             f.add_widget(QLabel(f"{nodes.get(node, node)}  ›  {prop_label(prop)}"))
             time = ValueBox()
-            # A clip driven by an input has no time: its keys sit at a % of the input.
             driven = cliptime.driver(self.document.doc, clip) is not None
             time.setRange(0, 100 if driven else float(clip["duration"]))
             time.setDecimals(1 if driven else 0)
@@ -394,7 +388,6 @@ class InspectorPanel(QScrollArea):
             self.document.select("keys", {(node, prop, target)})
             self.controller.set_playhead(target)
 
-    # --- node ----------------------------------------------------------------------------
     def _node(self) -> bool:
         node_id = self.document.selected("node")
         node = self.document.get(("nodes", node_id)) if node_id else None
@@ -402,8 +395,6 @@ class InspectorPanel(QScrollArea):
             return False
         f, d, c = self.form, self.document, self.controller
         base = ("nodes", node_id)
-        # Animation shows only what a clip can animate; how the layer is built (name,
-        # pivot, blend, order, mesh, modifiers) is the Rig page's job.
         rig = c.mode != "animate"
         f.section(i18n.t("studio.layer"))
         if rig:
@@ -419,8 +410,6 @@ class InspectorPanel(QScrollArea):
                    AnimatedField(c, node_id, "scale_y", -100, 100, 0.01, 3, suffix=" %", factor=100))
         f.add(i18n.t("studio.skew"), AnimatedField(c, node_id, "skew", -80, 80, suffix="°"))
         if rig:
-            # The pivot as a share of the picture (50 % / 100 % = bottom middle) — clearly
-            # not the position on the canvas, and it survives replacing the image.
             w, h = self._image_size(node)
             pivot_x = NumberField(d, (*base, "pivot", 0), -1000, 1000, 1, 1, " %", self._share(w))
             pivot_y = NumberField(d, (*base, "pivot", 1), -1000, 1000, 1, 1, " %", self._share(h))
@@ -428,14 +417,13 @@ class InspectorPanel(QScrollArea):
                 field.widget.setToolTip(i18n.t("studio.pivot_share_tip"))
             f.add_pair(i18n.t("studio.pivot_share"), pivot_x, pivot_y)
         f.section(i18n.t("studio.appearance"))
-        if not rig:  # on Rig opacity sits above the layers list
+        if not rig:
             f.add(i18n.t("studio.opacity"), AnimatedField(c, node_id, "opacity", 0, 1, 0.01, 3, suffix=" %", factor=100))
         if rig:
             f.add(i18n.t("studio.tint"), ColorField(d, (*base, "tint", "color")))
         f.add(i18n.t("studio.tint_amount"), AnimatedField(c, node_id, "tint_amount", 0, 1, 0.01, 3, suffix=" %", factor=100))
         f.add(i18n.t("studio.visible"), AnimatedField(c, node_id, "visible", kind="bool"))
         if not rig:
-            # The order is the layers list on Rig; a clip can still bring a layer forward.
             f.add(i18n.t("studio.z_animated"), AnimatedField(c, node_id, "z", -100, 100, 1, 0))
         f.add(i18n.t("studio.shake"), AnimatedField(c, node_id, "shake", 0, 500, suffix=" px"))
         if rig:
@@ -499,7 +487,7 @@ class InspectorPanel(QScrollArea):
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         target = Combo()
-        target.setMinimumContentsLength(4)  # the panel may be narrow: never wider than it
+        target.setMinimumContentsLength(4)
         target.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         target.setToolTip(i18n.t("mesh.target_tip"))
         target.set_items([(i18n.t("mesh.base"), ""), *[(s, s) for s in mesh["shapes"]]], current or "")
@@ -603,7 +591,6 @@ class InspectorPanel(QScrollArea):
         add.setMenu(menu)
         f.add_widget(add)
 
-    # --- state / transition ---------------------------------------------------------------
     def _state(self) -> bool:
         machine = self.document.selected("machine")
         state_id = self.document.selection.get("state")
@@ -712,7 +699,6 @@ class InspectorPanel(QScrollArea):
         names = sorted({m.get("name") for m in (clip or {}).get("markers", []) if m.get("name")})
         return [(n, n) for n in names] or [(i18n.t("studio.no_markers"), None)]
 
-    # --- parameters ---------------------------------------------------------------------------
     def _param(self) -> bool:
         param_id = self.document.selected("param")
         param = self.document.get(("params", param_id)) if param_id else None
@@ -745,7 +731,6 @@ class InspectorPanel(QScrollArea):
         f.add_widget(delete)
         return True
 
-    # --- clip, machine, sequence -------------------------------------------------------------
     def _clip(self) -> bool:
         clip_id = self.document.selected("clip")
         if not clip_id or self.document.get(("clips", clip_id)) is None:

@@ -29,13 +29,9 @@ class _ParamRow(QFrame):
         grid.setContentsMargins(10, 6, 8, 7)
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(1)
-        # Long names and sources wrap: the row never grows wider than a narrow panel
-        # (a minimum width of 0 means "unset" to Qt, so it would not help).
         name = QLabel(param["name"] or param["id"])
         name.setWordWrap(True)
         grid.addWidget(name, 0, 0)
-        # What it is and where the value comes from right now (the scene's source
-        # or the previewed profile's): an input driven by the mic can't be dragged.
         self.source = QLabel()
         self.source.setObjectName("faint")
         self.source.setWordWrap(True)
@@ -103,7 +99,6 @@ class _ParamRow(QFrame):
             self._source = source
             kind = i18n.t(f"studio.type_{self.param['type']}")
             origin = i18n.t("studio.by_hand") if manual else i18n.t(f"studio.source_{source.replace('.', '_')}")
-            # "Phrase start · Phrase start" says nothing twice: the name already is the source.
             parts = [kind] if origin == (self.param["name"] or self.param["id"]) else [kind, origin]
             self.source.setText(" · ".join(parts))
         self.control.setEnabled(live and (manual or self.param["type"] == "trigger"))
@@ -171,7 +166,6 @@ class ParamsPanel(QWidget):
         sim_layout.addWidget(eyebrow(i18n.t("studio.simulation")))
         sim_layout.addWidget(muted(i18n.t("sim.controls"), "muted", wrap=True))
         self.profile_combo = Combo()
-        # Profile names can be long; the box shrinks with the panel instead of widening it.
         self.profile_combo.setSizeAdjustPolicy(Combo.AdjustToMinimumContentsLengthWithIcon)
         self.profile_combo.setMinimumContentsLength(8)
         self.profile_combo.currentIndexChanged.connect(
@@ -232,7 +226,7 @@ class ParamsPanel(QWidget):
         for kind in ("trigger", "bool", "number"):
             menus.item(menu, i18n.t(f"studio.type_{kind}"), lambda k=kind: ops.add_param(self.document, k))
 
-    def contextMenuEvent(self, event) -> None:  # the empty space under the inputs
+    def contextMenuEvent(self, event) -> None:
         menu = QMenu(self)
         self.fill_add_menu(menu.addMenu(icons.icon("plus", theme.TEXT), i18n.t("studio.add_param")))
         menus.popup(menu, event.globalPos())
@@ -260,7 +254,6 @@ class ParamsPanel(QWidget):
         for pid, row in self.rows.items():
             row.show_value(values.get(pid), live, (defs.get(pid) or row.param).get("source", "none"))
         if self.controller.live_mic and self.controller.recording is None and not self.volume.isSliderDown():
-            # One microphone level on the page: with the live mic the slider shows it.
             level = int(round(am.get_current_volume()))
             self.volume.blockSignals(True)
             self.volume.setValue(level)
@@ -284,7 +277,7 @@ class ParamsPanel(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        self._sync_profiles()  # profiles may have changed in the main window
+        self._sync_profiles()
 
     def _sync_sim(self) -> None:
         self._sync_profiles()

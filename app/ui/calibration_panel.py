@@ -18,7 +18,7 @@ SPEECH_SECONDS = 6.0
 class CalibrationPanel(QWidget):
     """Records a few seconds of silence and speech and emits the result."""
 
-    finished = Signal(object)  # calibration.Calibration
+    finished = Signal(object)
 
     def __init__(self, state: AppState, frame_count: Callable[[], int]):
         super().__init__()
@@ -69,7 +69,6 @@ class CalibrationPanel(QWidget):
     def start(self) -> None:
         self._silence, self._speech = [], []
         self.result = None
-        # Raw levels: the gate and the compressor would hide what we measure.
         am.set_noise_suppression(False)
         am.set_compressor(False)
         self._phase = "silence"

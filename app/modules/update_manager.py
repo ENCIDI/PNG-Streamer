@@ -119,9 +119,6 @@ def parse_sums(text: str) -> Dict[str, str]:
 
 
 def _ssl_context() -> ssl.SSLContext:
-    # A frozen build's OpenSSL looks for CA certificates at the build machine's
-    # paths, which do not exist on most Linux distributions. Trust the system
-    # store where it is found and the bundled certifi store everywhere.
     context = ssl.create_default_context()
     context.load_verify_locations(cafile=certifi.where())
     return context
@@ -156,10 +153,9 @@ def check() -> CheckResult:
         return CheckResult(eligible=False)
     try:
         releases = fetch_releases()
-    except Exception as error:  # network errors must never break the app
+    except Exception as error:
         _LOGGER.warning("Update check failed: %s", error)
         return CheckResult(eligible=True, error=str(error))
-    # Only successful checks count, so a failed one is retried on the next start.
     sm.update_settings({"last-update-check": int(time.time())})
     is_release, update = find_update(releases, __version__, platform_key())
     if update:
@@ -224,8 +220,6 @@ def install(info: UpdateInfo, downloaded: Path) -> None:
     """Start installing; the caller must quit the app right after this returns."""
     sm.backup_data(f"pre-{info.version}")
     if platform_key() == "windows":
-        # The installer replaces program files only; data/ is left alone.
-        # A short delay lets this process exit and release its files first.
         args = subprocess.list2cmdline(
             [str(downloaded), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={paths.APP_ROOT}"]
         )

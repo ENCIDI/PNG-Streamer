@@ -64,7 +64,6 @@ class ClipBin(QWidget):
             used = clip_usage(self.document.doc, clip["id"])
             source = cliptime.driver(self.document.doc, clip)
             if source is not None:
-                # Not played in time: the input sets the position, so its name says more than a length.
                 details = i18n.t("bin.driven_by", name=source.get("name") or source["id"])
             else:
                 loop = i18n.t(f"studio.loop_{clip['loop']}")

@@ -4,14 +4,12 @@ explained, with a card next to it. The tour switches pages by itself.
 Started on the first visit to the Studio and again with the "?" button."""
 from typing import Callable, List, Optional, Tuple
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from app.ui import i18n, theme
 
-# (page or None, target name or None, text key). The texts are
-# tour.<key>_title and tour.<key>_text in i18n_studio.
 STEPS: List[Tuple[Optional[str], Optional[str], str]] = [
     (None, None, "welcome"),
     (None, "menu", "menu"),
@@ -33,6 +31,82 @@ STEPS: List[Tuple[Optional[str], Optional[str], str]] = [
     (None, "menu", "panels"),
     (None, None, "done"),
 ]
+
+
+def target_rect(window, name: Optional[str]) -> Optional[QRect]:
+    """Where the named part of the window is, in the window's coordinates (also for a
+    floating panel), cut to the window."""
+    if not name:
+        return None
+    rect: Optional[QRect] = None
+    for widget in window.tour_targets(name):
+        if widget is None or not widget.isVisible():
+            continue
+        box = QRect(window.mapFromGlobal(widget.mapToGlobal(QPoint(0, 0))), widget.size())
+        rect = box if rect is None else rect.united(box)
+    if rect is None:
+        return None
+    rect = rect.intersected(window.rect())
+    return rect if not rect.isEmpty() else None
+
+
+def ring_rect(window, target: QRect, margin: int) -> QRectF:
+    """The ring around a target, kept inside the window so all of it shows (bars along an
+    edge would otherwise lose their outer side)."""
+    inside = QRectF(window.rect()).adjusted(2, 2, -2, -2)
+    return QRectF(target).adjusted(-margin, -margin, margin, margin).intersected(inside)
+
+
+def card_position(bounds: QRect, card: QSize, target: Optional[QRect], gap: int = 18,
+                  sides: Tuple[int, ...] = (0, 1, 2, 3)) -> Tuple[QPoint, bool]:
+    """Beside the target where the card fits without covering it, trying the sides in
+    the given order (0 right, 1 left, 2 below, 3 above). A target with no room around
+    it (a big panel, the viewer) gets the card in the corner of the window that covers
+    least of it, and False."""
+    if target is None:
+        return QPoint(bounds.center().x() - card.width() // 2, bounds.center().y() - card.height() // 2), True
+
+    def clamp(point: QPoint) -> QRect:
+        x = max(bounds.left(), min(point.x(), bounds.right() - card.width() + 1))
+        y = max(bounds.top(), min(point.y(), bounds.bottom() - card.height() + 1))
+        return QRect(QPoint(x, y), card)
+
+    keep_clear = target.adjusted(-gap // 2, -gap // 2, gap // 2, gap // 2)
+    beside = [
+        QPoint(target.right() + gap, target.top()),
+        QPoint(target.left() - gap - card.width(), target.top()),
+        QPoint(target.right() - card.width(), target.bottom() + gap),
+        QPoint(target.right() - card.width(), target.top() - gap - card.height()),
+    ]
+    for side in sides:
+        box = clamp(beside[side])
+        if not box.intersects(keep_clear):
+            return box.topLeft(), True
+    corners = [clamp(QPoint(bounds.right(), bounds.bottom())), clamp(QPoint(bounds.left(), bounds.bottom())),
+               clamp(QPoint(bounds.right(), bounds.top())), clamp(QPoint(bounds.left(), bounds.top()))]
+
+    def covered(box: QRect) -> int:
+        common = box.intersected(target)
+        return 0 if common.isEmpty() else common.width() * common.height()
+
+    return min(corners, key=covered).topLeft(), False
+
+
+def place_card(card: QWidget, bounds: QRect, target: Optional[QRect], widths: Tuple[int, ...]) -> None:
+    """Puts the card beside the target. A narrower card at the side is better than a
+    wide one above or below, where the work usually is (the viewer, the timeline)."""
+    def sized(width: int) -> QSize:
+        card.setFixedWidth(min(width, max(240, bounds.width())))
+        card.adjustSize()
+        return card.size()
+
+    for side in range(4):
+        for width in widths:
+            point, fits = card_position(bounds, sized(width), target, sides=(side,))
+            if fits:
+                card.move(point)
+                return
+    card.move(card_position(bounds, sized(widths[0]), target)[0])
 
 
 class TourOverlay(QWidget):
@@ -82,7 +156,6 @@ class TourOverlay(QWidget):
         layout.addLayout(buttons)
         window.installEventFilter(self)
 
-    # --- running -------------------------------------------------------------------
     def start(self) -> None:
         self.setGeometry(self.window_.rect())
         self.show()
@@ -113,48 +186,12 @@ class TourOverlay(QWidget):
         self.deleteLater()
         self.finished.emit()
 
-    # --- geometry --------------------------------------------------------------------
-    def _target_rect(self) -> Optional[QRect]:
-        name = self._target_name
-        if not name:
-            return None
-        widgets = self.window_.tour_targets(name)
-        rect: Optional[QRect] = None
-        for widget in widgets:
-            if widget is None or not widget.isVisible():
-                continue
-            box = QRect(widget.mapTo(self.window_, QPoint(0, 0)), widget.size())
-            rect = box if rect is None else rect.united(box)
-        return rect
-
     def _layout(self) -> None:
         self.setGeometry(self.window_.rect())
-        self.card.adjustSize()
-        target = self._target_rect()
-        self.hole = QRectF(target).adjusted(-6, -6, 6, 6) if target is not None else None
-        card = self.card.size()
-        bounds = self.rect().adjusted(16, 16, -16, -16)
-        if target is None:
-            position = QPoint(bounds.center().x() - card.width() // 2, bounds.center().y() - card.height() // 2)
-        else:
-            # Beside the target where there is room: right, left, below, above, inside.
-            gap = 18
-            candidates = [
-                QPoint(target.right() + gap, target.top()),
-                QPoint(target.left() - gap - card.width(), target.top()),
-                QPoint(target.left(), target.bottom() + gap),
-                QPoint(target.left(), target.top() - gap - card.height()),
-                # a big panel: inside it, in the bottom right corner, over the least content
-                QPoint(target.right() - card.width() - 24, target.bottom() - card.height() - 24),
-            ]
-            position = candidates[-1]
-            for point in candidates:
-                if bounds.contains(QRect(point, card)):
-                    position = point
-                    break
-            position.setX(max(bounds.left(), min(position.x(), bounds.right() - card.width())))
-            position.setY(max(bounds.top(), min(position.y(), bounds.bottom() - card.height())))
-        self.card.move(position)
+        self.raise_()
+        target = target_rect(self.window_, self._target_name)
+        self.hole = ring_rect(self.window_, target, 6) if target is not None else None
+        place_card(self.card, self.rect().adjusted(16, 16, -16, -16), target, (380, 330, 290))
         self.update()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
@@ -162,7 +199,6 @@ class TourOverlay(QWidget):
             self._layout()
         return False
 
-    # --- painting and keys -------------------------------------------------------------
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
@@ -179,7 +215,7 @@ class TourOverlay(QWidget):
             p.drawRoundedRect(self.hole, 10, 10)
 
     def mousePressEvent(self, event) -> None:
-        event.accept()  # the window underneath stays still during the tour
+        event.accept()
 
     def keyPressEvent(self, event) -> None:
         key = event.key()

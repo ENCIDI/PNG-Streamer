@@ -36,7 +36,6 @@ _TRANSPARENT_PNG = base64.b64decode(
 )
 
 
-# --- access from the local network -------------------------------------------
 _PANEL_ASSETS = paths.RESOURCES_DIR / "assets" / "panel"
 _PUBLIC_PANEL_FILES = {"manifest.json", "icon-192.png", "icon-512.png"}
 
@@ -134,12 +133,9 @@ class _Feed:
 
 
 _FEED_ERRORS = (WebSocketDisconnect, RuntimeError, OSError, asyncio.TimeoutError)
-# The panel pings every 10 s; a phone that fell asleep stops pinging without
-# closing the connection.
 _PANEL_HEARTBEAT_TIMEOUT = 30.0
 
 
-# --- web control panel ----------------------------------------------------------
 @_APP.get("/panel", response_class=HTMLResponse)
 def panel_page() -> str:
     import json as _json
@@ -244,10 +240,8 @@ async def panel_socket(websocket: WebSocket) -> None:
         feed.close()
 
 
-# --- Twitch chat overlay -------------------------------------------------------------
 @_APP.get("/chat", response_class=HTMLResponse)
 def chat_page() -> str:
-    # The page starts with the current style, so OBS never shows a flash of the defaults.
     html = (_PANEL_ASSETS / "chat.html").read_text(encoding="utf-8")
     return html.replace("__STYLE__", json.dumps(_chat_style()))
 
@@ -306,7 +300,6 @@ async def chat_socket(websocket: WebSocket) -> None:
         feed.close()
 
 
-# --- OBS widget --------------------------------------------------------------
 @_APP.get("/", response_class=HTMLResponse)
 def widget_root() -> str:
     return _WIDGET_HTML
@@ -433,7 +426,6 @@ def avatar_asset(avatar_id: str, name: str) -> Response:
     return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
 
-# Pre-3.1 widget endpoints, kept for browser sources that cached the old page.
 @_APP.get("/image.png")
 def widget_image() -> Response:
     path, _ = lm.get_current_image_state()
@@ -453,7 +445,6 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-# --- control API (Stream Deck, Touch Portal, Companion, Streamer.bot, hotkeys) --
 def _ok(**payload: Any) -> Dict[str, Any]:
     return {"ok": True, **payload}
 
@@ -491,7 +482,6 @@ def api_profiles() -> dict:
     )
 
 
-# GET is accepted too: many Stream Deck / Companion actions can only send GET.
 @_APP.api_route("/api/param/{key}", methods=["GET", "POST"])
 async def api_param(key: str, request: Request):
     """No value: fire a trigger / toggle a bool. ?value=… sets numbers and bools."""
@@ -543,10 +533,6 @@ def api_set_sound_profile(key: str):
     return _ok(sound_profile=_brief(profile))
 
 
-# --- widget page -------------------------------------------------------------
-# Simple profiles: one image at a time with the classic shake. Studio avatars:
-# the render list from app/studio/evaluator.py drawn on a canvas; meshes are
-# drawn triangle by triangle; frames are interpolated for smooth motion.
 _WIDGET_HTML = """<!doctype html>
 <html lang="en">
   <head>
@@ -559,7 +545,7 @@ _WIDGET_HTML = """<!doctype html>
       #simple img { position: absolute; visibility: hidden; transform-origin: center; }
       #simple img.on { visibility: visible; }
       #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
-    </style>
+</style>
   </head>
   <body>
     <div id="simple"></div>
@@ -573,7 +559,7 @@ _WIDGET_HTML = """<!doctype html>
       let output = { anchor: "bottom", scale: 1, x: 0, y: 0, flip: false };
       const ANCHORS = { center: [0.5, 0.5], bottom: [0.5, 1], "bottom-left": [0, 1], "bottom-right": [1, 1], top: [0.5, 0],
         "top-left": [0, 0], "top-right": [1, 0], left: [0, 0.5], right: [1, 0.5] };
-      // Where the avatar goes in the source; same math as app/studio/bindings.py place().
+
       function place(cw, ch, bw, bh) {
         cw = Math.max(1, cw); ch = Math.max(1, ch);
         const fit = Math.min(bw / cw, bh / ch) * output.scale;
@@ -588,7 +574,7 @@ _WIDGET_HTML = """<!doctype html>
         }
       }
       window.addEventListener("resize", () => { if (mode === "simple") layoutSimple(); });
-      let frames = [];  // last two Studio frames for interpolation
+      let frames = [];
       const noise = (t, a, b) => Math.sin(t * a) * 0.65 + Math.sin(t * b + 1.7) * 0.35;
 
       function loadImages(list, key) {
@@ -607,7 +593,6 @@ _WIDGET_HTML = """<!doctype html>
         canvas.style.display = mode === "avatar" ? "block" : "none";
       }
 
-      // --- simple profiles ---
       function showSimple(name) {
         if (name === current) return;
         const next = images.get(name), prev = images.get(current);
@@ -616,7 +601,6 @@ _WIDGET_HTML = """<!doctype html>
         current = name;
       }
 
-      // --- Studio avatars ---
       function resize() {
         const dpr = window.devicePixelRatio || 1;
         canvas.width = Math.round(canvas.clientWidth * dpr);
@@ -644,7 +628,7 @@ _WIDGET_HTML = """<!doctype html>
       }
 
       function drawTriangle(img, s0, s1, s2, d0, d1, d2) {
-        // affine map from source triangle (image px) to destination (local px)
+
         const den = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);
         if (Math.abs(den) < 1e-9) return;
         const a = ((d1[0] - d0[0]) * (s2[1] - s0[1]) - (d2[0] - d0[0]) * (s1[1] - s0[1])) / den;
@@ -653,7 +637,7 @@ _WIDGET_HTML = """<!doctype html>
         const d = ((d2[1] - d0[1]) * (s1[0] - s0[0]) - (d1[1] - d0[1]) * (s2[0] - s0[0])) / den;
         const e = d0[0] - a * s0[0] - c * s0[1];
         const f = d0[1] - b * s0[0] - d * s0[1];
-        // grow the clip triangle slightly to hide seams between triangles
+
         const cx = (d0[0] + d1[0] + d2[0]) / 3, cy = (d0[1] + d1[1] + d2[1]) / 3;
         const grow = (p) => [p[0] + (p[0] - cx) * 0.02, p[1] + (p[1] - cy) * 0.02];
         const [g0, g1, g2] = [grow(d0), grow(d1), grow(d2)];
@@ -684,7 +668,7 @@ _WIDGET_HTML = """<!doctype html>
         return b.items.map((item) => {
           const prev = before.get(item.node + "|" + item.asset);
           if (!prev || k >= 1) return item;
-          // render one frame late and blend toward the newest to hide network jitter
+
           const m = prev.m.map((v, n) => v + (item.m[n] - v) * k);
           return { ...item, m };
         });
@@ -756,12 +740,11 @@ _WIDGET_HTML = """<!doctype html>
       resize();
       connect();
       requestAnimationFrame(tick);
-    </script>
+</script>
   </body>
 </html>"""
 
 
-# --- server lifecycle --------------------------------------------------------
 _START_TIMEOUT_SECONDS = 5.0
 _STOP_TIMEOUT_SECONDS = 3.0
 
@@ -771,8 +754,6 @@ def start_server(host: str, port: int) -> Tuple[bool, str]:
     with _server_lock:
         if _server_thread and _server_thread.is_alive():
             return False, "already_running"
-        # log_config=None keeps uvicorn on our logging setup: its default
-        # config writes to sys.stderr, which is None in windowed builds.
         config = uvicorn.Config(
             _APP,
             host=host,
@@ -782,7 +763,6 @@ def start_server(host: str, port: int) -> Tuple[bool, str]:
             access_log=False,
             ws="websockets-sansio",
             lifespan="off",
-            # Open OBS widget connections must not keep the server from stopping.
             timeout_graceful_shutdown=1,
         )
         server = uvicorn.Server(config=config)

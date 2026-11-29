@@ -50,7 +50,6 @@ def test_drafts_and_prereleases_are_ignored():
         _release("v3.3.0", draft=True),
     ]
     assert um.find_update(releases, "3.0.0", "windows") == (True, None)
-    # a version that only exists as a prerelease does not count as released
     assert um.find_update(releases, "3.2.0", "windows") == (False, None)
 
 

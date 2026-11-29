@@ -9,7 +9,6 @@ from PySide6.QtWidgets import QDialog, QGridLayout, QHBoxLayout, QLabel, QPushBu
 from app.ui import i18n, theme
 from app.ui.widgets.common import eyebrow
 
-# (section title, action names). Mouse gestures that are not actions come after.
 SECTIONS: List[Tuple[str, List[str]]] = [
     ("menu.file", ["new_empty", "import_scene", "export_scene", "save", "canvas_size", "close"]),
     ("menu.edit", ["undo", "redo", "cut", "copy", "paste", "duplicate", "delete", "select_all", "deselect"]),

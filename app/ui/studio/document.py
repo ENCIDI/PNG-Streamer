@@ -124,7 +124,7 @@ class _ListCommand(QUndoCommand):
 
 
 class StudioDocument(QObject):
-    changed = Signal(list)  # list of paths
+    changed = Signal(list)
     saved = Signal()
     selection_changed = Signal()
 
@@ -136,13 +136,12 @@ class StudioDocument(QObject):
         self.undo_stack.setUndoLimit(500)
         self.dirty = False
         self.revision = 0
-        # selection: one item per kind + a set of keyframes
         self.selection: Dict[str, Any] = {
             "node": None, "clip": None, "machine": None, "state": None, "transition": None,
             "sequence": None, "seq_item": None, "param": None, "modifier": None, "keys": set(),
             "shape": None,
         }
-        self.focus: str = "node"  # which selection the inspector shows
+        self.focus: str = "node"
         self._autosave = QTimer(self)
         self._autosave.setSingleShot(True)
         self._autosave.timeout.connect(self.save)
@@ -151,7 +150,6 @@ class StudioDocument(QObject):
         self._snapshot.start(SNAPSHOT_EVERY_MS)
         self._batch: Optional[List[Path]] = None
 
-    # --- reading ----------------------------------------------------------------
     def get(self, path: Sequence[Any], default: Any = None) -> Any:
         try:
             return resolve(self.doc, path)
@@ -165,7 +163,6 @@ class StudioDocument(QObject):
         except PathError:
             return False
 
-    # --- editing ------------------------------------------------------------------
     def set(self, path: Sequence[Any], value: Any, text: str = "", merge: Optional[str] = None,
             label: Optional[str] = None) -> None:
         """Set a value; consecutive edits with the same `merge` key (a drag, a
@@ -205,7 +202,7 @@ class StudioDocument(QObject):
             from app.ui.studio.undo_names import describe
 
             return describe(self.doc, path, text)
-        except Exception:  # a name must never break an edit
+        except Exception:
             return text
 
     def edit(self, text: str) -> "_Macro":
@@ -220,14 +217,12 @@ class StudioDocument(QObject):
         self._autosave.start(AUTOSAVE_MS)
         self.changed.emit(paths)
 
-    # --- selection ------------------------------------------------------------------
     def select(self, kind: str, value: Any, focus: bool = True) -> None:
         if kind == "keys":
             self.selection["keys"] = set(value or ())
         else:
             self.selection[kind] = value
         if kind == "node":
-            # A plain selection replaces a multi-selection of layers.
             self.selection["nodes"] = [value] if value else []
         if focus:
             self.focus = kind
@@ -262,7 +257,6 @@ class StudioDocument(QObject):
             return None
         return value
 
-    # --- persistence ---------------------------------------------------------------
     def save(self) -> None:
         self._autosave.stop()
         if not self.dirty:

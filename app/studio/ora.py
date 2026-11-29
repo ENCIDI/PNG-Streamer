@@ -150,7 +150,6 @@ def _safe_name(label: str, suffix: str) -> str:
     return base[:60] + suffix
 
 
-# --- automatic rigging by layer names -----------------------------------------
 _PATTERNS = {
     "mouth": r"mouth|рот|губ",
     "eyes": r"eye|глаз",
@@ -233,7 +232,7 @@ def auto_rig(doc: Dict[str, Any]) -> Dict[str, Any]:
     for node in nodes:
         if node["sprite"] and _match("physics", node["name"]):
             asset = pj.find(doc["assets"], node["sprite"])
-            if asset is not None:  # swing around the top edge
+            if asset is not None:
                 node["y"] = float(node["y"]) - asset["h"] / 2
                 node["pivot"] = [asset["w"] / 2, 0.0]
             doc["modifiers"].append({

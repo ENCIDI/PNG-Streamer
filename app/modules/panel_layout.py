@@ -34,7 +34,6 @@ MAX_ROWS = 60
 MAX_PAGES = 12
 MAX_ITEMS = 120
 
-# Size a widget gets when it is dropped on the grid (w, h); 0 means "all columns".
 DEFAULT_SIZES: Dict[str, Tuple[int, int]] = {
     "button": (1, 1), "slider": (0, 1), "label": (0, 1), "chat": (0, 5),
     "profiles": (0, 1), "sounds": (0, 1), "meter": (2, 1), "avatar": (2, 2),
@@ -75,7 +74,6 @@ def make_item(kind: str, cols: int, **fields: Any) -> Dict[str, Any]:
     return item
 
 
-# --- geometry ----------------------------------------------------------------------------
 def cells(item: Dict[str, Any]) -> Set[Tuple[int, int]]:
     return {(x, y) for x in range(item["x"], item["x"] + item["w"]) for y in range(item["y"], item["y"] + item["h"])}
 
@@ -101,7 +99,6 @@ def rows_used(items: List[Dict[str, Any]]) -> int:
     return max((i["y"] + i["h"] for i in items), default=0)
 
 
-# --- normalization -----------------------------------------------------------------------
 def normalize_item(item: Any, cols: int) -> Optional[Dict[str, Any]]:
     if not isinstance(item, dict) or item.get("type") not in ITEM_TYPES:
         return None
@@ -113,7 +110,6 @@ def normalize_item(item: Any, cols: int) -> Optional[Dict[str, Any]]:
         "w": _int(item.get("w"), w, 1, cols),
         "h": _int(item.get("h"), h, 1, MAX_ROWS),
     }
-    # Items without a position are placed later, in order.
     result["x"] = _int(item["x"], 0, 0, cols - result["w"]) if "x" in item else None
     result["y"] = _int(item["y"], 0, 0, MAX_ROWS - result["h"]) if "y" in item else None
     for key, default in _FIELDS[kind].items():
@@ -147,7 +143,7 @@ def normalize_page(page: Any) -> Dict[str, Any]:
             placed.append(item)
         else:
             pending.append(item)
-    for item in pending:  # unplaced or overlapping: next free spot
+    for item in pending:
         spot = free_spot(placed, cols, item["w"], item["h"])
         if spot is not None:
             item["x"], item["y"] = spot
@@ -164,7 +160,6 @@ def normalize(layout: Any) -> Optional[Dict[str, Any]]:
     return {"pages": pages or [normalize_page({})]}
 
 
-# --- the automatic layout ------------------------------------------------------------------
 def generate(context: Dict[str, Any], t: Callable[[str], str], cols: int = DEFAULT_COLS) -> Dict[str, Any]:
     """The layout used until the user makes their own: every manual parameter
     and sequence of the active avatar, the profiles and, if on, the chat."""
@@ -190,7 +185,6 @@ def generate(context: Dict[str, Any], t: Callable[[str], str], cols: int = DEFAU
         if p["type"] == "number":
             place("slider", target=p["id"])
     if not items:
-        # Nothing to press on this avatar: show it live with the microphone level.
         place("avatar")
         place("meter")
     if len(context["profiles"]) > 1:
@@ -204,7 +198,6 @@ def generate(context: Dict[str, Any], t: Callable[[str], str], cols: int = DEFAU
     return {"pages": pages}
 
 
-# --- resolving into widgets -----------------------------------------------------------------
 def _widget(item: Dict[str, Any], context: Dict[str, Any], lookup: Dict[str, Dict[Any, Dict[str, Any]]],
             t: Callable[[str], str]) -> Optional[Dict[str, Any]]:
     kind = item["type"]

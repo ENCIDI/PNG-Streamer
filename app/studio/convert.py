@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 from app.modules import logic_manager as lm
 from app.studio import project as pj
 
-VOLUME_SCALE = 10.0  # driven clips map volume 0..1 onto 0..1000 ms
+VOLUME_SCALE = 10.0
 
 
 def _volume_param() -> List[Dict[str, Any]]:
@@ -205,9 +205,6 @@ def create_from_simple(profile: Dict[str, Any], template: str = "classic", name:
     return avatar_id
 
 
-# Templates and the ORA auto-rig build items with short English ids; these
-# are the names people see (in the interface language). Ids stay as they are,
-# so the API (/api/param/voice_start) and profile bindings keep working.
 _HUMAN_NAMES = {
     "ru": {
         "params": {"volume": "Громкость", "voice_start": "Начало фразы", "blink": "Моргание"},

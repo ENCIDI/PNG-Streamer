@@ -47,7 +47,7 @@ class CreateAvatarDialog(QDialog):
         super().__init__(parent)
         self.profile = profile
         self.avatar_id: Optional[str] = None
-        self.from_frames = False  # the profile then gets matching thresholds and blink timing
+        self.from_frames = False
         self.setWindowTitle("PNG Streamer")
         self.setMinimumWidth(520)
         layout = QVBoxLayout(self)

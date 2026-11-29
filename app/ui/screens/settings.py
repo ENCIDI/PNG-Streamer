@@ -23,8 +23,6 @@ from app.ui.widgets.common import Combo, Card, SwitchRow, muted
 from app.version import __version__
 
 
-
-
 def open_path(path) -> None:
     path.mkdir(parents=True, exist_ok=True)
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
@@ -40,7 +38,6 @@ class SettingsScreen(Screen):
         grid.setHorizontalSpacing(16)
         grid.setVerticalSpacing(16)
 
-        # general
         self.general_card = Card()
         language_row = QHBoxLayout()
         self.language_label = QLabel()
@@ -73,7 +70,6 @@ class SettingsScreen(Screen):
         self.general_card.body.addWidget(self.wizard_button, 0, Qt.AlignLeft)
         self.general_card.body.addStretch()
 
-        # control API
         self.api_card = Card()
         self.api_hint = muted("", "faint", wrap=True)
         self.api_card.body.addWidget(self.api_hint)
@@ -93,7 +89,6 @@ class SettingsScreen(Screen):
         api_buttons.addStretch()
         self.api_card.body.addLayout(api_buttons)
 
-        # updates
         self.updates_card = Card()
         self.updates_row = SwitchRow()
         self.updates_row.toggled.connect(lambda v: state.update_settings(check_updates=v))
@@ -108,7 +103,6 @@ class SettingsScreen(Screen):
         self.updates_card.body.addLayout(status_row)
         self.updates_card.body.addStretch()
 
-        # data
         self.data_card = Card()
         self.data_hint = muted("", "faint", wrap=True)
         self.data_card.body.addWidget(self.data_hint)
@@ -130,7 +124,6 @@ class SettingsScreen(Screen):
         self.data_card.body.addLayout(data_buttons)
         self.data_card.body.addStretch()
 
-        # about
         self.about_card = Card()
         brand = QHBoxLayout()
         brand.setSpacing(12)

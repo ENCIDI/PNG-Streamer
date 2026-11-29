@@ -18,12 +18,8 @@ _SOUND_PROFILES_FILE = "sound_profiles.json"
 _DATA_FILES = (_SETTINGS_FILE, _PROFILES_FILE, _SOUND_PROFILES_FILE)
 _MAX_BACKUPS = 10
 
-# The preview and the OBS widget read the active profile many times per second,
-# so parsed files are cached until their mtime/size changes.
 _CACHE: Dict[Path, Tuple[Tuple[int, int], Any]] = {}
 
-# Bump together with a new entry in _MIGRATIONS when the data format changes.
-# Each migration upgrades the files in DATA_DIR from version (key - 1) to key.
 SCHEMA_VERSION = 4
 
 
@@ -75,9 +71,6 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     },
 }
 
-# "simple" profiles work exactly like before 3.1: frames by volume, blinking
-# and shake. "advanced" profiles point to a Studio avatar project
-# (data/avatars/<avatar>/) with a rig, clips and state machines.
 IMAGE_PROFILE_MODES = ("simple", "advanced")
 
 SIMPLE_PROFILE_TEMPLATE: Dict[str, Any] = {
@@ -89,8 +82,6 @@ SIMPLE_PROFILE_TEMPLATE: Dict[str, Any] = {
         "duration-ms": 100,
     },
     "blink-images": [],
-    # Where the avatar sits in the OBS browser source (both modes), and for
-    # advanced profiles how the scene's inputs are driven.
     "output": {"anchor": "bottom", "scale": 1.0, "x": 0.0, "y": 0.0, "flip": False},
     "bindings": {},
 }
@@ -113,7 +104,6 @@ def normalize_image_profile(profile: Dict[str, Any]) -> Dict[str, Any]:
         if not profile.get("images"):
             profile["images"] = expressions[0].get("images", [])
             profile["blink-images"] = expressions[0].get("blink-images", [])
-    # Frames are kept in advanced profiles too, so switching back loses nothing.
     if profile.get("mode") != "advanced" or not profile.get("avatar"):
         profile["mode"] = "simple"
     result = _merge(SIMPLE_PROFILE_TEMPLATE, profile)
@@ -199,8 +189,6 @@ def _read_json(path: Path) -> Optional[Any]:
     except FileNotFoundError:
         return None
     except PermissionError:
-        # Still locked by another program (antivirus, sync client): the file is
-        # fine, so it is neither moved aside nor replaced with defaults.
         if cached is None:
             raise
         _LOGGER.warning("%s is locked, using the last read copy", path)
@@ -297,7 +285,6 @@ def _run_schema_migrations() -> None:
 def init_storage() -> None:
     paths.DATA_DIR.mkdir(parents=True, exist_ok=True)
     _migrate_legacy_files()
-    # Sound profiles are seeded from legacy settings, so settings go first.
     _run_schema_migrations()
     _seed_missing_files()
     _LOGGER.info("Storage ready at %s", paths.DATA_DIR)
@@ -334,14 +321,12 @@ def _next_id(items: List[Dict[str, Any]]) -> int:
 
 
 def _migrate_to_2() -> None:
-    # People who already used the app do not need the first-run wizard.
     settings = load_settings()
     settings.setdefault("settings", {})["onboarding-done"] = True
     save_settings(settings)
 
 
 def _migrate_to_3() -> None:
-    # Image profiles get a mode (see normalize_image_profile).
     profiles = _read_json(_profiles_path())
     if isinstance(profiles, dict):
         profiles["profiles"] = [
@@ -351,10 +336,8 @@ def _migrate_to_3() -> None:
 
 
 def _migrate_to_4() -> None:
-    # Bindings (sources, thresholds, hotkeys…) move from the scenes into the
-    # profiles that use them; the scenes keep only their inputs.
     profiles = _read_json(_profiles_path())
-    if not features.STUDIO:  # no scenes to move bindings out of
+    if not features.STUDIO:
         if isinstance(profiles, dict):
             profiles["profiles"] = [normalize_image_profile(p) for p in profiles.get("profiles", []) if isinstance(p, dict)]
             save_profiles(profiles)

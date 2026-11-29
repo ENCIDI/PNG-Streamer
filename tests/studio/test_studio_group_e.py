@@ -58,14 +58,12 @@ def test_layers_fold_and_each_property_row_has_a_key_toggle(application, qt_app)
     window, view = _timeline(application, qt_app)
     lines = view.lines()
     assert lines[0]["kind"] == "group" and all(line["kind"] == "track" for line in lines[1:])
-    # the ◆ at the end of a row keys that property at the playhead
     window.controller.set_playhead(50)
     row = next(i for i, line in enumerate(lines) if line["kind"] == "track")
     track = lines[row]["track"]
     y = int(view.row_y(row) + 6)
     QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(NAMES_W - KEY_COL // 2 - 2, y))
     assert window.controller.key_state(track["node"], track["prop"]) == "key"
-    # the header's triangle folds the layer
     QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(12, int(view.row_y(0) + 6)))
     assert [line["kind"] for line in view.lines()] == ["group"]
     QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(12, int(view.row_y(0) + 6)))
@@ -83,7 +81,7 @@ def test_work_area_loops_playback_and_time_zoom(application, qt_app):
     controller.set_playhead(190)
     controller.loop = True
     controller.playing = True
-    controller._last -= 0.03  # 30 ms pass
+    controller._last -= 0.03
     controller._tick()
     assert 100 <= controller.playhead < 200, "playback wraps inside the work area"
     controller.playing = False

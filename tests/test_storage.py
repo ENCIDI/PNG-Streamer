@@ -207,9 +207,8 @@ def test_locked_file_is_not_treated_as_broken(env, monkeypatch):
 
     monkeypatch.setattr(Path, "read_text", locked)
     monkeypatch.setattr(sm.time, "sleep", lambda _: None)
-    os.utime(path, None)  # invalidate the cache signature
+    os.utime(path, None)
     assert sm.load_settings()["settings"]["server-port"] == 9001
     assert path.exists()
     assert not list(path.parent.glob("settings.json.broken-*"))
-
 

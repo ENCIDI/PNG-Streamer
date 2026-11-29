@@ -40,9 +40,9 @@ class AppState(QObject):
     language_changed = Signal()
     images_changed = Signal()
     chat_changed = Signal()
-    avatar_changed = Signal()  # Studio params/states switched outside the UI (API, hotkeys)
+    avatar_changed = Signal()
     update_available = Signal(object)
-    notify = Signal(str, str)  # message, kind: "info" | "error"
+    notify = Signal(str, str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -64,7 +64,6 @@ class AppState(QObject):
         if error != self._mic_error:
             self._mic_error = error
             self.microphone_changed.emit()
-        # Expression/profile switches made by the API, hotkeys or auto-return.
         revision = lm.revision()
         if revision != self._revision:
             self._revision = revision
@@ -73,7 +72,6 @@ class AppState(QObject):
                 self._active_ids = ids
                 self.profiles_changed.emit()
             self.avatar_changed.emit()
-        # Mouse position for Studio avatars that look at the cursor.
         cursor = QCursor.pos()
         screen = QGuiApplication.screenAt(cursor) or QGuiApplication.primaryScreen()
         if screen is not None:
@@ -84,17 +82,14 @@ class AppState(QObject):
             )
 
     def _on_chat(self) -> None:
-        # Called from the chat thread: only status changes matter to the UI.
         if twitch_chat.status != self._chat_status:
             self._chat_status = twitch_chat.status
-            # Emitting from another thread queues delivery to the UI thread.
             self.chat_changed.emit()
 
     def _read_active_ids(self) -> tuple:
         settings = self.settings()
         return settings.get("active-image-profile-id"), settings.get("active-sound-profile-id")
 
-    # --- volume / microphone -------------------------------------------------
     @property
     def volume(self) -> float:
         return self._volume
@@ -103,14 +98,12 @@ class AppState(QObject):
     def mic_error(self) -> Optional[str]:
         return self._mic_error
 
-    # --- settings ------------------------------------------------------------
     def settings(self) -> Dict[str, Any]:
         return sm.load_settings().get("settings", {})
 
     def update_settings(self, **updates: Any) -> None:
         sm.update_settings({key.replace("_", "-"): value for key, value in updates.items()})
 
-    # --- server --------------------------------------------------------------
     def port(self) -> int:
         if wm.is_running() and wm.current_port():
             return int(wm.current_port())
@@ -125,7 +118,6 @@ class AppState(QObject):
     def start_server(self, port: Optional[int] = None) -> bool:
         port = parse_port(port if port is not None else self.port())
         self.update_settings(server_port=port)
-        # With network access on, other devices (the web panel) can connect too.
         started, status = wm.start_server("0.0.0.0" if lan.enabled() else HOST, port)
         self.server_changed.emit()
         if not started and status != "already_running":
@@ -137,7 +129,6 @@ class AppState(QObject):
         wm.stop_server()
         self.server_changed.emit()
 
-    # --- network access (web panel) -----------------------------------------------------
     def set_lan_access(self, enabled: bool) -> None:
         self.update_settings(lan_access=enabled)
         if enabled:
@@ -150,7 +141,6 @@ class AppState(QObject):
     def panel_urls(self) -> List[str]:
         return [lan.panel_url(address, self.port()) for address in lan.addresses()]
 
-    # --- Twitch chat -------------------------------------------------------------------
     def apply_chat(self) -> None:
         settings = self.settings()
         if settings.get("chat-enabled") and settings.get("twitch-channel"):
@@ -159,7 +149,6 @@ class AppState(QObject):
             twitch_chat.stop()
         self.chat_changed.emit()
 
-    # --- profiles ------------------------------------------------------------
     def sound_profiles(self) -> List[Dict[str, Any]]:
         return sm.list_sound_profiles()
 
@@ -195,7 +184,6 @@ class AppState(QObject):
         self.profiles_changed.emit()
         self.avatar_changed.emit()
 
-    # --- Studio avatar ---------------------------------------------------------
     def avatar_params(self) -> List[Dict[str, Any]]:
         """Params of the active Studio avatar with their current values."""
         return avatar_service.params()
@@ -218,7 +206,6 @@ class AppState(QObject):
             lm.apply_sound_profile(profile)
         self._poll()
 
-    # --- language ------------------------------------------------------------
     def set_language(self, lang: str) -> None:
         if lang == i18n.get_language():
             return

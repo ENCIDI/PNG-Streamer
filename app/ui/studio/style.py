@@ -9,9 +9,9 @@ from app.ui.theme import (
     SURFACE, SURFACE_2, SURFACE_3, TEXT, WARNING, rgba,
 )
 
-CHROME = "#121318"     # menu bar, tool strip, status bar
-DOCK_HEAD = "#15171C"  # dock title bars
-PANEL = SURFACE        # dock bodies
+CHROME = "#121318"
+DOCK_HEAD = "#15171C"
+PANEL = SURFACE
 
 QSS = f"""
 QMainWindow#studio {{ background: {BG}; }}

@@ -102,7 +102,7 @@ class ProfileList(QWidget):
         layout.setSpacing(10)
         head = QHBoxLayout()
         self.title = eyebrow()
-        self.title.setWordWrap(True)  # long names in some languages take two lines
+        self.title.setWordWrap(True)
         head.addWidget(self.title, 1)
         self.create_button = QPushButton()
         self.create_button.setObjectName("flat")

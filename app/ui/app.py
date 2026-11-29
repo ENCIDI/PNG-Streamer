@@ -169,7 +169,7 @@ class Application:
     def quit(self, confirm: bool) -> None:
         if confirm and not self.window.confirm_quit():
             return
-        _close_studio()  # the Studio saves and closes with the app
+        _close_studio()
         self.window.allow_close = True
         self.window.close()
         self.qt_app.quit()
@@ -205,7 +205,6 @@ def _self_test_studio(state: AppState) -> bool:
     """The Studio is imported only when used: a build must carry it (its modules and its
     translations), open a scene and show every page."""
     if not features.STUDIO:
-        # From the sources it may be switched off (PNGSTREAMER_STUDIO=0); a build must have it.
         if paths.is_frozen():
             logm.get_logger(__name__).error("Self-test: the Studio is missing from the build")
             return False
@@ -247,7 +246,6 @@ def _self_test_server(state: AppState) -> bool:
         with urllib.request.urlopen(f"http://{HOST}:{port}/health", timeout=5) as response:
             if response.status != 200:
                 return False
-        # The OBS widget needs the WebSocket stack, which is imported dynamically.
         from websockets.sync.client import connect
 
         with connect(f"ws://{HOST}:{port}/ws", open_timeout=5) as ws:

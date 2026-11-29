@@ -54,7 +54,7 @@ def _hex_to_rgb(color: str) -> Tuple[int, int, int]:
 
 class _Spring:
     def __init__(self) -> None:
-        self.offset = [0.0, 0.0]  # rotation mode uses [angle, 0]
+        self.offset = [0.0, 0.0]
         self.velocity = [0.0, 0.0]
         self.last_anchor: Optional[Tuple[float, float]] = None
         self.last_speed = (0.0, 0.0)
@@ -81,7 +81,6 @@ class AvatarRuntime:
         self.events: List[Dict[str, Any]] = []
         self.load(doc)
 
-    # --- project -----------------------------------------------------------------
     def load(self, doc: Dict[str, Any]) -> None:
         self.doc = normalize(doc)
         self.nodes = ordered_nodes(self.doc)
@@ -106,7 +105,6 @@ class AvatarRuntime:
         modifier_ids = {m["id"] for m in self.doc["modifiers"]}
         self._springs = {k: v for k, v in self._springs.items() if k in modifier_ids}
 
-    # --- control -----------------------------------------------------------------
     def fire(self, key: str) -> bool:
         param = self._param(key)
         return bool(param) and self.params.fire(param["id"], self.now)
@@ -131,7 +129,6 @@ class AvatarRuntime:
         self.sequences.append(SequencePlayback(sequence))
         return True
 
-    # --- frame -------------------------------------------------------------------
     def step(self, dt: float, inputs: Optional[Inputs] = None) -> Dict[str, Any]:
         dt = max(0.0, min(dt, 250.0))
         self.now += dt
@@ -263,7 +260,6 @@ class AvatarRuntime:
         except (TypeError, ValueError):
             pass
 
-    # --- world + render ------------------------------------------------------------
     def _spring_modifiers(self) -> Dict[str, Dict[str, Any]]:
         return {
             m["node"]: m
@@ -273,8 +269,6 @@ class AvatarRuntime:
 
     def _render(self, pose: Pose, dt: float, physics: bool = True) -> Dict[str, Any]:
         springs = self._spring_modifiers() if physics else {}
-        # frames: node space with the origin at the node's pivot (children live
-        # here); world: how the node's image is drawn (frame shifted by -pivot).
         frames: Dict[str, math2d.Matrix] = {}
         world: Dict[str, math2d.Matrix] = {}
         visible_world: Dict[str, bool] = {}
@@ -386,7 +380,6 @@ class AvatarRuntime:
             return 0.0, 0.0, state.offset[0]
         return state.offset[0], state.offset[1], 0.0
 
-    # --- editor previews -------------------------------------------------------------
     def rest_frame(self) -> Dict[str, Any]:
         """The rig without any animation (Studio "Rig" mode)."""
         pose: Pose = {nid: dict(values) for nid, values in self.rest.items()}
@@ -402,7 +395,6 @@ class AvatarRuntime:
             self._apply_layer(pose, overlay, {"mode": "override", "weight": 1.0})
         return self._render(pose, 0.0, physics=False)
 
-    # --- debug ---------------------------------------------------------------------
     def debug(self) -> Dict[str, Any]:
         return {
             "params": self.params.snapshot(),

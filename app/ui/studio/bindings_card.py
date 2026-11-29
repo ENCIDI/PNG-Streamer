@@ -18,7 +18,6 @@ def _source_label(source: str) -> str:
     return i18n.t(f"studio.source_{source.replace('.', '_')}")
 
 
-# --- inputs ---------------------------------------------------------------------------------
 class _BindingRow(QFrame):
     changed = Signal()
 
@@ -80,7 +79,6 @@ class _BindingRow(QFrame):
         box.addWidget(field)
         self.details.addLayout(box)
 
-    # --- Twitch chat -------------------------------------------------------------------------
     def _chat_details(self) -> None:
         from app.studio.chat_triggers import EVENTS, WHO
 
@@ -146,7 +144,6 @@ class _BindingRow(QFrame):
         grid.setContentsMargins(0, 0, 0, 0)
         self.details.addWidget(holder, 1)
 
-    # --- volume sensitivity: the curve from microphone volume to the input ---------------------
     SHAPES = {"linear": 0.5, "soft": 0.72, "strong": 0.28}
 
     @staticmethod
@@ -282,7 +279,6 @@ class BindingsCard(Card):
         self.rows = []
         params = (doc or {}).get("params", [])
         ids = {p["id"] for p in params}
-        # Bindings of inputs the scene no longer has are kept (an input may come back).
         self._extra = {k: v for k, v in (bindings or {}).items() if k not in ids}
         for param in params:
             row = _BindingRow(param, bd.normalize_binding((bindings or {}).get(param["id"]), param), self._port)

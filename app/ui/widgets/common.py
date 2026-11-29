@@ -50,7 +50,6 @@ def number_field(minimum: int, maximum: int, step: int = 1) -> QSpinBox:
     field.setRange(minimum, maximum)
     field.setSingleStep(step)
     field.setButtonSymbols(QSpinBox.NoButtons)
-    # QSS padding does not reach the spin box's inner editor.
     field.lineEdit().setTextMargins(10, 0, 10, 0)
     return field
 
@@ -128,7 +127,6 @@ class Combo(QComboBox):
         self.setMinimumContentsLength(8)
 
     def wheelEvent(self, event) -> None:
-        # Scrolling a page must not silently change profile/device selections.
         event.ignore()
 
     def paintEvent(self, event) -> None:
@@ -420,7 +418,7 @@ class Segmented(QFrame):
             button.setChecked(button.property("data") == data)
 
     def _choose(self, data) -> None:
-        self.set_value(data)  # a click on the chosen one keeps it chosen
+        self.set_value(data)
         self.changed.emit(data)
 
 
@@ -467,7 +465,6 @@ class ElidedButton(QPushButton):
 
     def __init__(self, text: str = "", parent: Optional[QWidget] = None):
         super().__init__(parent)
-        # a push button never goes below its full text by default; this one may
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self._full = ""
         self._tip = ""
@@ -505,7 +502,7 @@ class ElidedButton(QPushButton):
         room = self.width() - self._chrome()
         shown = self.fontMetrics().elidedText(self._full, Qt.ElideRight, max(0, room))
         if not self.icon().isNull() and shown != self._full and room < 110:
-            shown = ""  # a short stub like "Pla…" reads worse than the icon alone
+            shown = ""
         text = (" " + shown) if shown and not self.icon().isNull() else shown
         if text != self.text():
             super().setText(text)

@@ -1171,7 +1171,6 @@ EN = {
     "trig.who_vip": "VIPs and mods",
 }
 
-# With the Studio these texts also talk about its inputs.
 RU.update({
     "api.hint": "Stream Deck, Touch Portal, Bitfocus Companion или горячие клавиши системы могут нажимать реакции и переключатели Студии, запускать последовательности и менять профили, открывая эти адреса (GET или POST). Вместо имени можно указать id или номер профиля; ?value= задаёт значение ползунка. Сервер для OBS должен быть запущен.",
     "panel_ui.hint": "Пульт на телефоне, планшете или ноутбуке: реакции, переключатели, профили и чат Twitch. Экран устройства при этом не гаснет.",
@@ -1185,7 +1184,6 @@ EN.update({
     "panel.simple_hint": "Reaction buttons appear when the profile uses the advanced mode (Studio)."
 })
 
-# Studio-only labels shown in the main window.
 RU.update({
     "mode.advanced": "Расширенный",
     "mode.advanced_hint": "Студия: слои, анимации на таймлайне, граф состояний с переходами, физика и деформация сетки.",
@@ -1214,7 +1212,6 @@ EN.update({
 })
 
 
-# --- Studio rework, group A ---------------------------------------------------------------
 RU.update({
     "studio.unit_ms": "мс",
     "cliptime.driven": "{name}: {value} %",
@@ -1243,7 +1240,6 @@ EN.update({
 })
 
 
-# --- Studio rework, group B: the editor frame ---------------------------------------------------
 RU.update({
     "menu.file": "Файл",
     "menu.edit": "Правка",
@@ -1623,7 +1619,6 @@ EN.update({
 })
 
 
-# --- Studio rework, C0: Rig builds, Animation only animates ------------------------------------------
 RU.update({
     "studio.rig_settings": "Устройство слоя",
     "studio.rig_settings_hint": "Имя, опорная точка, наложение, порядок, сетка и модификаторы задаются на странице «Риг» — анимация их не меняет.",
@@ -1644,7 +1639,6 @@ EN.update({
 })
 
 
-# --- Studio rework, group C: the viewer --------------------------------------------------------------
 RU.update({"menu.rulers": "Линейки"})
 EN.update({"menu.rulers": "Rulers"})
 RU.update({
@@ -1655,12 +1649,10 @@ EN.update({
 })
 
 
-# --- Studio rework, group D: layers and Media ---------------------------------------------------------
 RU.update({"studio.z_animated": "Выше на кадре", "studio.asset_unused": "не используется"})
 EN.update({"studio.z_animated": "Bring forward", "studio.asset_unused": "unused"})
 
 
-# --- Studio rework, group E: the timeline --------------------------------------------------------------
 RU.update({
     "studio.unit_frames": "к",
     "timeline.time_tip": "Позиция курсора времени — введите число",
@@ -1683,14 +1675,12 @@ EN.update({
 })
 
 
-# --- Studio rework, group F: the inspector ----------------------------------------------------------------
 RU.update({"studio.pivot_share": "Опорная точка, % картинки"})
 EN.update({"studio.pivot_share": "Pivot, % of the image"})
 RU.update({"studio.pivot_share": "Опора, %", "studio.pivot_share_tip": "Точка, вокруг которой слой поворачивается и масштабируется, — в процентах от размера картинки: 50 % / 100 % — низ по центру."})
 EN.update({"studio.pivot_share": "Pivot, %", "studio.pivot_share_tip": "The point the layer turns and scales around, in % of the image size: 50 % / 100 % is the bottom middle."})
 
 
-# --- Studio rework, group G: the logic graph -----------------------------------------------------------
 RU.update({
     "graph.entry": "Начало",
     "graph.entry_tip": "С какого состояния слой начинает. Протяните от кружка к другому состоянию, чтобы начинать с него.",
@@ -1711,7 +1701,6 @@ RU.update({"studio.any_state_hint": "переход из любого"})
 EN.update({"studio.any_state_hint": "from any state"})
 
 
-# --- Mesh: base deformation, own meshes, right-click menu ------------------------------------------------
 RU.update({
     "studio.mesh": "Сетка деформации",
     "tool.mesh": "Сетка деформации",
@@ -1858,7 +1847,6 @@ EN.update({
 })
 
 
-# --- Right-click menus everywhere -------------------------------------------------------------------------
 RU.update({
     "timeline.playhead_here": "Курсор времени сюда",
     "timeline.work_start_here": "Начало рабочей зоны здесь",

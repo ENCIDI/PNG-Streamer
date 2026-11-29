@@ -55,7 +55,6 @@ def analyze(silence: Sequence[float], speech: Sequence[float], frame_count: int)
     thresholds = [0]
     count = max(frame_count, 1)
     if count >= 2:
-        # Quiet speech already opens the mouth; the loudest frame needs a real raise of the voice.
         quantiles = [15.0] if count == 2 else [15 + 70 * i / (count - 2) for i in range(count - 1)]
         for q in quantiles:
             value = int(round(percentile(voiced, q)))

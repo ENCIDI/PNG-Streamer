@@ -21,24 +21,23 @@ from PySide6.QtGui import QPainter, QPen, QPolygonF, QTransform
 from app.studio import mesh as meshes, project as pj
 from app.ui import theme
 
-HIT_POINT = 8.0   # px around a point
-HIT_EDGE = 5.0    # px around an edge
-HANDLE = 6.0      # half size of the selection box handles
+HIT_POINT = 8.0
+HIT_EDGE = 5.0
+HANDLE = 6.0
 ROTATE_OFFSET = 26.0
-CLICK = 4.0       # px the mouse may move and still click
+CLICK = 4.0
 
 
 class MeshEditor:
     def __init__(self, canvas):
         self.canvas = canvas
         self.selection: Set[int] = set()
-        self.softness = 0.0  # image px: how far the pull reaches beyond the selection
+        self.softness = 0.0
         self._key: Optional[Tuple[Any, ...]] = None
         self.drag: Optional[Dict[str, Any]] = None
-        self.drawing: Optional[List[Tuple[float, float]]] = None  # the outline being drawn, image px
+        self.drawing: Optional[List[Tuple[float, float]]] = None
         self.drawing_node: Optional[str] = None
 
-    # --- context -------------------------------------------------------------------------
     @property
     def document(self):
         return self.canvas.document
@@ -64,7 +63,7 @@ class MeshEditor:
             return None
         shape = self.shape(node)
         key = (node["id"], len(node["mesh"]["points"]))
-        if key != self._key:  # another layer or other points: start over
+        if key != self._key:
             self._key = key
             self.selection = set()
         return node, shape
@@ -109,7 +108,6 @@ class MeshEditor:
         w, h = self.size(node)
         return [(u * w + o[0], v * h + o[1]) for (u, v), o in zip(node["mesh"]["points"], offsets)]
 
-    # --- hit testing ----------------------------------------------------------------------
     def _selection_box(self, points: List[QPointF]) -> Optional[QRectF]:
         if len(self.selection) < 2 or self.mode != "points":
             return None
@@ -158,7 +156,6 @@ class MeshEditor:
             return ("mesh", None)
         return ("none", None)
 
-    # --- mouse ----------------------------------------------------------------------------
     def press(self, point: QPointF, modifiers) -> bool:
         if self.drawing is not None:
             self.draw_click(point)
@@ -275,7 +272,7 @@ class MeshEditor:
         current = drag["inverse"].map(point)
         start = drag["start"]
         dx, dy = current.x() - start.x(), current.y() - start.y()
-        if modifiers & Qt.ShiftModifier and drag["kind"] in ("move", "uv"):  # along one axis
+        if modifiers & Qt.ShiftModifier and drag["kind"] in ("move", "uv"):
             if abs(dx) > abs(dy):
                 dy = 0.0
             else:
@@ -305,7 +302,7 @@ class MeshEditor:
                 if modifiers & Qt.ShiftModifier:
                     sx = sy = (sx + sy) / 2
                 tx, ty = cx + (px - cx) * sx, cy + (py - cy) * sy
-            else:  # rotate
+            else:
                 angle = math.atan2(current.y() - cy, current.x() - cx) - math.atan2(start.y() - cy, start.x() - cx)
                 if modifiers & Qt.ShiftModifier:
                     angle = round(angle / math.radians(15)) * math.radians(15)
@@ -318,7 +315,6 @@ class MeshEditor:
     def release(self, point: Optional[QPointF] = None) -> None:
         drag, self.drag = self.drag, None
         if drag is not None and drag["kind"] == "uv" and drag.get("moves"):
-            # the triangles follow the moved points once the drag ends (same undo step)
             from app.ui.studio import edit_ops as ops
 
             mesh = meshes.move_points(drag["mesh"], drag["moves"], drag["size"])
@@ -337,7 +333,6 @@ class MeshEditor:
             mesh["base"] = offsets
         ops.set_mesh(self.document, node_id, mesh, text="edit mesh", merge=merge)
 
-    # --- changing the mesh itself -----------------------------------------------------------
     def uv_at(self, node: Dict[str, Any], point: QPointF) -> Optional[Tuple[float, float]]:
         """Where in the picture (0..1) the shown point under the cursor is."""
         local = self.to_local(node["id"], point)
@@ -406,7 +401,6 @@ class MeshEditor:
         self.canvas.update()
         return True
 
-    # --- drawing an outline -------------------------------------------------------------------
     def start_drawing(self) -> bool:
         node = self.node()
         if node is None:
@@ -456,7 +450,6 @@ class MeshEditor:
         self.canvas.update()
         return True
 
-    # --- keyboard and commands -------------------------------------------------------------
     def select_all(self) -> None:
         points = self.widget_points()
         self.selection = set(range(len(points)))
@@ -502,7 +495,6 @@ class MeshEditor:
         node, shape = target
         ops.reset_deformation(self.document, node["id"], shape, sorted(self.selection) if self.selection else None)
 
-    # --- painting -------------------------------------------------------------------------
     def paint(self, p: QPainter) -> None:
         if self.drawing is not None:
             self._paint_drawing(p)
@@ -562,7 +554,7 @@ class MeshEditor:
         mouse = self.canvas._mouse
         if self.mode == "edit" and mouse is not None and self.drag is None:
             kind, data = self.hit(mouse)
-            if kind == "edge":  # where the new point would go
+            if kind == "edge":
                 i, j, t = data
                 spot = points[i] + (points[j] - points[i]) * t
                 p.setPen(QPen(theme.color(theme.TEXT), 1.5))
@@ -603,5 +595,5 @@ class MeshEditor:
         if kind == "rotate":
             return Qt.CrossCursor
         if self.mode == "edit":
-            return Qt.CrossCursor  # a click adds a point
+            return Qt.CrossCursor
         return Qt.ArrowCursor

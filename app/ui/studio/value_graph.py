@@ -36,7 +36,6 @@ class ValueGraph(QWidget):
         self.document.selection_changed.connect(self.update)
         controller.playhead_changed.connect(self.update)
 
-    # --- data ---------------------------------------------------------------------------
     def tracks(self) -> List[Dict[str, Any]]:
         """Numeric tracks to draw: those of the selected layers (all if none)."""
         clip = self.controller.clip()
@@ -96,7 +95,6 @@ class ValueGraph(QWidget):
                     return track, key
         return None
 
-    # --- painting -----------------------------------------------------------------------
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
@@ -154,7 +152,6 @@ class ValueGraph(QWidget):
                 p.setPen(QPen(theme.color(theme.BG), 1.5))
                 p.setBrush(theme.color(theme.TEXT) if is_selected else color)
                 p.drawEllipse(point, 5.5 if is_selected else 4.5, 5.5 if is_selected else 4.5)
-            # legend with this track's range
             p.setFont(theme.font(7.5, QFont.DemiBold))
             p.setPen(color)
             label = f"{nodes.get(track['node'], track['node'])} › {prop_label(track['prop'])}  ({rng[0]:.3g} … {rng[1]:.3g})"
@@ -167,7 +164,6 @@ class ValueGraph(QWidget):
             p.setPen(QPen(theme.color(theme.ACCENT, 0.8), 1, Qt.DashLine))
             p.setBrush(theme.color(theme.ACCENT, 0.08))
             p.drawRect(QRectF(self._drag["start"], self._drag["now"]).normalized())
-        # value scale of the first track on the left
         rng = self._range(tracks[0])
         p.setFont(theme.font(7.5))
         p.setPen(theme.color(theme.FAINT))
@@ -176,7 +172,6 @@ class ValueGraph(QWidget):
             y = plot.bottom() - plot.height() * i / 4
             p.drawText(QRectF(2, y - 8, LEFT - 8, 16), Qt.AlignRight | Qt.AlignVCenter, f"{value:.3g}")
 
-    # --- mouse ----------------------------------------------------------------------------
     def mousePressEvent(self, event) -> None:
         self.setFocus()
         clip = self.controller.clip()
@@ -186,7 +181,7 @@ class ValueGraph(QWidget):
         hit = self._key_at(point)
         selected: Set[Ref] = set(self.document.selected("keys") or ())
         if hit is None:
-            if point.y() > self.height() - BOTTOM:  # the time ruler scrubs
+            if point.y() > self.height() - BOTTOM:
                 self.controller.set_playhead(self.from_widget(point, (0, 1))[0])
                 self._drag = {"kind": "scrub"}
                 return

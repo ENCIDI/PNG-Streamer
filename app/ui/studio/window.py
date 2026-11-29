@@ -64,13 +64,11 @@ from app.ui.widgets.common import BadgeButton, ElidedLabel, muted
 
 PAGES = ("media", "rig", "animate", "logic", "test")
 PAGE_ICONS = {"media": "image", "rig": "move", "animate": "play", "logic": "grid", "test": "launch"}
-# Which editing mode of the controller a page runs in.
 PAGE_MODES = {"media": "rig", "rig": "rig", "animate": "animate", "logic": "logic", "test": "logic"}
 EDIT_PAGES = ("rig", "animate")
-OPTIONS_BAR_H = 34   # the tool options bar never changes height
-OPTION_SIZE = 26     # an icon button on the bars
+OPTIONS_BAR_H = 34
+OPTION_SIZE = 26
 
-# Every panel of the Studio is a dock; key -> title string.
 DOCKS: Dict[str, str] = {
     "library": "studio.panel_library",
     "scene_info": "studio.panel_scene",
@@ -87,8 +85,6 @@ DOCKS: Dict[str, str] = {
     "transition": "studio.panel_transition",
     "live": "studio.panel_live",
 }
-# The default layout of each workspace: per dock area, groups from top to bottom
-# (left to right at the bottom); docks in one group are tabs.
 WORKSPACES: Dict[str, Dict[str, List[List[str]]]] = {
     "media": {"left": [["library"]], "right": [["scene_info"]], "bottom": [["images"]]},
     "rig": {"left": [["layers"], ["images"]], "right": [["inspector", "history"]]},
@@ -98,12 +94,10 @@ WORKSPACES: Dict[str, Dict[str, List[List[str]]]] = {
 }
 _AREAS = {"left": Qt.LeftDockWidgetArea, "right": Qt.RightDockWidgetArea, "bottom": Qt.BottomDockWidgetArea}
 _AREA_SIZE = {"left": 290, "right": 360, "bottom": 330}
-# Panels that hold forms need room; a dock never gets narrower than this.
 _DOCK_MIN_WIDTH = {"inspector": 320, "inputs": 270, "layers": 230, "clips": 220, "library": 260, "history": 240}
 LAYOUT_VERSION = 2
 
 TOOL_KEYS = {"select": "V", "rotate": "R", "scale": "S", "pivot": "P", "mesh": "M", "hand": "H", "zoom": "Z"}
-# Building the avatar (pivots, meshes, adding or removing layers) happens on Rig only.
 RIG_TOOLS = ("pivot", "mesh")
 ZOOM_PRESETS = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0)
 
@@ -114,7 +108,6 @@ class _NavButton(BadgeButton):
     """The Studio button in the main window's sidebar, tagged "beta"."""
 
     def __init__(self, signal):
-        # a dark tag on the lime button (an orange one would clash with it)
         super().__init__(padding=10, fill=theme.ACCENT_INK, ink=theme.ACCENT)
         self.setObjectName("studioNav")
         self.setIcon(icons.icon("edit", theme.ACCENT_INK))
@@ -180,7 +173,6 @@ def _tool_tip(text: str, keys: str = "") -> str:
     return f"{text}  ({keys})" if keys else text
 
 
-# --- docks ----------------------------------------------------------------------------------------
 class _DockTitle(QFrame):
     """A thin header: the panel's name and a close button. Dragging it moves the
     dock, a double click floats it — as in other editors."""
@@ -227,7 +219,7 @@ class Dock(QDockWidget):
         self.setObjectName(f"dock_{key}")
         self.setFeatures(QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable)
         self.title = _DockTitle(self)
-        self._no_title = QWidget()  # in a tab group the tab is the header
+        self._no_title = QWidget()
         self.setTitleBarWidget(self.title)
         body = QFrame()
         body.setObjectName("dockBody")
@@ -259,7 +251,6 @@ class Dock(QDockWidget):
             self.setTitleBarWidget(widget)
 
 
-# --- under the viewer -----------------------------------------------------------------------------
 class Transport(QFrame):
     """Under the viewer: play / stop / loop and the time, or the live state."""
 
@@ -343,7 +334,6 @@ def _clock(ms: float) -> str:
     return f"{seconds // 60:02d}:{seconds % 60:02d}.{millis:03d}"
 
 
-# --- the window -------------------------------------------------------------------------------------
 class StudioWindow(QMainWindow):
     def __init__(self, state=None, hotkey_manager=None):
         super().__init__()
@@ -369,7 +359,7 @@ class StudioWindow(QMainWindow):
         self._workspaces: Dict[str, QByteArray] = {}
         self.actions_: Dict[str, QAction] = {}
         tool_icons.register()
-        cliptime.forget_unit()  # the settings may have changed while the Studio was closed
+        cliptime.forget_unit()
         from app.ui.studio.mesh_actions import MeshActions
 
         self.mesh_actions = MeshActions(self)
@@ -384,7 +374,6 @@ class StudioWindow(QMainWindow):
         self._build_actions()
         self._build_menus()
         self._build_central()
-        # Owned by the window, so a pending refresh dies with it.
         self._titles_timer = QTimer(self)
         self._titles_timer.setSingleShot(True)
         self._titles_timer.setInterval(0)
@@ -420,7 +409,6 @@ class StudioWindow(QMainWindow):
         self.show_page(settings.get("studio-page") if settings.get("studio-page") in PAGES and self.scene_id else "media")
         self._update_title()
 
-    # === actions =====================================================================================
     def _action(self, name: str, text_key: str, slot: Optional[Callable] = None, shortcut=None, icon: str = "",
                 checkable: bool = False, tip_key: str = "") -> QAction:
         action = QAction(i18n.t(text_key), self)
@@ -437,7 +425,7 @@ class StudioWindow(QMainWindow):
                 action.toggled.connect(slot)
             else:
                 action.triggered.connect(lambda _=False: slot())
-        self.addAction(action)  # shortcuts work wherever the focus is in the window
+        self.addAction(action)
         action.changed.connect(lambda a=action: self._tooltip(a))
         self._tooltip(action)
         self.actions_[name] = action
@@ -453,7 +441,6 @@ class StudioWindow(QMainWindow):
 
     def _build_actions(self) -> None:
         a = self._action
-        # File
         a("new_empty", "menu.new_empty", lambda: self.library._new_empty(), "Ctrl+N")
         a("new_ora", "menu.new_ora", lambda: self.library.new_ora(), icon="upload")
         a("import_scene", "menu.import_scene", lambda: self.library._import(), "Ctrl+O")
@@ -461,7 +448,6 @@ class StudioWindow(QMainWindow):
         a("save", "menu.save", self._save_now, QKeySequence.Save, tip_key="menu.save_tip")
         a("canvas_size", "studio.canvas_size", self._canvas_size, "Ctrl+Alt+C")
         a("close", "menu.close", self.close, "Ctrl+W")
-        # Edit
         a("undo", "studio.undo", lambda: self.document and self.document.undo_stack.undo(), QKeySequence.Undo, icon="undo")
         a("redo", "studio.redo", lambda: self.document and self.document.undo_stack.redo(), ["Ctrl+Shift+Z", "Ctrl+Y"], icon="redo")
         a("cut", "menu.cut", lambda: self._edit("cut"), QKeySequence.Cut)
@@ -471,7 +457,6 @@ class StudioWindow(QMainWindow):
         a("delete", "studio.delete", lambda: self._edit("delete"), [QKeySequence.Delete, "Backspace"], icon="trash")
         a("select_all", "menu.select_all", lambda: self._edit("select_all"), QKeySequence.SelectAll)
         a("deselect", "menu.deselect", lambda: self._edit("deselect"), "Ctrl+Shift+A")
-        # Layer
         a("import_layers", "studio.import_as_layers", lambda: self.hierarchy._import_layers(), "Ctrl+Shift+I", icon="upload")
         a("add_group", "studio.add_group", lambda: self.hierarchy._add_group(), "Ctrl+G", icon="folder")
         a("layer_up", "menu.layer_up", lambda: self._layer_order(1), "Ctrl+]")
@@ -481,7 +466,6 @@ class StudioWindow(QMainWindow):
         a("layer_hide", "menu.layer_hide", lambda: self._layer_toggle("visible"), "Ctrl+,", icon="eye")
         a("layer_lock", "menu.layer_lock", lambda: self._layer_toggle("locked"), "Ctrl+/", icon="lock")
         a("reset_transform", "menu.reset_transform", self._reset_transform, tip_key="menu.reset_transform_tip")
-        # Animation
         a("new_clip", "menu.new_clip", lambda: self._clip_bin_action("_add"), icon="plus")
         a("key", "menu.key_transform", self._key_selected, "I", icon="key", tip_key="keys.key_tip")
         a("auto_key", "keys.auto", self._set_auto_key, "Shift+K", icon="record", checkable=True, tip_key="keys.auto_tip")
@@ -502,7 +486,6 @@ class StudioWindow(QMainWindow):
         a("next_frame", "menu.next_frame", lambda: self._transport("next"), ".")
         a("loop", "studio.loop", self._set_loop, icon="loop", checkable=True)
         a("onion", "canvas.onion", self._set_onion, "O", icon="onion", checkable=True, tip_key="canvas.onion_tip")
-        # View
         a("zoom_in", "menu.zoom_in", lambda: self._zoom("in"), ["Ctrl+=", "Ctrl++"], icon="tool_zoom")
         a("zoom_out", "menu.zoom_out", lambda: self._zoom("out"), "Ctrl+-", icon="zoom_out")
         a("zoom_fit", "studio.fit", lambda: self._zoom("fit"), ["F", "Ctrl+0"], icon="fit")
@@ -512,11 +495,9 @@ class StudioWindow(QMainWindow):
         self.actions_["snap"].setChecked(True)
         a("rulers", "menu.rulers", self._set_rulers, "Ctrl+R", checkable=True)
         self.actions_["rulers"].setChecked(bool(sm.load_settings()["settings"].get("studio-rulers", True)))
-        # Help
         a("tour", "lesson.tour", self.start_tour, "F1")
         a("shortcuts", "menu.shortcuts", self._show_shortcuts, "Ctrl+F1")
         a("about", "menu.about", self._about)
-        # Tools: one key each, like drawing apps (typing in a field takes the key first).
         self.tool_actions = QActionGroup(self)
         for tool, key in TOOL_KEYS.items():
             action = a(f"tool_{tool}", f"tool.{tool}", lambda t=tool: self.set_tool(t), key, icon=f"tool_{tool}",
@@ -577,8 +558,6 @@ class StudioWindow(QMainWindow):
         self.lessons_menu.aboutToShow.connect(self._fill_lessons_menu)
         self.help_menu = menu("menu.help", ["tour", self.lessons_menu, None, "shortcuts", None, "about"])
 
-        # Left of the menus: what this window is. Right: the scene, its state, undo / redo.
-        # Parented to the bar: PySide does not take ownership in setCornerWidget.
         brand = QWidget(bar)
         brand_layout = QHBoxLayout(brand)
         brand_layout.setContentsMargins(4, 0, 6, 0)
@@ -630,7 +609,6 @@ class StudioWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction(i18n.t("menu.reset_layout"), self.reset_workspace)
 
-    # === central area: tool strip | options bar / viewer / transport ===========================================
     def _build_central(self) -> None:
         central = QWidget()
         row = QHBoxLayout(central)
@@ -693,13 +671,10 @@ class StudioWindow(QMainWindow):
     def _build_options_bar(self) -> QFrame:
         bar = QFrame()
         bar.setObjectName("optionsBar")
-        # Fixed height: switching tools must never move the viewer.
         bar.setFixedHeight(OPTIONS_BAR_H)
         layout = QHBoxLayout(bar)
         layout.setContentsMargins(10, 0, 8, 0)
         layout.setSpacing(4)
-        # The tool's options never cut a control off: hints give way first (they shorten
-        # with "…"), and the viewer keeps at least the room its buttons need.
         options = QWidget()
         options.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         row = QHBoxLayout(options)
@@ -712,7 +687,6 @@ class StudioWindow(QMainWindow):
         self.tool_options.setContentsMargins(0, 0, 0, 0)
         self.tool_options.setSpacing(4)
         row.addLayout(self.tool_options)
-        # The mesh tool's own options (enable, shape, density, softness…).
         self.mesh_bar = QWidget()
         self.mesh_bar_layout = QHBoxLayout(self.mesh_bar)
         self.mesh_bar_layout.setContentsMargins(0, 0, 0, 0)
@@ -721,14 +695,12 @@ class StudioWindow(QMainWindow):
         row.addStretch()
         layout.addWidget(options, 1)
         x = self.actions_
-        # View toggles on the right; the onion skin only matters while animating.
         self.onion_button = self._option_button(x["onion"])
         layout.addWidget(self.onion_button)
         self.snap_button = self._option_button(x["snap"])
         layout.addWidget(self.snap_button)
-        # Key and Auto-key: built here, shown in the timeline panel's bar.
         x["key"].setIcon(icons.icon("key", theme.ACCENT))
-        x["auto_key"].setIcon(icons.icon("record", theme.MUTED, theme.DANGER))  # red while recording
+        x["auto_key"].setIcon(icons.icon("record", theme.MUTED, theme.DANGER))
         self.key_button = self._option_button(x["key"])
         self.key_button.setObjectName("keyAction")
         self.auto_key_button = self._option_button(x["auto_key"])
@@ -754,11 +726,9 @@ class StudioWindow(QMainWindow):
             self.tool_options.addWidget(one)
         elif hint:
             self.tool_options.addWidget(ElidedLabel(i18n.t(hint)), 1)
-        # Always there (disabled when it does nothing): nothing on the bar jumps around.
         self.snap_button.setEnabled(tool == "select")
         self._refresh_mesh_bar()
 
-    # === workspaces bar and status bar ===================================================================
     def _build_workspace_bar(self) -> None:
         bar = QToolBar(i18n.t("menu.workspaces"), self)
         bar.setObjectName("workspaces")
@@ -794,7 +764,6 @@ class StudioWindow(QMainWindow):
         status.setSizeGripEnabled(False)
         self.setStatusBar(status)
         self.status_hint = QLabel()
-        # A long hint is cut, never pushing the cells on the right out of the bar.
         self.status_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.status_hint.setMinimumWidth(80)
         status.addWidget(self.status_hint, 1)
@@ -816,7 +785,6 @@ class StudioWindow(QMainWindow):
             self.zoom_box.addItem(f"{zoom * 100:g}%", zoom)
         self.zoom_box.setToolTip(i18n.t("menu.zoom_tip"))
         self.zoom_box.activated.connect(self._zoom_picked)
-        # Only Enter applies a typed zoom: losing focus must not re-apply a stale value.
         self.zoom_box.lineEdit().returnPressed.connect(self._zoom_typed)
         self.zoom_box.setFocusPolicy(Qt.ClickFocus)
         status.addPermanentWidget(self.zoom_box)
@@ -878,7 +846,6 @@ class StudioWindow(QMainWindow):
             text = i18n.t("status.nothing")
         self.status_selection.setText(text)
 
-    # === docks and workspaces ============================================================================
     def _refresh_dock_titles(self) -> None:
         """A dock in a tab group shows its tab instead of a title bar (one header, not two)."""
         for dock in self.docks.values():
@@ -892,7 +859,6 @@ class StudioWindow(QMainWindow):
         if dock.isVisible():
             dock.raise_()
             return
-        # over the graph's canvas (not the logic layers list beside it), at its bottom
         anchor = self.graph.view if self.docks["graph"].isVisible() else self
         dock.setFloating(True)
         width, height = max(520, min(anchor.width() - 24, 900)), 210
@@ -925,8 +891,6 @@ class StudioWindow(QMainWindow):
                 first.raise_()
                 previous = first
             sizes[area_name] = [self.docks[groups[0][0]]]
-        # Dock sizes only stick once the window has its real size: apply them now
-        # and again right after the next layout pass.
         self._pending_sizes = sizes
         self._apply_dock_sizes()
         self._sizes_timer.start()
@@ -947,7 +911,6 @@ class StudioWindow(QMainWindow):
         self._workspaces.pop(self.page, None)
         self._default_workspace(self.page)
 
-    # === pages ===========================================================================================
     def show_page(self, page: str) -> None:
         if page != "media" and self.scene_id is None:
             page = "media"
@@ -985,8 +948,6 @@ class StudioWindow(QMainWindow):
         self._show_hint()
         self.transport.refresh()
 
-    # What the inspector shows when a page opens: the thing that page edits,
-    # not whatever was clicked last on another page.
     _PAGE_FOCUS = {
         "rig": ("node",),
         "animate": ("keys", "node", "clip", "sequence", "seq_item"),
@@ -1010,7 +971,6 @@ class StudioWindow(QMainWindow):
         else:
             doc.select("node", doc.selected("node"))
 
-    # === tools ===========================================================================================
     def set_tool(self, tool: str) -> None:
         if tool in EDIT_TOOLS and self.page not in EDIT_PAGES:
             return
@@ -1027,10 +987,9 @@ class StudioWindow(QMainWindow):
         self._refresh_tool_options()
         self._show_hint()
 
-    def _set_tool(self, tool: str) -> None:  # kept for lessons and tests
+    def _set_tool(self, tool: str) -> None:
         self.set_tool("select" if tool == "transform" else tool)
 
-    # === scenes ==========================================================================================
     def open_scene(self, scene_id: Optional[str]) -> None:
         if not scene_id or scene_id == self.scene_id:
             return
@@ -1041,7 +1000,6 @@ class StudioWindow(QMainWindow):
         self.scene_id = scene_id
         self.document = StudioDocument(scene_id)
         self.controller = StudioController(self.document)
-        # Owned by the window, so their signals and timers die with it.
         self.document.setParent(self)
         self.controller.setParent(self)
         self.canvas = StudioCanvas(self.controller)
@@ -1104,7 +1062,7 @@ class StudioWindow(QMainWindow):
         self.scene_info.show_scene(scene_id, self.document.doc)
         self.library.refresh(scene_id)
         sm.update_settings({"studio-last-scene": scene_id})
-        page, self.page = self.page, ""  # re-apply the page to the new scene's panels
+        page, self.page = self.page, ""
         self.show_page(page)
         self._update_title()
         self._show_selection()
@@ -1117,7 +1075,7 @@ class StudioWindow(QMainWindow):
         self.controller._timer.stop()
         self.document.close()
         for button in (self.key_button, self.auto_key_button):
-            button.setParent(None)  # kept by the window: the timeline panel is about to go
+            button.setParent(None)
         for dock in self.docks.values():
             if dock.key not in ("library", "scene_info"):
                 dock.set_content(None)
@@ -1143,7 +1101,7 @@ class StudioWindow(QMainWindow):
         self._notify_app()
 
     def _library_changed(self) -> None:
-        if self.scene_id and pj.load(self.scene_id) is None:  # deleted
+        if self.scene_id and pj.load(self.scene_id) is None:
             self._close_scene()
             self.show_page("media")
         self._update_title()
@@ -1223,7 +1181,6 @@ class StudioWindow(QMainWindow):
             return
         self.document.restore(snapshot)
 
-    # === state of the actions ============================================================================
     def _refresh_actions(self) -> None:
         x = self.actions_
         scene = self.document is not None
@@ -1272,9 +1229,7 @@ class StudioWindow(QMainWindow):
                 button.setToolTip(self.actions_[name].text() + f"  ({self.actions_[name].shortcut().toString()})")
                 button.setIcon(icons.icon(name, theme.TEXT))
 
-    # === edit commands, sent to the panel that has the focus =====================================================
     def _focused_panel(self) -> str:
-        # The window's own focus child: still known while another window is active.
         widget = self.focusWidget()
         while widget is not None:
             if isinstance(widget, Dock):
@@ -1315,7 +1270,6 @@ class StudioWindow(QMainWindow):
         doc = self.document
         mesh = self.canvas.mesh if self.canvas is not None else None
         if points and self.tool == "mesh" and mesh is not None and mesh.target() is not None:
-            # With the mesh tool, selecting and deleting mean mesh points, not layers.
             if command == "select_all":
                 mesh.select_all()
                 return
@@ -1385,7 +1339,6 @@ class StudioWindow(QMainWindow):
         if self.document is not None:
             getattr(self.clip_bin, name)()
 
-    # === animation helpers ===============================================================================
     def _key_selected(self) -> None:
         if self.controller is None or self.page != "animate":
             return
@@ -1467,7 +1420,6 @@ class StudioWindow(QMainWindow):
             controller.set_playing(False)
             controller.set_playhead(controller.playhead + (frame if action == "next" else -frame))
 
-    # === the viewer's context menu =========================================================================
     def _canvas_menu(self, position, node_id: Optional[str]) -> None:
         x = self.actions_
         menu = QMenu(self)
@@ -1503,7 +1455,6 @@ class StudioWindow(QMainWindow):
         x = self.actions_
         for name in ("cut", "copy", "paste", "duplicate", "delete"):
             if self.tool == "mesh":
-                # the shared actions mean mesh points while the mesh tool is on; here: the layer
                 action = menu.addAction(x[name].icon(), x[name].text())
                 action.triggered.connect(lambda _=False, n=name: self._edit_layers(n, points=False))
             else:
@@ -1526,7 +1477,6 @@ class StudioWindow(QMainWindow):
                 edit_mesh = menu.addAction(icons.icon("tool_mesh", theme.TEXT), i18n.t("mesh.edit_layer_mesh"))
                 edit_mesh.triggered.connect(lambda: self.set_tool("mesh"))
 
-    # === mesh tool options (like the options bar of a drawing app) =============================================
     def _refresh_mesh_bar(self, force: bool = False) -> None:
         """The mesh tool's options. Rebuilt only when what it shows changes (not on
         every point dragged)."""
@@ -1551,7 +1501,6 @@ class StudioWindow(QMainWindow):
         actions = self.mesh_actions
 
         def label(text: str, style_name: str = "muted"):
-            # hints give way when the bar is short; captions of controls stay whole
             widget = ElidedLabel(text) if style_name == "faint" else muted(text, style_name)
             layout.addWidget(widget, 1 if style_name == "faint" else 0)
             return widget
@@ -1644,7 +1593,6 @@ class StudioWindow(QMainWindow):
         if wanted != self.controller.preview_shape:
             self.controller.set_preview_shape(*(wanted or (None, None)))
 
-    # === title, saving, dialogs ==========================================================================
     def _update_title(self) -> None:
         name = (self.document.doc.get("name") if self.document else None) or i18n.t("studio.no_scene_title")
         dirty = bool(self.document and self.document.dirty)
@@ -1654,7 +1602,6 @@ class StudioWindow(QMainWindow):
                                 (i18n.t("studio.unsaved") if dirty else i18n.t("studio.saved")))
         self.save_state.setProperty("dirty", dirty)
         self.save_state.style().polish(self.save_state)
-        # A menu bar sizes its corner widget once; set it again so a longer name fits.
         self._menu_right.adjustSize()
         self.menuBar().setCornerWidget(self._menu_right, Qt.TopRightCorner)
 
@@ -1684,7 +1631,6 @@ class StudioWindow(QMainWindow):
     def _about(self) -> None:
         dialogs.confirm(self, i18n.t("studio.title"), i18n.t("menu.about_text"), "OK")
 
-    # === tour ===========================================================================================
     def tour_targets(self, name: str) -> List[QWidget]:
         if name in self.docks:
             dock = self.docks[name]
@@ -1701,8 +1647,14 @@ class StudioWindow(QMainWindow):
         }.get(name, [])
 
     def start_tour(self) -> None:
-        from app.ui.studio.tour import start_tour
+        from app.ui.studio.tour import TourOverlay, start_tour
 
+        for running in self.findChildren(TourOverlay):
+            if running.isVisible():
+                running.close_tour()
+        runner = getattr(self, "lesson_runner", None)
+        if runner is not None:
+            runner.stop()
         if self.scene_id is None:
             self._tutorial_scene()
         page = self.page
@@ -1731,7 +1683,6 @@ class StudioWindow(QMainWindow):
             self._tour_offered = True
             QTimer.singleShot(400, self.start_tour)
 
-    # === layout memory ==================================================================================
     def _layout_state(self) -> Dict[str, str]:
         if self.isVisible():
             self._workspaces[self.page] = self.saveState(LAYOUT_VERSION)
@@ -1740,7 +1691,7 @@ class StudioWindow(QMainWindow):
 
     def _restore_layouts(self, stored) -> None:
         if not isinstance(stored, dict) or stored.get("version") != LAYOUT_VERSION:
-            return  # an older layout (splitters) or none: the workspaces start from their defaults
+            return
         for page in PAGES:
             value = stored.get(page)
             if isinstance(value, str):

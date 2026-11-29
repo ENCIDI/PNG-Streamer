@@ -11,7 +11,7 @@ from app.ui.widgets.common import Card, Combo, chip, clear_layout, muted
 
 
 class TriggerCard(Card):
-    changed = Signal()  # from the chat thread; delivered on the UI thread
+    changed = Signal()
 
     def __init__(self, state):
         super().__init__()
@@ -21,7 +21,6 @@ class TriggerCard(Card):
         self.inputs = QVBoxLayout()
         self.inputs.setSpacing(4)
         self.body.addLayout(self.inputs)
-        # Two rows: the message to try, then who sends it — one row does not fit the column.
         test = QHBoxLayout()
         test.setSpacing(6)
         self.test_text = QLineEdit()

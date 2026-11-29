@@ -30,7 +30,6 @@ _ROLE = Qt.UserRole
 _MERGE_SECONDS = 1.2
 
 
-# --- what can be placed --------------------------------------------------------------------
 def build_catalog() -> Dict[str, Any]:
     """Every avatar's manual parameters and sequences, the profiles, and what
     the active avatar has (the rest is shown as missing)."""
@@ -43,7 +42,7 @@ def build_catalog() -> Dict[str, Any]:
         if not avatar_id or avatar_id in seen:
             continue
         seen.add(avatar_id)
-        from app.studio import project as pj  # advanced profiles exist only with the Studio
+        from app.studio import project as pj
 
         doc = pj.load(avatar_id)
         if doc is not None:
@@ -101,7 +100,6 @@ def describe(catalog: Dict[str, Any], item: Dict[str, Any]) -> Dict[str, Any]:
     return {"title": i18n.t(titles[kind]), "sub": "", "missing": False}
 
 
-# --- model ---------------------------------------------------------------------------------
 class LayoutModel(QObject):
     changed = Signal()
     selection_changed = Signal()
@@ -123,7 +121,6 @@ class LayoutModel(QObject):
         self._save_timer.timeout.connect(self.save)
         self.reload()
 
-    # loading / saving
     def reload(self) -> None:
         self.catalog = build_catalog()
         stored = self.state.settings().get("panel-layout")
@@ -144,7 +141,6 @@ class LayoutModel(QObject):
         self._save_timer.stop()
         self.state.update_settings(panel_layout=None if self.auto else copy.deepcopy(self.layout))
 
-    # editing
     def edit(self, change: Callable[[Dict[str, Any]], Any], merge: str = "") -> Any:
         now = time.monotonic()
         if not (merge and self._merge[0] == merge and now - self._merge[1] < _MERGE_SECONDS):
@@ -192,7 +188,6 @@ class LayoutModel(QObject):
         self.save()
         self.changed.emit()
 
-    # pages
     def page(self) -> Dict[str, Any]:
         return self.layout["pages"][self.page_index]
 
@@ -227,10 +222,9 @@ class LayoutModel(QObject):
         def change(layout: Dict[str, Any]) -> None:
             page = layout["pages"][self.page_index]
             page["cols"] = cols
-            layout["pages"][self.page_index] = pl.normalize_page(page)  # narrower: things move down
+            layout["pages"][self.page_index] = pl.normalize_page(page)
         self.edit(change, merge="cols")
 
-    # items
     def item(self, item_id: Optional[str]) -> Optional[Dict[str, Any]]:
         return next((i for i in self.page()["items"] if i["id"] == item_id), None) if item_id else None
 
@@ -247,7 +241,6 @@ class LayoutModel(QObject):
             item["x"], item["y"] = at
         else:
             spot = None
-            # Wide widgets that do not fit anywhere get narrower before giving up.
             for width in range(item["w"], 0, -1):
                 spot = pl.free_spot(page["items"], cols, width, item["h"])
                 if spot is not None:
@@ -289,7 +282,6 @@ class LayoutModel(QObject):
             self.add(spec)
 
 
-# --- the grid -------------------------------------------------------------------------------
 class GridCanvas(QWidget):
     edit_requested = Signal()
 
@@ -312,7 +304,6 @@ class GridCanvas(QWidget):
             shortcut.setContext(Qt.WidgetShortcut)
             shortcut.activated.connect(handler)
 
-    # geometry
     def _cols(self) -> int:
         return self.model.page()["cols"]
 
@@ -361,7 +352,6 @@ class GridCanvas(QWidget):
         super().resizeEvent(event)
         self.setFixedHeight(self.sizeHint().height())
 
-    # painting
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
@@ -552,7 +542,6 @@ class GridCanvas(QWidget):
         self._avatar_cache = (_time.monotonic(), pm)
         return pm
 
-    # mouse
     def mousePressEvent(self, event) -> None:
         if event.button() != Qt.LeftButton:
             return super().mousePressEvent(event)
@@ -628,7 +617,7 @@ class GridCanvas(QWidget):
         steps = {Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0), Qt.Key_Up: (0, -1), Qt.Key_Down: (0, 1)}
         if item is not None and event.key() in steps:
             dx, dy = steps[event.key()]
-            if event.modifiers() & Qt.ShiftModifier:  # Shift+arrows resize
+            if event.modifiers() & Qt.ShiftModifier:
                 self.model.update_item(item["id"], merge="size", w=max(1, item["w"] + dx), h=max(1, item["h"] + dy))
             else:
                 self.model.update_item(item["id"], merge="move", x=item["x"] + dx, y=item["y"] + dy)
@@ -643,7 +632,6 @@ class GridCanvas(QWidget):
         if self.model.selected:
             self.model.duplicate(self.model.selected)
 
-    # dropping from the widget list
     def _spec(self, mime: QMimeData) -> Optional[Dict[str, Any]]:
         if not mime.hasFormat(MIME):
             return None
@@ -681,7 +669,6 @@ class GridCanvas(QWidget):
         self.update()
 
 
-# --- the list of widgets -----------------------------------------------------------------------
 class Palette(QTreeWidget):
     add_requested = Signal(dict)
 
@@ -770,7 +757,6 @@ class Palette(QTreeWidget):
         self.expandAll()
 
 
-# --- properties of the selected widget -------------------------------------------------------------
 class Inspector(QFrame):
     def __init__(self, model: LayoutModel):
         super().__init__()
@@ -932,21 +918,19 @@ class Inspector(QFrame):
         if self._loading or not self.model.selected:
             return
         if not self.model.update_item(self.model.selected, merge="size", **size):
-            self.refresh()  # does not fit: show the real size again
+            self.refresh()
 
 
-# --- the whole editor --------------------------------------------------------------------------
 class LayoutEditor(QWidget):
     def __init__(self, state: AppState):
         super().__init__()
         self.state = state
         self.model = LayoutModel(state)
-        self.model.setParent(self)  # dies with the editor (rebuilt on a language change)
+        self.model.setParent(self)
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
 
-        # toolbar: pages, columns, undo, automatic layout, open in browser
         bar = QHBoxLayout()
         bar.setSpacing(8)
         self.tabs = QTabBar()

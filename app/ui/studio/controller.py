@@ -20,7 +20,6 @@ from app.ui.studio.document import StudioDocument
 FPS = 60
 RECORD_SECONDS = 10
 
-# Node fields behind each animatable property in the rest pose.
 REST_PATHS = {
     "x": ("x",), "y": ("y",), "rotation": ("rotation",), "skew": ("skew",), "opacity": ("opacity",),
     "shake": ("shake",), "sprite": ("sprite",), "visible": ("visible",), "z": ("z",),
@@ -31,7 +30,7 @@ REST_PATHS = {
 class StudioController(QObject):
     frame_changed = Signal()
     mode_changed = Signal()
-    pending_changed = Signal()  # unrecorded Animation edits appeared or went away
+    pending_changed = Signal()
     playhead_changed = Signal()
     playing_changed = Signal()
     simulation_changed = Signal()
@@ -43,31 +42,20 @@ class StudioController(QObject):
         self.playhead = 0.0
         self.playing = False
         self.loop = True
-        # Auto-key on: every change on the Animation page records a key. Off (the
-        # default, like After Effects and Blender): properties already animated
-        # in the clip get a key, the rest edit the rig; I / ◆ add keys by hand.
         self.auto_key = False
         self.live_mic = True
-        self.sim_volume = 0.0  # 0..100 when the live mic is off
-        self.sim_typing = False  # the "typing" button held down
-        self.sim_presses = 0     # key presses since the last frame
+        self.sim_volume = 0.0
+        self.sim_typing = False
+        self.sim_presses = 0
         self.recording: Optional[List[float]] = None
         self.recorded: List[float] = []
         self._replay_index = 0
         self.frame: Optional[Dict[str, Any]] = None
         self.preview_shape = None
-        # Animation never touches the rest pose (that is the Rig page's job, like
-        # Spine's Setup mode). A change to a property that has no key in the clip
-        # stays here, shown but not recorded, until it is keyed (◆ / I, or Auto-key)
-        # or thrown away by moving the playhead, switching clips or leaving the page.
         self.pending: Dict[str, Dict[str, Any]] = {}
-        # Work area (After Effects' B / N): playback loops between these two times.
         self.work_area: Optional[Tuple[float, float]] = None
         self.transition_preview: Optional[Dict[str, Any]] = None
         self.debug: Dict[str, Any] = {}
-        # Whose controls drive the live preview: a profile that uses this scene
-        # (thresholds, blink timing… exactly as on stream) or None for the
-        # scene's own default sources.
         self.preview_profile_id: Optional[int] = self._default_profile()
         self._runtime = AvatarRuntime(self._bound_doc())
         self._runtime_revision = document.revision
@@ -77,9 +65,8 @@ class StudioController(QObject):
         self._timer.start(1000 // FPS)
         document.changed.connect(lambda _: self._sync_runtime())
         document.selection_changed.connect(self._on_selection)
-        self._render()  # the rig is visible before anything is edited
+        self._render()
 
-    # --- runtime ---------------------------------------------------------------
     @property
     def runtime(self) -> AvatarRuntime:
         return self._runtime
@@ -123,7 +110,7 @@ class StudioController(QObject):
             self.discard_pending()
         if self.document.selected("clip") != getattr(self, "_work_clip", None):
             self._work_clip = self.document.selected("clip")
-            self.work_area = None  # a work area belongs to one clip
+            self.work_area = None
         clip = self.clip()
         if clip is not None and self.playhead > clip["duration"]:
             self.set_playhead(0)
@@ -199,7 +186,6 @@ class StudioController(QObject):
     def _render(self) -> None:
         overlay = None
         if self.preview_shape is not None and self.mode == "rig":
-            # sculpting a shape on Rig shows it at full strength; never anywhere else
             node_id, shape = self.preview_shape
             overlay = {node_id: {f"{pj.SHAPE_PREFIX}{shape}": 1.0}}
         if self.mode == "animate":
@@ -218,7 +204,6 @@ class StudioController(QObject):
         if self.mode != "logic":
             self._render()
 
-    # --- mode and playback -------------------------------------------------------------
     def set_mode(self, mode: str) -> None:
         if mode == self.mode:
             return
@@ -238,7 +223,7 @@ class StudioController(QObject):
         duration = float(clip["duration"]) if clip else 0.0
         playhead = max(0.0, min(float(t), duration))
         if abs(playhead - self.playhead) > 0.5:
-            self.discard_pending()  # an unrecorded change belongs to the moment it was made
+            self.discard_pending()
         self.playhead = playhead
         self.playhead_changed.emit()
         if self.mode == "animate":
@@ -273,7 +258,6 @@ class StudioController(QObject):
     def toggle_play(self) -> None:
         self.set_playing(not self.playing)
 
-    # --- simulation (logic mode) ---------------------------------------------------------
     def fire(self, key: str) -> None:
         self._runtime.fire(key)
 
@@ -294,7 +278,6 @@ class StudioController(QObject):
             self.recorded = []
         self.simulation_changed.emit()
 
-    # --- transition preview ------------------------------------------------------------
     PREVIEW_LEAD_MS = 400.0
 
     def preview_transition(self, machine_id: Optional[str], transition_id: Optional[str]) -> None:
@@ -367,8 +350,6 @@ class StudioController(QObject):
             self.live_mic = False
             self.simulation_changed.emit()
 
-    # --- editing from the canvas --------------------------------------------------------
-    # --- unrecorded edits (Animation) -------------------------------------------------------
     _pending_clip: Optional[str] = None
 
     def is_pending(self, node_id: str, prop: str) -> bool:
@@ -459,7 +440,6 @@ class StudioController(QObject):
     def edit_prop(self, node_id: str, prop: str, value: Any, merge: Optional[str] = None) -> None:
         self.edit_props(node_id, {prop: value}, merge)
 
-    # --- keys --------------------------------------------------------------------------
     TRANSFORM_PROPS = ("x", "y", "rotation", "scale_x", "scale_y")
 
     def key_state(self, node_id: str, prop: str) -> str:

@@ -83,7 +83,6 @@ class ProfileScreen(Screen):
         self.profile_list.delete_requested.connect(self._on_delete)
         state.profiles_changed.connect(self._refresh_list)
 
-    # --- hooks ---------------------------------------------------------------
     def list_profiles(self) -> List[Dict[str, Any]]:
         raise NotImplementedError
 
@@ -112,7 +111,6 @@ class ProfileScreen(Screen):
     def on_saved(self, profile: Dict[str, Any]) -> None:
         pass
 
-    # --- helpers -------------------------------------------------------------
     def profile_by_id(self, profile_id: Optional[int]) -> Optional[Dict[str, Any]]:
         return next((p for p in self.list_profiles() if p.get("id") == profile_id), None)
 
@@ -178,7 +176,6 @@ class ProfileScreen(Screen):
             return True
         return False
 
-    # --- actions -------------------------------------------------------------
     def save(self) -> None:
         profile = self.selected_profile()
         if profile is None:

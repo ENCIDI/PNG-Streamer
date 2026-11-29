@@ -31,7 +31,6 @@ class AdvancedMixin:
     def _mode_hint(self) -> str:
         return i18n.t("mode.advanced_hint" if self._mode == "advanced" else "mode.simple_hint")
 
-    # --- advanced mode UI ----------------------------------------------------------
     def _build_advanced(self) -> None:
         layout = QVBoxLayout(self.advanced_page)
         layout.setContentsMargins(0, 0, 0, 0)

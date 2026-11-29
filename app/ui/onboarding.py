@@ -95,7 +95,6 @@ class OnboardingDialog(QDialog):
         self._retranslate()
         self._go(0)
 
-    # --- pages ---------------------------------------------------------------
     def _build_welcome(self) -> None:
         page = QWidget()
         self.welcome_title, self.welcome_text = QLabel(), muted()
@@ -128,7 +127,7 @@ class OnboardingDialog(QDialog):
         grid.addWidget(self.device_combo, 1, 1)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 2)
-        self.api_combo.setMinimumWidth(190)  # "Windows WASAPI" fits
+        self.api_combo.setMinimumWidth(190)
         layout.addLayout(grid)
         self.mic_meter = LevelMeter(segments=40, show_scale=False)
         layout.addSpacing(8)
@@ -309,7 +308,6 @@ class OnboardingDialog(QDialog):
         page.setLayout(layout)
         self.pages.addWidget(page)
 
-    # --- navigation ----------------------------------------------------------
     def _go(self, index: int) -> None:
         index = max(0, min(index, self.pages.count() - 1))
         if self.pages.currentIndex() == 3 and index != 3:
@@ -340,7 +338,6 @@ class OnboardingDialog(QDialog):
         if self.isVisible() and self.pages.currentIndex() == 1:
             self.mic_meter.set_level(volume)
 
-    # --- result --------------------------------------------------------------
     def _apply_avatar(self) -> None:
         result = self._calibration
         if result is not None:
@@ -381,13 +378,12 @@ class OnboardingDialog(QDialog):
         self.reject()
 
     def reject(self) -> None:
-        # Skip button, Esc and the window's close button all end up here.
         self.calibration_panel.cancel()
         self.state.update_settings(onboarding_done=True)
         super().reject()
 
     def _retranslate(self) -> None:
-        if hasattr(self, "_devices"):  # "Default" in the device list follows the language too
+        if hasattr(self, "_devices"):
             self.device_combo.blockSignals(True)
             self._fill_devices(self.device_combo.currentData())
             self.device_combo.blockSignals(False)

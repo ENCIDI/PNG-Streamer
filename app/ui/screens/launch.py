@@ -45,7 +45,7 @@ def sound_chips(profile: Optional[Dict[str, Any]]) -> list:
 def image_chips(profile: Optional[Dict[str, Any]]) -> list:
     if not profile:
         return []
-    if lm.is_advanced(profile):  # only true when the Studio is here
+    if lm.is_advanced(profile):
         from app.ui.studio.profile_page import scene_chips
 
         return scene_chips(profile)
@@ -102,7 +102,6 @@ class LaunchScreen(Screen):
         self.previews.addWidget(self.stage)
         self.previews.addWidget(self.live_view)
         self.preview_card.body.addWidget(self.previews, 1)
-        # Buttons for Studio parameters marked "show on Launch" (triggers, toggles).
         self.params_row = QHBoxLayout()
         self.params_row.setSpacing(6)
         params_holder = QHBoxLayout()
@@ -223,7 +222,6 @@ class LaunchScreen(Screen):
         self.port.setEnabled(not running)
         self.url.setText(self.state.widget_url() if running else "")
         self.url.setPlaceholderText(i18n.t("launch.url_stopped"))
-        # The address is code-like; the hint while stopped is a normal sentence.
         self.url.setFont(theme.mono_font() if running else theme.font())
         self.copy_button.setEnabled(running)
 

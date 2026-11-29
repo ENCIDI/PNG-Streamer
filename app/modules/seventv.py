@@ -18,8 +18,8 @@ _LOGGER = logm.get_logger(__name__)
 GLOBAL_URL = "https://7tv.io/v3/emote-sets/global"
 CHANNEL_URL = "https://7tv.io/v3/users/twitch/{room_id}"
 REFRESH_SECONDS = 10 * 60
-_ZERO_WIDTH_SET_FLAG = 1        # flag on the emote inside a set
-_ZERO_WIDTH_EMOTE_FLAG = 1 << 8  # flag on the emote itself
+_ZERO_WIDTH_SET_FLAG = 1
+_ZERO_WIDTH_EMOTE_FLAG = 1 << 8
 
 
 def _ssl_context():
@@ -34,9 +34,9 @@ def _fetch(url: str) -> Optional[Dict[str, Any]]:
         with urllib.request.urlopen(request, context=_ssl_context(), timeout=15) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
-        if error.code != 404:  # 404: the channel has no 7TV account
+        if error.code != 404:
             _LOGGER.warning("7TV request failed: %s %s", url, error)
-    except Exception as error:  # network, TLS, bad JSON
+    except Exception as error:
         _LOGGER.warning("7TV request failed: %s %s", url, error)
     return None
 

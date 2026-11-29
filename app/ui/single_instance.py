@@ -12,7 +12,6 @@ _LOGGER = logm.get_logger(__name__)
 _SHOW = b"show"
 _OPEN = b"open:"
 _TIMEOUT_MS = 500
-# Also checked by the Windows installer (AppMutex) to ask the user to close the app.
 WINDOWS_MUTEX = "PNGStreamerMutex"
 
 
@@ -28,7 +27,7 @@ class SingleInstance(QObject):
     """Second launches hand over to the running instance, which shows its window."""
 
     show_requested = Signal()
-    open_requested = Signal(str)  # a file (avatar pack) passed to a second launch
+    open_requested = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -46,7 +45,6 @@ class SingleInstance(QObject):
             socket.disconnectFromServer()
             _LOGGER.info("Another instance is running, asked it to show its window")
             return False
-        # A crashed instance can leave a stale socket file behind on Unix.
         QLocalServer.removeServer(self._name)
         self._server = QLocalServer(self)
         self._server.newConnection.connect(self._on_connection)

@@ -33,30 +33,24 @@ def test_timeline_menus(application, qt_app, shown):
 
     window, view = _timeline(application, qt_app)
     clip = window.controller.clip()
-    # the ruler: playhead, work area, clip length, view
     view._context(QPointF(view.x_of(200), 5), QPoint())
     assert i18n.t("timeline.work_start_here") in texts(shown[-1])
     menus.find(shown[-1], i18n.t("timeline.work_start_here")).trigger()
     assert window.controller.work_area and window.controller.work_area[0] == pytest.approx(200, abs=40)
-    # the markers row: a marker can be added
     view._context(QPointF(view.x_of(300), RULER_H + MARKERS_H / 2), QPoint())
     assert texts(shown[-1]) == [i18n.t("timeline.add_marker_here")]
-    # a layer's header: key all, fold, add a track
     view._context(QPointF(20, view.row_y(0) + 6), QPoint())
     assert i18n.t("timeline.key_layer") in texts(shown[-1]) and i18n.t("studio.add_track") in texts(shown[-1])
     menus.find(shown[-1], i18n.t("timeline.fold_all")).trigger()
     assert view.lines() and all(line["kind"] == "group" for line in view.lines())
     view.folded = set()
-    # a property row's name
     view._context(QPointF(20, view.row_y(1) + 6), QPoint())
     assert i18n.t("studio.delete_track") in texts(shown[-1])
-    # a key: ease, cut / copy / paste, delete
     track = clip["tracks"][0]
     row = next(i for i, line in enumerate(view.lines()) if line["kind"] == "track" and line["track"] is track)
     view._context(QPointF(view.x_of(track["keys"][0]["t"]), view.row_y(row) + 6), QPoint())
     entries = texts(shown[-1])
     assert i18n.t("studio.ease") in entries and i18n.t("studio.copy") in entries and i18n.t("studio.delete") in entries
-    # below the rows: paste, select all, add a track, view
     view._context(QPointF(NAMES_W + 50, view.height() - 3), QPoint())
     assert i18n.t("menu.select_all") in texts(shown[-1]) and i18n.t("timeline.fit") in texts(shown[-1])
     window.close()

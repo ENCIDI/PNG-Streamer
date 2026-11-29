@@ -34,7 +34,6 @@ def test_blend_and_opacity_above_the_layers(application, qt_app):
     doc.undo_stack.undo()
     assert doc.get(("nodes", "avatar", "blend")) == "normal"
     assert panel.blend.currentData() == "normal", "the bar follows undo"
-    # the inspector does not repeat the blend mode nor a numeric draw order on Rig
     from PySide6.QtWidgets import QLabel
 
     texts = {label.text() for label in window.inspector.widget().findChildren(QLabel)}

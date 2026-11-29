@@ -105,8 +105,6 @@ class StateItem(QGraphicsObject):
             self._connecting = event.scenePos()
             event.accept()
             return
-        # A press on a state that is not selected picks it alone (Ctrl / Shift add it).
-        # Qt would keep the other selected states until the release and drag them along.
         if not self.isSelected() and not event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier):
             self.scene().clearSelection()
         super().mousePressEvent(event)
@@ -137,7 +135,6 @@ class StateItem(QGraphicsObject):
         self.view.select_state(self.state_id)
         menu = QMenu()
         menus.title(menu, i18n.t("studio.any_state") if self.any_state else (self.state.get("name") or self.state_id))
-        # Transitions from here to any other state (Unity's "Make Transition").
         others = [s for s in machine.get("states", []) if s["id"] != self.state_id]
         go = menu.addMenu(icons.icon("plus", theme.TEXT), i18n.t("graph.transition_to"))
         for state in others:
@@ -213,8 +210,6 @@ class EntryItem(QGraphicsObject):
             self._connecting = True
             event.accept()
             return
-        # Qt drags every selected item along with a movable one: Entry moves alone
-        # (and the inspector shows the logic layer it belongs to, not a stale state).
         self.scene().clearSelection()
         if self.view.machine_id():
             self.view.document.select("machine", self.view.machine_id())
@@ -324,8 +319,6 @@ class TransitionItem(QGraphicsItem):
         metrics = QFontMetricsF(theme.font(7.5))
         width = metrics.horizontalAdvance(text) + 12
         mid = self._line.pointAt(0.5)
-        # Beside the arrow, on the side the edge is offset to, so the two
-        # directions of a pair of states never put their labels on each other.
         normal = self._line.normalVector().unitVector() if self._line.length() > 0 else QLineF(0, 0, 0, -1)
         side = QPointF(normal.dx(), normal.dy()) * 16
         center = mid + side
@@ -386,7 +379,7 @@ class TransitionItem(QGraphicsItem):
         super().mousePressEvent(event)
         self.view.select_transition(self.transition["id"])
         if event.button() == Qt.LeftButton:
-            self.view.panel.transition_opened.emit()  # its timing opens in its own panel
+            self.view.panel.transition_opened.emit()
 
     def contextMenuEvent(self, event) -> None:
         view, document = self.view, self.view.document
@@ -427,7 +420,6 @@ class GraphView(QGraphicsView):
         self.setBackgroundBrush(theme.color("#101116"))
         self.setFrameShape(QGraphicsView.NoFrame)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        # No scrollbars: the middle button pans, the wheel zooms, the minimap jumps.
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.state_items: Dict[str, StateItem] = {}
@@ -522,7 +514,7 @@ class GraphView(QGraphicsView):
         state = doc.selection.get("state") if doc.focus == "state" else None
         transition = doc.selection.get("transition") if doc.focus == "transition" else None
         chosen = {sid for sid, item in self.state_items.items() if item.isSelected()}
-        if state is None or state not in chosen:  # keep a box selection that already holds it
+        if state is None or state not in chosen:
             for state_id, item in self.state_items.items():
                 if item.isSelected() != (state_id == state):
                     item.setSelected(state_id == state)
@@ -630,7 +622,7 @@ class GraphView(QGraphicsView):
 
     def wheelEvent(self, event) -> None:
         factor = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
-        self.auto_fit = False  # the user took over the view
+        self.auto_fit = False
         self.scale(factor, factor)
         self.panel.minimap.refresh()
 
@@ -640,7 +632,7 @@ class GraphView(QGraphicsView):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        if self.auto_fit:  # until the user zooms or pans, the graph follows the panel's size
+        if self.auto_fit:
             self.panel.view_fit()
         self.panel.minimap.place()
 
@@ -740,8 +732,8 @@ class TransitionTimeline(QWidget):
         scale = (self.width() - self.LEFT - 20) / span if span else 1.0
         return start, source_len, duration, offset, target_len, scale
 
-    LEFT = 120   # lane labels
-    TOP = 22     # ruler
+    LEFT = 120
+    TOP = 22
 
     def _x(self, t: float, scale: float) -> float:
         return self.LEFT + t * scale
@@ -759,7 +751,6 @@ class TransitionTimeline(QWidget):
         start, source_len, duration, offset, target_len, scale = self._layout(machine, transition)
         states = {s["id"]: s for s in machine["states"]}
         any_source = transition["from"] == "*"
-        # ruler in milliseconds
         span = (self.width() - self.LEFT - 20) / scale if scale else 1000.0
         step = next(v for v in (50, 100, 200, 250, 500, 1000, 2000, 5000, 10000) if v * scale >= 60) if scale else 1000
         p.setFont(theme.font(7.5))
@@ -792,7 +783,6 @@ class TransitionTimeline(QWidget):
                 name = (state.get("name") or state_id) + (f"  ·  {clip['name']} {int(clip['duration'])} {i18n.t('studio.unit_ms')}" if clip else "")
             p.drawText(rect.adjusted(8, 0, -8, 0), Qt.AlignVCenter,
                        p.fontMetrics().elidedText(name, Qt.ElideRight, int(max(rect.width() - 16, 40))))
-        # the blend: shaded, with its curve
         blend = QRectF(self._x(start, scale), lane_a.top(), max(duration * scale, 2), lane_b.bottom() - lane_a.top())
         p.setPen(Qt.NoPen)
         p.setBrush(theme.color(theme.ACCENT, 0.12))
@@ -805,7 +795,6 @@ class TransitionTimeline(QWidget):
             p.setPen(QPen(theme.color(theme.ACCENT), 2))
             p.setBrush(Qt.NoBrush)
             p.drawPath(path)
-        # handles with labels: when to leave, blend end, where the target clip starts
         exit_mode = (transition.get("exit") or {}).get("mode", "any")
         draggable_exit = exit_mode in ("time", "any")
         handles = [
@@ -942,8 +931,6 @@ class MiniMap(QWidget):
 
 
 class GraphPanel(QWidget):
-    # A click on a transition's arrow: the window shows the "Transition" panel (a floating
-    # window by default, closed with its ×, or docked for good by the user).
     transition_opened = Signal()
 
     def __init__(self, controller: StudioController):
@@ -953,7 +940,6 @@ class GraphPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(4)
-        # Left: the logic layers (Unity's Layers panel); right: the graph of the chosen one.
         body = QHBoxLayout()
         body.setSpacing(6)
         side = QVBoxLayout()
@@ -968,7 +954,7 @@ class GraphPanel(QWidget):
         side.addLayout(head)
         self.machine_list = QListWidget()
         self.machine_list.setObjectName("machineList")
-        self.machine_list.setMinimumWidth(110)  # narrower in a narrow panel, never wider than this
+        self.machine_list.setMinimumWidth(110)
         self.machine_list.setMaximumWidth(170)
         self.machine_list.currentItemChanged.connect(self._machine_picked)
         self.machine_list.itemDoubleClicked.connect(self._rename_machine)
@@ -997,7 +983,6 @@ class GraphPanel(QWidget):
         right.addLayout(bar)
         self.view = GraphView(controller, self)
         right.addWidget(self.view, 1)
-        # Lives in the window's "Transition" panel, not here: the graph keeps its size.
         self.transition_timeline = TransitionTimeline(controller)
         body.addLayout(right, 1)
         layout.addLayout(body, 1)
@@ -1009,7 +994,7 @@ class GraphPanel(QWidget):
         self._timer.timeout.connect(self.view.live_update)
         self._timer.start(50)
         self._refresh_machines()
-        self.view.setStatusTip(i18n.t("studio.graph_hint"))  # F (View → Fit) fits the graph while it has the focus
+        self.view.setStatusTip(i18n.t("studio.graph_hint"))
 
     def _on_change(self, paths) -> None:
         if any(p and p[0] in ("machines", "clips", "params") for p in paths):
@@ -1031,7 +1016,7 @@ class GraphPanel(QWidget):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self.view.auto_fit = True
-        QTimer.singleShot(0, self.view_fit)  # the graph opens with everything in view
+        QTimer.singleShot(0, self.view_fit)
 
     def _on_selection(self) -> None:
         self._refresh_machines()
@@ -1056,9 +1041,6 @@ class GraphPanel(QWidget):
                 self.machine_list.setCurrentItem(item)
         self.machine_list.blockSignals(False)
         machine = self.document.get(("machines", selected)) if selected else None
-        # Rebuilt only when what is drawn changes. A new selection just re-marks the items:
-        # rebuilding would delete the item under the mouse in the middle of a click, so
-        # the first press on another state would select it but never drag it.
         signature = (selected, repr(machine), repr([(c["id"], c["name"]) for c in self.document.doc["clips"]]))
         if signature != self._signature:
             self._signature = signature

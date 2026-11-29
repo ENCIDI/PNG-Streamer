@@ -45,7 +45,6 @@ def normalize_chat(stored: Any) -> Dict[str, Any]:
     return chat
 
 
-# --- events from chat lines -----------------------------------------------------------------
 def _roles(tags: Dict[str, str]) -> set:
     badges = {b.split("/", 1)[0] for b in (tags.get("badges") or "").split(",") if b}
     roles = set()
@@ -105,12 +104,11 @@ def matches(chat: Dict[str, Any], event: Dict[str, Any]) -> bool:
     return True
 
 
-# --- firing ----------------------------------------------------------------------------------
 class ChatTriggers:
     def __init__(self) -> None:
         self.log: Deque[Dict[str, Any]] = collections.deque(maxlen=50)
-        self._last: Dict[str, float] = {}               # input -> when it last fired
-        self._last_user: Dict[tuple, float] = {}        # (input, user) -> when
+        self._last: Dict[str, float] = {}
+        self._last_user: Dict[tuple, float] = {}
         self._lock = threading.Lock()
         self._listeners: List[Callable[[], None]] = []
         self.revision = 0

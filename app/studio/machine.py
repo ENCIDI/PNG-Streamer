@@ -37,10 +37,10 @@ class MachineRuntime:
         self.machine = machine
         self.clips = {c["id"]: c for c in doc["clips"]}
         self.current: Optional[_Playing] = None
-        self.source: Optional[_Playing] = None  # state we are blending away from
+        self.source: Optional[_Playing] = None
         self.transition: Optional[Dict[str, Any]] = None
         self.transition_elapsed = 0.0
-        self.events: List[Dict[str, Any]] = []  # markers crossed this frame
+        self.events: List[Dict[str, Any]] = []
         entry = find(machine["states"], machine.get("entry"))
         if entry is not None:
             self.current = _Playing(entry)
@@ -60,7 +60,6 @@ class MachineRuntime:
         self.source = None
         self.transition = None
 
-    # --- evaluation ------------------------------------------------------------
     def _state_pose(self, playing: Optional[_Playing], params: ParamState) -> Pose:
         if playing is None:
             return {}
@@ -191,7 +190,6 @@ class MachineRuntime:
         self.transition = transition if duration > 0 else None
         self.transition_elapsed = 0.0
 
-    # --- debug info for the Studio -------------------------------------------
     def info(self) -> Dict[str, Any]:
         state = self.current.state if self.current else None
         progress = 0.0

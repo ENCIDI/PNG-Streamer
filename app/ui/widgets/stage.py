@@ -8,8 +8,6 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from app.ui import pixmaps, theme
 
-# The OBS widget shakes by `shake-level` CSS pixels on a ~600px source;
-# the preview scales the same motion down to its own size.
 _WIDGET_REFERENCE_SIZE = 600.0
 _SHAKE_SPEED = 2.2
 

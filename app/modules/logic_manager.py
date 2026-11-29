@@ -14,8 +14,6 @@ _BLINK_SIGNATURE: Optional[Tuple[Any, int, int, int]] = None
 _BLINK_NEXT_AT = 0.0
 _BLINK_UNTIL = 0.0
 
-# _REVISION changes whenever something is switched outside of the UI (API,
-# hotkeys, Studio parameters), so the UI can refresh.
 _STATE_LOCK = threading.RLock()
 _REVISION = 0
 
@@ -91,7 +89,6 @@ def activate_image_profile(profile_id: int) -> bool:
 
 
 def is_advanced(profile: Optional[Dict[str, Any]]) -> bool:
-    # Without the Studio an advanced profile plays its frames like a simple one.
     return features.STUDIO and (profile or {}).get("mode") == "advanced"
 
 

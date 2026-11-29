@@ -5,7 +5,7 @@ import re
 from typing import Any, Dict
 
 FONTS = ("Inter", "Segoe UI", "Arial", "Verdana", "Trebuchet MS", "Georgia", "Comic Sans MS", "Consolas", "Impact")
-DIRECTIONS = ("up", "down")          # newest at the bottom (the list grows up) / newest at the top
+DIRECTIONS = ("up", "down")
 ALIGNS = ("left", "right")
 ANIMATIONS = ("slide", "fade", "none")
 
@@ -26,7 +26,6 @@ DEFAULTS: Dict[str, Any] = {
     "chat-full-width": False,
     "chat-animation": "slide",
 }
-# The look, without what decides which messages are shown: "Reset" puts these back.
 APPEARANCE_KEYS = tuple(k for k in DEFAULTS if k not in ("chat-max", "chat-fade-seconds"))
 
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")

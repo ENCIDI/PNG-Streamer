@@ -11,7 +11,7 @@
   :root { --font: 20px; --family: Inter; --text: #fff; --bg: rgba(13, 14, 18, .72); --radius: 12px; --emote: 1.5em;
     --shift-in: 10px; --shift-out: -12px; }
   body { font: 600 var(--font)/1.35 var(--family), "Segoe UI", system-ui, sans-serif; color: var(--text); }
-  /* Anchored to the bottom (or the top): when there are too many messages the oldest go off the far edge. */
+
   #list { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column;
     align-items: flex-start; gap: 8px; }
   .down #list { top: 12px; bottom: auto; flex-direction: column-reverse; --shift-in: -10px; }
@@ -40,7 +40,7 @@
 <div id="list"></div>
 <script>
 function appendEmote(row, f) {
-  // 7TV zero-width emotes (RainTime, PETPET…) go on top of the emote before them.
+
   const img = document.createElement("img"); img.src = f.url; img.alt = f.text; img.title = f.text;
   let last = row.lastChild;
   if (last && last.nodeType === 3 && !last.textContent.trim()) last = last.previousSibling;
@@ -91,7 +91,7 @@ function remove(id) {
 }
 function sync(messages) {
   const ids = new Set(messages.map((m) => m.id));
-  for (const id of [...shown.keys()]) if (!ids.has(id)) remove(id);  // deleted by moderators
+  for (const id of [...shown.keys()]) if (!ids.has(id)) remove(id);
   const fresh = Date.now() / 1000 - (FADE > 0 ? FADE / 1000 : 1e9);
   for (const m of messages.slice(-MAX)) if (!shown.has(m.id) && m.time >= fresh && !seen.has(m.id)) { seen.add(m.id); render(m); }
 }

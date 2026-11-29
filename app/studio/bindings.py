@@ -102,7 +102,6 @@ def bound_params(profile: Optional[Dict[str, Any]]) -> list:
     return bind(doc, profile)["params"] if doc else []
 
 
-# Compatible sources per input type (the engine ignores the others).
 SOURCES_FOR_TYPE = {
     "number": ("none", "mic.volume", "mouse.x", "mouse.y", "time", "keyboard"),
     "bool": ("none", "chat", "mic.speaking", "keyboard"),

@@ -7,11 +7,10 @@ from app.studio import clips as cl, math2d, project as pj
 from app.studio.evaluator import AvatarRuntime, rest_pose
 from app.ui.studio.document import StudioDocument
 
-KeyRef = Tuple[str, str, float]  # (node, prop, time)
-KEY_EPSILON = 0.5  # ms
+KeyRef = Tuple[str, str, float]
+KEY_EPSILON = 0.5
 
 
-# --- nodes ---------------------------------------------------------------------
 def rest_frames(doc: Dict[str, Any]) -> Dict[str, math2d.Matrix]:
     runtime = AvatarRuntime({**doc, "machines": [], "sequences": [], "modifiers": []})
     return runtime.step(0)["frames"]
@@ -196,7 +195,7 @@ def move_node_order(document: StudioDocument, node_id: str, delta: int) -> None:
     with document.edit("reorder layer"):
         document.remove(("nodes",), position)
         document.insert(("nodes",), item, index=other)
-    document.select_nodes(selected, node_id)  # reordering keeps the selection
+    document.select_nodes(selected, node_id)
 
 
 def move_node_to_edge(document: StudioDocument, node_id: str, top: bool) -> None:
@@ -218,7 +217,6 @@ def move_node_to_edge(document: StudioDocument, node_id: str, top: bool) -> None
     document.select_nodes(selected, node_id)
 
 
-# --- clips and keys -----------------------------------------------------------------
 def add_clip(document: StudioDocument, name: str, duration: int = 1000) -> str:
     clip_id = document.new_id("clip")
     document.insert(("clips",), {**copy.deepcopy(pj.CLIP_DEFAULTS), "id": clip_id, "name": name, "duration": duration},
@@ -409,7 +407,6 @@ def paste_keys(document: StudioDocument, clip_id: str, copied: List[Dict[str, An
     return pasted
 
 
-# --- machines ----------------------------------------------------------------------
 def add_machine(document: StudioDocument, name: str) -> str:
     machine_id = document.new_id("layer")
     state_id = document.new_id("state")
@@ -454,7 +451,6 @@ def add_transition(document: StudioDocument, machine_id: str, source: str, targe
     return transition_id
 
 
-# --- params, modifiers, sequences ----------------------------------------------------
 def add_param(document: StudioDocument, kind: str = "trigger", name: str = "") -> str:
     param_id = document.new_id("param")
     param = {**copy.deepcopy(pj.PARAM_DEFAULTS), "id": param_id, "name": name or param_id, "type": kind}
@@ -497,9 +493,6 @@ def add_sequence(document: StudioDocument, name: str) -> str:
     return sequence_id
 
 
-# --- mesh ---------------------------------------------------------------------------
-# Edits to the base (rest) deformation go to mesh["base"]; a shape is named. The
-# Studio's selection holds the shape being edited, "" / None for the base.
 def enable_mesh(document: StudioDocument, node_id: str, enabled: bool, cols: int = 4) -> None:
     """Turn the mesh on (a grid over the picture, nothing deformed yet) or off."""
     from app.studio import mesh as meshes

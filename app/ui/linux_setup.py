@@ -92,7 +92,7 @@ def install(target_dir: Path, menu_entry: bool, desktop_entry: bool) -> Path:
         shortcut = desktop / f"{ICON_NAME}.desktop"
         shortcut.write_text(entry, encoding="utf-8")
         shortcut.chmod(0o755)
-        try:  # GNOME only launches desktop files marked as trusted
+        try:
             subprocess.run(["gio", "set", str(shortcut), "metadata::trusted", "true"], timeout=3, check=False)
         except (OSError, subprocess.SubprocessError):
             pass

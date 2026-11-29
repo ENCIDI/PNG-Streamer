@@ -141,7 +141,7 @@ class TwitchChat:
     def __init__(self) -> None:
         self.channel = ""
         self.room_id: Optional[str] = None
-        self.status = "off"  # off | connecting | connected | error
+        self.status = "off"
         self.error = ""
         self.messages: Deque[Dict[str, Any]] = collections.deque(maxlen=HISTORY)
         self.revision = 0
@@ -162,7 +162,6 @@ class TwitchChat:
             except Exception:
                 _LOGGER.exception("Chat listener failed")
 
-    # --- control -------------------------------------------------------------------
     def start(self, channel: str) -> None:
         channel = channel.strip().lstrip("#").lower()
         if channel == self.channel and self._thread and self._thread.is_alive():
@@ -195,7 +194,7 @@ class TwitchChat:
     def _dispatch(self, parsed: Dict[str, Any]) -> None:
         if parsed["command"] not in ("PRIVMSG", "USERNOTICE"):
             return
-        if not features.STUDIO:  # chat triggers drive Studio inputs
+        if not features.STUDIO:
             return
         from app.studio.chat_triggers import event_from, triggers
 
@@ -210,7 +209,6 @@ class TwitchChat:
         with self._lock:
             return list(self.messages)[-limit:]
 
-    # --- connection ------------------------------------------------------------------
     def _run(self) -> None:
         delay = 2.0
         while not self._stop.is_set():
@@ -243,7 +241,7 @@ class TwitchChat:
         nick = f"justinfan{random.randint(10000, 99999)}"
         for line in ("CAP REQ :twitch.tv/tags twitch.tv/commands", "PASS SCHMOOPIIE", f"NICK {nick}", f"JOIN #{self.channel}"):
             sock.sendall((line + "\r\n").encode("utf-8"))
-        sock.settimeout(360)  # Twitch pings every ~5 minutes
+        sock.settimeout(360)
         buffer = b""
         while not self._stop.is_set():
             data = sock.recv(65536)
@@ -279,7 +277,7 @@ class TwitchChat:
         message = message_from(parsed)
         if message is not None:
             if self.room_id:
-                seventv.load(self.room_id)  # refreshes now and then, so new channel emotes appear
+                seventv.load(self.room_id)
             with self._lock:
                 self.messages.append(message)
             self._changed()
@@ -301,4 +299,4 @@ class TwitchChat:
 
 
 chat = TwitchChat()
-seventv.on_change(chat._changed)  # sockets resend the chat with the new emotes
+seventv.on_change(chat._changed)

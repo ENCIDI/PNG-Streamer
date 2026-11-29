@@ -109,7 +109,7 @@
 <video id="nosleep" muted playsinline style="position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none"></video>
 <script>
 function appendEmote(row, f) {
-  // 7TV zero-width emotes (RainTime, PETPET…) go on top of the emote before them.
+
   const img = document.createElement("img"); img.src = f.url; img.alt = f.text; img.title = f.text;
   let last = row.lastChild;
   if (last && last.nodeType === 3 && !last.textContent.trim()) last = last.previousSibling;
@@ -205,7 +205,7 @@ function renderTabs() {
 }
 
 function layoutGrid(current) {
-  // Cells fill the width of a phone, but never get giant on a laptop.
+
   const grid = $("grid"); const gap = 10;
   const width = $("main").clientWidth - 28;
   const cell = Math.max(56, Math.min(140, (width - gap * (current.cols - 1)) / current.cols));
@@ -238,7 +238,7 @@ function render() {
     }
     showChat();
   }
-  // live values
+
   for (const p of state.params) {
     document.querySelectorAll(`.btn[data-param="${CSS.escape(p.id)}"]`).forEach((b) => b.classList.toggle("on", !!p.value));
     for (const input of document.querySelectorAll(`input[data-param="${CSS.escape(p.id)}"]`)) {
@@ -270,7 +270,7 @@ function showChat() {
   const ids = new Set(messages.map((m) => m.id));
   for (const list of document.querySelectorAll(".chat .list")) {
     const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-    for (const row of [...list.children]) if (!ids.has(row.dataset.id)) row.remove();  // deleted by moderators
+    for (const row of [...list.children]) if (!ids.has(row.dataset.id)) row.remove();
     const shown = new Set([...list.children].map((r) => r.dataset.id));
     for (const m of messages) if (!shown.has(m.id)) list.append(messageRow(m));
     if (stick) list.scrollTop = list.scrollHeight;
@@ -289,14 +289,6 @@ function connect() {
   ws.onclose = () => { clearInterval(ws._ping); $("offline").textContent = T.offline; $("offline").style.display = "block"; setTimeout(connect, 1500); };
 }
 
-// --- keep the screen on ---
-// 1. The Screen Wake Lock API — browsers only offer it on https or this computer.
-// 2. Over plain http on the network: a video whose source is a MediaStream (drawn
-//    from a tiny canvas). Chrome and Safari keep the screen on for a playing
-//    MediaStream video of any size; ordinary muted videos only count when they
-//    fill a large part of the screen, which is why a hidden video file is not enough.
-// 3. Browsers without captureStream: a video file, re-seeked instead of looped
-//    (Safari never keeps the screen on for looping videos).
 let lock = null, streamReady = false, painter = null;
 const video = $("nosleep");
 
@@ -309,7 +301,7 @@ function setupVideo() {
     let tick = 0;
     const paint = () => { ctx.fillStyle = (tick++ % 2) ? "#0D0E12" : "#0E0F13"; ctx.fillRect(0, 0, 2, 2); };
     paint();
-    painter = setInterval(paint, 500);  // a stream only sends frames when the canvas changes
+    painter = setInterval(paint, 500);
     video.srcObject = canvas.captureStream(4);
   } else {
     video.src = /iPad|iPhone|Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent)
@@ -327,10 +319,10 @@ async function keepAwake() {
       }
       showWake();
       return;
-    } catch (_) { /* refused (battery saver, not focused) — use the video */ }
+    } catch (_) {  }
   }
   setupVideo();
-  try { await video.play(); } catch (_) { /* needs a tap */ }
+  try { await video.play(); } catch (_) {  }
   showWake();
 }
 function awake() { return !!lock || (!video.paused && !video.ended && video.readyState >= 2); }
@@ -340,7 +332,7 @@ video.addEventListener("pause", showWake);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
 document.addEventListener("click", () => { if (!awake()) keepAwake(); }, { passive: true });
 $("wake").onclick = keepAwake;
-// --- full screen ---
+
 const root = document.documentElement;
 const canFullscreen = !!(root.requestFullscreen || root.webkitRequestFullscreen);
 const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
@@ -356,9 +348,9 @@ function showFullscreen() {
   document.body.classList.toggle("full", full);
   $("fullscreen").title = full ? T.exit_fullscreen : T.fullscreen;
   $("fullscreen").setAttribute("aria-label", $("fullscreen").title);
-  if (state) { renderedKey = ""; render(); }  // the grid gets more room
+  if (state) { renderedKey = ""; render(); }
 }
-// Installed to the home screen it already runs full screen.
+
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 $("fullscreen").hidden = !canFullscreen || standalone;
 $("fullscreen").onclick = () => { toggleFullscreen(); keepAwake(); };

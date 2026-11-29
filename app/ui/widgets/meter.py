@@ -32,7 +32,7 @@ class LevelMeter(QWidget):
         self.setFixedHeight(top + _BAR_HEIGHT + bottom)
 
     def set_frames(self, frames: List[Tuple[int, Optional[QPixmap]]]) -> None:
-        size = _THUMB * 2  # rendered at 2x for HiDPI screens
+        size = _THUMB * 2
         self._frames = sorted(
             (
                 (threshold, pm.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation) if pm else None)

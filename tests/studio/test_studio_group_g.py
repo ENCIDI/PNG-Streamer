@@ -145,7 +145,7 @@ def test_dragging_entry_leaves_the_selected_state_in_place(application, qt_app):
     pump(qt_app)
     assert view.state_items[state].isSelected()
     before = view.state_items[state].pos()
-    grip = view.entry_item.sceneBoundingRect().center() + QPointF(-15, 0)  # not its connector dot
+    grip = view.entry_item.sceneBoundingRect().center() + QPointF(-15, 0)
     _mouse(qt_app, view, "press", grip, Qt.LeftButton)
     for step in (10, 30, 60):
         _mouse(qt_app, view, "move", grip + QPointF(0, step), Qt.LeftButton)

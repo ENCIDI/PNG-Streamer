@@ -19,8 +19,8 @@ from app.version import __version__
 
 _LOGGER = logm.get_logger(__name__)
 
-EXTENSION = ".pga"          # a profile: images or a scene + its controls
-LEGACY_EXTENSION = ".pngavatar"  # 3.1 development builds
+EXTENSION = ".pga"
+LEGACY_EXTENSION = ".pngavatar"
 OPEN_EXTENSIONS = (EXTENSION, LEGACY_EXTENSION)
 FORMAT = "pngstreamer-avatar"
 FORMAT_VERSION = 1
@@ -169,7 +169,7 @@ def _import_simple(archive: zipfile.ZipFile, manifest: Dict[str, Any]) -> Dict[s
     paths.IMAGES_DIR.mkdir(parents=True, exist_ok=True)
     renamed: Dict[str, str] = {}
     for value in lm.referenced_images(profile):
-        name = PurePosixPath(value).name  # never trust paths from the archive
+        name = PurePosixPath(value).name
         if name not in members or Path(name).suffix.lower() not in lm.IMAGE_SUFFIXES:
             raise PackError(f"image missing in avatar file: {value}")
         data = archive.read(members[name])

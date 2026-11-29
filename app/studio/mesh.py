@@ -19,7 +19,6 @@ Point = Tuple[float, float]
 EPS = 1e-9
 
 
-# --- building -------------------------------------------------------------------------------
 def rest_points(width: float, height: float, cols: int, rows: int) -> List[Point]:
     return [(width * c / cols, height * r / rows) for r in range(rows + 1) for c in range(cols + 1)]
 
@@ -37,7 +36,7 @@ def grid_triangles(cols: int, rows: int) -> List[Tuple[int, int, int]]:
     return result
 
 
-triangles = grid_triangles  # the old name
+triangles = grid_triangles
 
 
 def grid_hull(cols: int, rows: int) -> List[int]:
@@ -125,7 +124,6 @@ def normalize(mesh: Any) -> Optional[Dict[str, Any]]:
     return result
 
 
-# --- evaluating -------------------------------------------------------------------------------
 def source_points(mesh: Dict[str, Any], width: float, height: float) -> List[Point]:
     """Where the vertices sit in the picture, in image pixels."""
     return [(u * width, v * height) for u, v in mesh["points"]]
@@ -166,7 +164,6 @@ def hull_edges(mesh: Dict[str, Any]) -> set:
     return {(min(hull[k], hull[(k + 1) % len(hull)]), max(hull[k], hull[(k + 1) % len(hull)])) for k in range(len(hull))}
 
 
-# --- geometry ---------------------------------------------------------------------------------
 def _cross(o: Sequence[float], a: Sequence[float], b: Sequence[float]) -> float:
     return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 
@@ -255,7 +252,6 @@ def find_triangle(p: Sequence[float], points: Sequence[Sequence[float]], tris: I
     return None
 
 
-# --- triangulation (constrained by the outline, Delaunay inside) --------------------------------
 def _ear_clip(points: Sequence[Sequence[float]], polygon: List[int]) -> Optional[List[List[int]]]:
     ring = list(polygon)
     if polygon_area([points[i] for i in ring]) < 0:
@@ -321,7 +317,7 @@ def _legalize(points, tris: List[List[int]], fixed: set) -> None:
             if not _in_circle(points[a], points[b], points[cc], points[d]):
                 continue
             if not _segments_cross(points[c], points[d], points[i], points[j]):
-                continue  # the quad is not convex: flipping would fold it
+                continue
             tris[pair[0]] = _ccw(points, [c, d, i])
             tris[pair[1]] = _ccw(points, [d, c, j])
             touched.update(pair)
@@ -338,7 +334,7 @@ def triangulate(points: Sequence[Sequence[float]], hull: Sequence[int],
     px = [(p[0] * w, p[1] * h) for p in points]
     polygon = list(hull)
     tris = _ear_clip(px, polygon) if len(polygon) >= 3 and is_simple([px[i] for i in polygon]) else None
-    if tris is None:  # a crossed outline: fall back to the convex hull of everything
+    if tris is None:
         polygon = convex_hull(px)
         tris = _ear_clip(px, polygon) or []
     tris = [_ccw(px, t) for t in tris]
@@ -354,7 +350,7 @@ def triangulate(points: Sequence[Sequence[float]], hull: Sequence[int],
         position = tris.index(list(tri))
         a, b, c = tri
         zero = [k for k, wgt in enumerate(weights) if abs(wgt) < 1e-7]
-        if zero:  # on an edge: split both triangles that share it
+        if zero:
             k = zero[0]
             opposite = (a, b, c)[k]
             e1, e2 = [v for v in (a, b, c) if v != opposite]
@@ -374,7 +370,6 @@ def triangulate(points: Sequence[Sequence[float]], hull: Sequence[int],
     return [list(t) for t in tris if abs(_cross(px[t[0]], px[t[1]], px[t[2]])) > EPS]
 
 
-# --- editing (every function returns a new mesh) ------------------------------------------------
 def _copy(mesh: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "points": [list(p) for p in mesh["points"]],
@@ -513,7 +508,7 @@ def fill_outline(outline: List[Sequence[float]], spacing: float, size: Tuple[flo
         y = min(ys) + spacing / 2
         row = 0
         while y < max(ys):
-            x = min(xs) + spacing / 2 + (spacing / 2 if row % 2 else 0)  # staggered rows: even triangles
+            x = min(xs) + spacing / 2 + (spacing / 2 if row % 2 else 0)
             while x < max(xs):
                 if inside_polygon((x, y), outline) and all(
                         segment_distance((x, y), outline[k], outline[(k + 1) % len(outline)])[0] > spacing * 0.45
@@ -545,7 +540,6 @@ def apply_shape(mesh: Dict[str, Any], name: str, weight: float = 1.0) -> Dict[st
     return result
 
 
-# --- tracing the picture's outline -------------------------------------------------------------
 def _simplify(points: List[Point], tolerance: float) -> List[Point]:
     """Douglas-Peucker on an open polyline."""
     if len(points) < 3:
@@ -569,7 +563,6 @@ def _simplify(points: List[Point], tolerance: float) -> List[Point]:
 def _simplify_ring(ring: List[Point], tolerance: float) -> List[Point]:
     if len(ring) < 4:
         return ring
-    # split at the two points farthest apart so both halves are open polylines
     first = 0
     far = max(range(len(ring)), key=lambda k: math.hypot(ring[k][0] - ring[0][0], ring[k][1] - ring[0][1]))
     a = _simplify(ring[first:far + 1], tolerance)
@@ -600,7 +593,6 @@ def trace_outline(alpha, margin: float = 6.0, detail: float = 3.0, max_points: i
         bigger[:, 1:] |= mask[:, :-1]
         bigger[:, :-1] |= mask[:, 1:]
         mask = bigger
-    # Separate islands are joined: grow until one piece is left (or give up and wrap them all).
     for _ in range(12):
         if _pieces(mask) <= 1:
             break
@@ -610,7 +602,7 @@ def trace_outline(alpha, margin: float = 6.0, detail: float = 3.0, max_points: i
         bigger[:, 1:] |= mask[:, :-1]
         bigger[:, :-1] |= mask[:, 1:]
         mask = bigger
-    if _pieces(mask) > 1:  # islands too far apart: one outline around all of them
+    if _pieces(mask) > 1:
         ys, xs = np.nonzero(mask)
         corners = [(float(x) + dx, float(y) + dy) for x, y in zip(xs, ys) for dx in (0.5, 1.5) for dy in (0.5, 1.5)]
         ring = [corners[i] for i in convex_hull(corners)]
@@ -619,7 +611,7 @@ def trace_outline(alpha, margin: float = 6.0, detail: float = 3.0, max_points: i
     if ring is None:
         return None
     points = [((x - 0.5) * step, (y - 0.5) * step) for x, y in ring]
-    def edge(value: float, limit: float) -> float:  # onto the picture's border when that close
+    def edge(value: float, limit: float) -> float:
         value = min(max(value, 0.0), limit)
         return 0.0 if value <= step else limit if value >= limit - step else value
 

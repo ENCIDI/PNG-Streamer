@@ -141,7 +141,6 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         self._blink_until = 0.0
         self.setAcceptDrops(True)
 
-        # mode switch
         mode_row = QHBoxLayout()
         mode_row.setSpacing(12)
         self.mode_frame = QFrame()
@@ -151,7 +150,7 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         mode_layout.setSpacing(2)
         self.mode_buttons: Dict[str, QPushButton] = {}
         for mode in sm.IMAGE_PROFILE_MODES:
-            button = BadgeButton(padding=10)  # the advanced mode is tagged "beta"
+            button = BadgeButton(padding=10)
             button.setObjectName("segment")
             button.setCheckable(True)
             button.setCursor(Qt.PointingHandCursor)
@@ -163,8 +162,6 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         mode_row.addWidget(self.mode_hint, 1)
         self.editor_layout.addLayout(mode_row)
 
-        # The two modes' pages, one shown: a hidden page takes no room (a QStackedWidget
-        # would keep the advanced page as tall as the simple one, with empty space).
         self.pages = QWidget()
         self.pages_layout = QVBoxLayout(self.pages)
         self.pages_layout.setContentsMargins(0, 0, 0, 0)
@@ -191,7 +188,6 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         self.retranslate()
         self.reload()
 
-    # --- simple mode UI ------------------------------------------------------------
     def _build_simple(self) -> None:
         self.preview_card = Card()
         preview = QHBoxLayout()
@@ -269,7 +265,6 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
     def _ms_field() -> QSpinBox:
         return number_field(0, 60000, 50)
 
-    # --- ProfileScreen hooks -------------------------------------------------
     def list_profiles(self) -> List[Dict[str, Any]]:
         return sm.list_profiles()
 
@@ -277,7 +272,7 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         sm.update_profile(sm.normalize_image_profile(profile))
 
     def remove_profile(self, profile_id: int) -> None:
-        sm.delete_profile(profile_id)  # scenes stay in the Studio's library
+        sm.delete_profile(profile_id)
 
     def active_id(self) -> Optional[int]:
         return self.state.active_image_profile_id()
@@ -297,8 +292,6 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
 
     def load_editor(self, profile: Dict[str, Any]) -> None:
         profile = sm.normalize_image_profile(profile)
-        # Without the Studio an advanced profile is edited (and saved) as a simple one;
-        # its scene and bindings are kept.
         self._mode = profile["mode"] if features.STUDIO else "simple"
         self._avatar = profile.get("avatar") or None
         for row in self._rows:
@@ -360,7 +353,6 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         if self.hotkey_manager is not None:
             self.hotkey_manager.reload()
 
-    # --- modes ---------------------------------------------------------------------
     def _apply_mode(self) -> None:
         advanced = self._mode == "advanced"
         for mode, button in self.mode_buttons.items():
@@ -401,7 +393,6 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         if self.hotkey_manager is not None:
             self.hotkey_manager.reload()
 
-    # --- frames --------------------------------------------------------------
     def _create_row(self) -> _FrameRow:
         row = _FrameRow(self.import_dialog)
         row.changed.connect(self._changed)
@@ -474,7 +465,6 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         self.state.profiles_changed.emit()
         self.state.notify.emit(i18n.t("calibration.applied", gate=result.gate), "info")
 
-    # --- preview -------------------------------------------------------------
     def _on_volume(self, volume: float) -> None:
         if not self.isVisible() or self._mode != "simple":
             return
@@ -511,7 +501,6 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         else:
             self.stage.tick(dt)
 
-    # --- import / export -----------------------------------------------------
     def import_dialog(self) -> List[str]:
         files, _ = QFileDialog.getOpenFileNames(self.window(), i18n.t("images.import"), "", i18n.t("images.import_filter"))
         return self.import_files([Path(f) for f in files])

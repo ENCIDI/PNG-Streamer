@@ -12,9 +12,8 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 from app.modules import chat_style, twitch_chat as tc
 from app.ui import i18n, theme
 
-SOURCE_W, SOURCE_H = 400, 600  # the browser source size the README suggests
+SOURCE_W, SOURCE_H = 400, 600
 
-# Text parts are translation keys ("t:…"), so the sample speaks the app's language.
 _SAMPLE = [
     ("Lis_Ryzhiy", "#FF7AC6", [("text", "t:chat_sample.hello"), ("text", " "), ("emote", "25")]),
     ("nightbot", "#5AC8FA", [("text", "t:chat_sample.follow")]),
@@ -99,7 +98,6 @@ class ChatPreview(QWidget):
         self.messages = tc.visible(sample_messages(), settings) if self.sample else live
         self.update()
 
-    # --- layout of one message ---------------------------------------------------------
     def _layout(self, message: Dict[str, Any], width: float, fonts: Tuple[QFont, QFont],
                 emote_scale: float = 1.5) -> Tuple[List[Tuple], float]:
         """Returns ([(kind, x, y, payload, color, w, line_h)], height) for a bubble whose
@@ -110,7 +108,7 @@ class ChatPreview(QWidget):
         metrics = QFontMetricsF(text_font)
         name_metrics = QFontMetricsF(name_font)
         emote_h = metrics.height() * emote_scale / 1.2
-        line_h = 1.0  # while laying out, y counts lines; turned into pixels at the end
+        line_h = 1.0
         runs: List[Tuple] = []
         x, y = 0.0, 0.0
         tokens: List[Tuple[str, str, Optional[Dict[str, Any]]]] = []
@@ -129,7 +127,6 @@ class ChatPreview(QWidget):
             if kind == "emote":
                 emote_w = emote_h * float(fragment.get("ratio") or 1)
                 if fragment.get("zero_width") and last_emote is not None:
-                    # On top of the emote before it, centered, taking no room.
                     _, ex, ey, _, _, ew = last_emote
                     runs.append(("emote", ex + (ew - emote_w) / 2, ey, fragment["url"], None, emote_w))
                     continue
@@ -142,7 +139,7 @@ class ChatPreview(QWidget):
                 continue
             if kind != "emote" and text.strip():
                 last_emote = None
-            if kind == "text" and advance > width:  # one very long word: break it
+            if kind == "text" and advance > width:
                 chunk = ""
                 for char in text:
                     if x + metrics.horizontalAdvance(chunk + char) > width and chunk:
@@ -167,7 +164,6 @@ class ChatPreview(QWidget):
         placed = [(*run[:2], tops[int(run[2])], *run[3:], heights[int(run[2])]) for run in runs]
         return placed, sum(heights)
 
-    # --- painting ------------------------------------------------------------------------
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
@@ -176,7 +172,6 @@ class ChatPreview(QWidget):
         scale = min(area.width() / SOURCE_W, area.height() / SOURCE_H)
         source = QRectF(0, 0, SOURCE_W * scale, SOURCE_H * scale)
         source.moveCenter(area.center())
-        # What the stream looks like behind the transparent overlay.
         p.setPen(QPen(theme.color(theme.BORDER_STRONG), 1))
         gradient = QLinearGradient(source.topLeft(), source.bottomRight())
         gradient.setColorAt(0, theme.color("#2A3040"))
@@ -202,7 +197,7 @@ class ChatPreview(QWidget):
         font_px = look["font"] * scale
         name_font = theme.font(9, QFont.ExtraBold)
         text_font = theme.font(9, QFont.DemiBold)
-        if look["family"] != "Inter":  # the app's own font is Inter
+        if look["family"] != "Inter":
             name_font.setFamily(look["family"])
             text_font.setFamily(look["family"])
         name_font.setPixelSize(max(6, round(font_px)))
@@ -217,7 +212,6 @@ class ChatPreview(QWidget):
         pad_x, pad_y, gap, edge = 12 * scale, 8 * scale, 8 * scale, 12 * scale
         radius = look["radius"] * scale
         inner = source.width() - 2 * edge - 2 * pad_x
-        # Newest first, away from the anchored edge (the bottom, or the top for "down").
         cursor = source.top() + edge if down else source.bottom() - edge
         metrics = QFontMetricsF(text_font)
         for message in reversed(self.messages[-look["max"]:]):
@@ -231,7 +225,6 @@ class ChatPreview(QWidget):
             p.setPen(Qt.NoPen)
             p.setBrush(background)
             p.drawRoundedRect(bubble, radius, radius)
-            # Right-aligned text: each line is pushed to the bubble's right edge.
             line_ends: Dict[float, float] = {}
             for run in runs:
                 line_ends[run[2]] = max(line_ends.get(run[2], 0.0), run[1] + run[5])

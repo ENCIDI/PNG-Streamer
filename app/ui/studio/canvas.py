@@ -25,9 +25,9 @@ def ops_ancestors(doc: Dict[str, Any], node_id: str) -> List[str]:
     return result
 
 HANDLE = 7.0
-RULER = 18          # the rulers along the top and left edge, px
-ROTATE_ZONE = 22    # outside a corner, within this distance, the cursor rotates (like Photoshop)
-CHECKER = 8         # transparency checkerboard cell, px (on screen, whatever the zoom)
+RULER = 18
+ROTATE_ZONE = 22
+CHECKER = 8
 
 
 def _to_q(m) -> QTransform:
@@ -36,18 +36,17 @@ def _to_q(m) -> QTransform:
 
 
 TOOLS = ("select", "rotate", "scale", "pivot", "mesh", "hand", "zoom")
-# Tools that change the scene: off on the read-only pages.
 EDIT_TOOLS = ("select", "rotate", "scale", "pivot", "mesh")
 
 
 class StudioCanvas(QWidget):
     status = Signal(str)
-    cursor_moved = Signal(float, float)    # canvas coordinates under the mouse
+    cursor_moved = Signal(float, float)
     cursor_left = Signal()
     zoom_changed = Signal(float)
-    context_menu = Signal(object, object)  # global position, the layer under the cursor or None
-    mesh_menu = Signal(object, object)     # global position, (MeshEditor.hit result, widget point)
-    ruler_menu = Signal(object)            # global position
+    context_menu = Signal(object, object)
+    mesh_menu = Signal(object, object)
+    ruler_menu = Signal(object)
 
     def __init__(self, controller: StudioController):
         super().__init__()
@@ -59,20 +58,18 @@ class StudioCanvas(QWidget):
         self.zoom = 1.0
         self.offset = QPointF(0, 0)
         self._fitted = False
-        self.auto_fit = True  # follow the panel size until the user zooms or pans
+        self.auto_fit = True
         self.tool = "select"
-        self.brush = 60.0  # mesh brush radius in image pixels
-        self.mesh_mode = "points"  # "points" | "brush" (deform) or "edit" (the mesh itself)
-        self.mesh_density = 6      # rebuilt meshes: a point every 1/density of the picture
-        self.snap = True          # to the canvas and other layers (Alt while dragging: off)
-        self.onion = False        # Animation: ghosts of the layer at its previous / next key
-        # Rig and Animation edit the scene; on the other pages the viewer only
-        # shows it (pan and zoom still work) — a stray drag must not move the rig.
+        self.brush = 60.0
+        self.mesh_mode = "points"
+        self.mesh_density = 6
+        self.snap = True
+        self.onion = False
         self.editable = True
         self.rulers = True
         self._checker = None
-        self._mouse: Optional[QPointF] = None  # the cursor, for the rulers' markers
-        self._guides: List[Tuple[str, float]] = []  # ("x" | "y", canvas coordinate) while snapping
+        self._mouse: Optional[QPointF] = None
+        self._guides: List[Tuple[str, float]] = []
         from app.ui.studio.mesh_edit import MeshEditor
 
         self.mesh = MeshEditor(self)
@@ -92,7 +89,6 @@ class StudioCanvas(QWidget):
             self.cache.set_project(self.document.avatar_id, self.document.doc)
             self._images.clear()
 
-    # --- view ----------------------------------------------------------------------
     def view(self) -> QTransform:
         return QTransform(self.zoom, 0, 0, self.zoom, self.offset.x(), self.offset.y())
 
@@ -125,7 +121,6 @@ class StudioCanvas(QWidget):
     def to_widget(self, x: float, y: float) -> QPointF:
         return QPointF(x * self.zoom + self.offset.x(), y * self.zoom + self.offset.y())
 
-    # --- frame data ------------------------------------------------------------------
     def _frame(self) -> Optional[Dict[str, Any]]:
         return self.controller.frame
 
@@ -158,7 +153,6 @@ class StudioCanvas(QWidget):
             self._images[asset_id] = image
         return image
 
-    # --- painting ----------------------------------------------------------------------
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.fillRect(self.rect(), theme.color("#0A0B0E"))
@@ -227,7 +221,6 @@ class StudioCanvas(QWidget):
         p.setFont(theme.font(9.5))
         p.drawText(box.adjusted(20, 50, -20, 0), Qt.AlignCenter | Qt.TextWordWrap, self._tr("studio.empty_canvas_text"))
 
-    # --- dropping images ---------------------------------------------------------------
     def set_editable(self, editable: bool) -> None:
         self.editable = editable
         self._drag = None
@@ -314,7 +307,6 @@ class StudioCanvas(QWidget):
         p.setPen(QPen(theme.color(theme.BORDER), 1))
         p.drawLine(QPointF(0, RULER - 0.5), QPointF(self.width(), RULER - 0.5))
         p.drawLine(QPointF(RULER - 0.5, 0), QPointF(RULER - 0.5, self.height()))
-        # a "nice" step: labels at least ~60 px apart on screen
         step = next((s for s in (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000) if s * self.zoom >= 60), 5000)
         minor = step / (5 if step % 5 == 0 else 2)
         p.setFont(theme.font(7))
@@ -425,7 +417,7 @@ class StudioCanvas(QWidget):
     def _paint_mesh(self, p: QPainter, node_id: str) -> None:
         node = pj.find(self.document.doc["nodes"], node_id)
         if node is None or not node.get("mesh"):
-            return  # the options bar above offers to turn it on
+            return
         self.mesh.paint(p)
         if self.mesh_mode == "brush" and self.underMouse():
             cursor = self.mapFromGlobal(self.cursor().pos())
@@ -461,7 +453,6 @@ class StudioCanvas(QWidget):
         p.setPen(theme.color(theme.BG))
         p.drawText(box, Qt.AlignCenter, text)
 
-    # --- hit testing -----------------------------------------------------------------
     def node_at(self, point: QPointF) -> Optional[str]:
         frame = self._frame()
         if not frame:
@@ -489,8 +480,6 @@ class StudioCanvas(QWidget):
         node = pj.find(self.document.doc["nodes"], node_id)
         outline = self._outline(node) if node else None
         if outline is not None:
-            # Handles first: a pivot sitting on an edge (bottom middle is common) must not
-            # hide its handle; the Pivot tool (P) moves the pivot anywhere.
             for index, handle in enumerate(self._handles(outline)):
                 if abs(handle.x() - point.x()) <= HANDLE + 2 and abs(handle.y() - point.y()) <= HANDLE + 2:
                     return ("scale", index)
@@ -506,7 +495,6 @@ class StudioCanvas(QWidget):
                     return ("rotate", None)
         return None
 
-    # --- interaction ---------------------------------------------------------------------
     def wheelEvent(self, event) -> None:
         factor = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
         if self.tool == "mesh" and event.modifiers() & Qt.AltModifier:
@@ -531,7 +519,6 @@ class StudioCanvas(QWidget):
         self.zoom_changed.emit(self.zoom)
         self.update()
 
-    # --- snapping ------------------------------------------------------------------------
     def _boxes(self, node_ids: List[str]) -> Optional[QRectF]:
         """Canvas-space bounds of the layers at drag start."""
         box: Optional[QRectF] = None
@@ -643,7 +630,6 @@ class StudioCanvas(QWidget):
             target = next((z for z in reversed(levels) if z < self.zoom * 0.99), levels[0])
         self.zoom_to(target)
 
-    # --- tools ---------------------------------------------------------------------------
     def set_tool(self, tool: str) -> None:
         self.tool = tool if tool in TOOLS else "select"
         self._drag = None
@@ -738,7 +724,7 @@ class StudioCanvas(QWidget):
 
         key, mods = event.key(), event.modifiers()
         if key == Qt.Key_Alt and self.tool == "zoom":
-            self._update_cursor()  # the magnifier turns to "zoom out"
+            self._update_cursor()
         if not self.editable:
             if key == Qt.Key_Space:
                 self._space = True
@@ -841,7 +827,7 @@ class StudioCanvas(QWidget):
             self.mousePressEvent(event)
             return
         if self.tool in ("zoom", "hand"):
-            self.mousePressEvent(event)  # a quick second click is just another click
+            self.mousePressEvent(event)
             return
         if not self.editable or self.node_at(event.position()) is None:
             self.fit()
@@ -855,15 +841,12 @@ class StudioCanvas(QWidget):
             self.setCursor(Qt.ClosedHandCursor)
             return
         if event.button() == Qt.LeftButton and self.tool == "zoom":
-            # Click: zoom in (Alt: out) at the point; drag sideways: zoom smoothly.
             self._drag = {"kind": "zoom", "start": point, "zoom": self.zoom, "moved": False,
                           "out": bool(event.modifiers() & Qt.AltModifier)}
             return
         if event.button() != Qt.LeftButton or not self.editable:
             return
         if self.tool in ("rotate", "scale", "pivot"):
-            # One-job tools: a drag anywhere rotates / scales / moves the pivot
-            # of the selected layer (a click on another layer selects it first).
             target = self.node_at(point)
             if target is not None and target not in self.document.selected_nodes():
                 self.document.select("node", target)
@@ -880,7 +863,7 @@ class StudioCanvas(QWidget):
         if self.tool == "mesh" and node_id:
             other = self.node_at(point)
             if self.mesh.hit(point)[0] == "none" and other is not None and other != node_id:
-                self.document.select("node", other)  # another layer: work on that one
+                self.document.select("node", other)
                 return
             if self.mesh_mode == "brush":
                 self._start_mesh_drag(node_id, point)
@@ -928,7 +911,6 @@ class StudioCanvas(QWidget):
                 "y": float(self.controller.current_value(node_id, "y") or 0),
                 "parent_inv": math2d.invert(parent_frame),
             }
-        # moving a parent already moves its children
         selected = set(items)
         items = {nid: v for nid, v in items.items() if not (set(ops_ancestors(self.document.doc, nid)) & selected)}
         self._drag = {"kind": "group", "start": self.to_canvas(point), "items": items,
@@ -1049,9 +1031,9 @@ class StudioCanvas(QWidget):
             rx = lx / lx0 if abs(lx0) > 1e-3 else 1.0
             ry = ly / ly0 if abs(ly0) > 1e-3 else 1.0
             index = drag.get("index")
-            if index in (4, 6):      # top / bottom middle: height only
+            if index in (4, 6):
                 rx = 1.0
-            elif index in (5, 7):    # right / left middle: width only
+            elif index in (5, 7):
                 ry = 1.0
             elif event.modifiers() & Qt.ShiftModifier:
                 rx = ry = (rx + ry) / 2
@@ -1063,7 +1045,6 @@ class StudioCanvas(QWidget):
         elif drag["kind"] == "pivot" and drag.get("world") is not None:
             world = drag["world"]
             ix, iy = math2d.apply(math2d.invert(world), cx, cy)
-            # keep the image where it is: the new pivot's canvas point becomes the position
             wx, wy = math2d.apply(world, ix, iy)
             px, py = math2d.apply(drag["parent_inv"], wx, wy)
             self.controller.set_pivot(node_id, [ix, iy], [px, py], merge=drag["merge"])
@@ -1086,7 +1067,6 @@ class StudioCanvas(QWidget):
         self._drag = None
         self._update_cursor(event.position())
 
-    # --- mesh sculpting --------------------------------------------------------------------
     def _start_mesh_drag(self, node_id: str, point: QPointF) -> None:
         """The brush: points under it move with the mouse, less towards its edge."""
         node = pj.find(self.document.doc["nodes"], node_id)

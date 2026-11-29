@@ -24,7 +24,6 @@ def _drag(widget, start, end, modifiers=Qt.NoModifier):
     QTest.mouseRelease(widget, Qt.LeftButton, modifiers, end)
 
 
-# --- B7: the menu bar ---------------------------------------------------------------------------
 def test_menu_bar_has_the_editor_menus_with_translated_commands(application, qt_app):
     from app.ui.studio.window import DOCKS, TOOL_KEYS
 
@@ -41,7 +40,6 @@ def test_menu_bar_has_the_editor_menus_with_translated_commands(application, qt_
         assert i18n.t(DOCKS[key]) in window_menu
 
 
-# --- B8: tools ---------------------------------------------------------------------------------
 def test_tools_rotate_scale_pivot_hand_zoom(application, qt_app):
     window = open_scene(application, qt_app)
     window.show_page("rig")
@@ -78,7 +76,7 @@ def test_tools_rotate_scale_pivot_hand_zoom(application, qt_app):
     QTest.mouseClick(canvas, Qt.LeftButton, Qt.NoModifier, _point(window))
     assert abs(canvas.zoom - zoom * 1.5) < 0.01, "a click zooms in"
     zoom = canvas.zoom
-    QTest.qWait(600)  # not a double click
+    QTest.qWait(600)
     QTest.mouseClick(canvas, Qt.LeftButton, Qt.AltModifier, _point(window))
     assert abs(canvas.zoom - zoom / 1.5) < 0.01, "Alt+click zooms out"
 
@@ -87,7 +85,6 @@ def test_tools_rotate_scale_pivot_hand_zoom(application, qt_app):
     assert not window.actions_["tool_rotate"].isEnabled()
 
 
-# --- B9: the status bar ------------------------------------------------------------------------
 def test_status_bar_shows_cursor_selection_and_zoom(application, qt_app):
     window = open_scene(application, qt_app)
     window.show_page("rig")
@@ -106,11 +103,9 @@ def test_status_bar_shows_cursor_selection_and_zoom(application, qt_app):
     canvas.zoom_to(0.5)
     assert window.zoom_box.currentText() == "50%"
     assert window.status_hint.text() == i18n.t("tool.select_hint")
-    # hints of panels are status tips now, not text inside the panels
     assert window.timeline.view.statusTip() and window.graph.view.statusTip()
 
 
-# --- B10: docks and workspaces -------------------------------------------------------------------
 def test_docks_close_reopen_and_each_workspace_remembers_its_layout(application, qt_app):
     window = open_scene(application, qt_app)
     window.show_page("rig")
@@ -134,7 +129,6 @@ def test_docks_close_reopen_and_each_workspace_remembers_its_layout(application,
     pump(qt_app)
     assert window.docks["inspector"].isVisible() and window.docks["layers"].isVisible()
 
-    # layouts survive closing the Studio
     window.docks["images"].close()
     pump(qt_app)
     window.close()
@@ -158,7 +152,6 @@ def test_tabbed_docks_show_tabs_instead_of_title_bars(application, qt_app):
     assert layers.titleBarWidget() is layers.title, "alone: a title bar"
 
 
-# --- B11: history ------------------------------------------------------------------------------------
 def test_history_lists_readable_steps_and_versions(application, qt_app):
     window = open_scene(application, qt_app)
     window.show_page("rig")
@@ -176,7 +169,6 @@ def test_history_lists_readable_steps_and_versions(application, qt_app):
     assert window.history.versions.count() >= 1
 
 
-# --- B12: context menus and the Edit menu -----------------------------------------------------------
 def _capture_menus(monkeypatch):
     from app.ui.studio import menus
 
@@ -199,7 +191,7 @@ def test_context_menus_on_viewer_inputs_and_curves(application, qt_app, monkeypa
     qt_app.sendEvent(canvas, QContextMenuEvent(QContextMenuEvent.Mouse, point, canvas.mapToGlobal(point)))
     assert shown and i18n.t("menu.copy") in shown[-1] and i18n.t("menu.layer_top") in shown[-1]
     assert window.document.selected("node") == "avatar", "right click selects the layer under the cursor"
-    empty = QPoint(24, 24)  # just inside the rulers: the empty viewer
+    empty = QPoint(24, 24)
     qt_app.sendEvent(canvas, QContextMenuEvent(QContextMenuEvent.Mouse, empty, canvas.mapToGlobal(empty)))
     assert i18n.t("menu.paste") in shown[-1] and i18n.t("studio.fit") in shown[-1]
 
@@ -223,15 +215,13 @@ def test_edit_menu_acts_on_the_focused_panel(application, qt_app):
     window.actions_["delete"].trigger()
     assert len(doc.doc["nodes"]) == 1
 
-    # typing in a field: the Edit menu works on the text, not on layers
     field = QLineEdit("hello")
     window.statusBar().addWidget(field)
     field.selectAll()
-    window.focusWidget = lambda: field  # offscreen windows are never active, so focus by hand
+    window.focusWidget = lambda: field
     window.actions_["delete"].trigger()
     assert field.text() == "" and len(doc.doc["nodes"]) == 1
 
-    # the timeline: Delete removes the selected keys
     window.show_page("animate")
     doc.select("clip", "hop", focus=False)
     pump(qt_app)

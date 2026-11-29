@@ -17,7 +17,7 @@ from app.ui.widgets import dialogs
 from app.ui.widgets.common import Combo, ElidedLabel
 
 NAMES_W = 210
-KEY_COL = 22       # the ◆ column at the right edge of the names
+KEY_COL = 22
 RULER_H = 26
 MARKERS_H = 20
 ROW_H = 24
@@ -39,8 +39,8 @@ class TimelineView(QWidget):
         self.scroll_ms = 0.0
         self._drag: Optional[Dict[str, Any]] = None
         self.clipboard: List[Dict[str, Any]] = []
-        self.folded: Set[str] = set()  # layers whose property rows are hidden
-        self.panel = None  # the TimelinePanel around (its fit and unit are in the right-click menu)
+        self.folded: Set[str] = set()
+        self.panel = None
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setMinimumHeight(140)
@@ -49,15 +49,12 @@ class TimelineView(QWidget):
             getattr(self.document, prop).connect(lambda *_: self.update())
         self.document.selection_changed.connect(self._on_selection)
         controller.playhead_changed.connect(self.update)
-        # Delete / Ctrl+C / Ctrl+V / Ctrl+A come from the window's Edit menu, which
-        # sends them here while the timeline has the focus.
         self.setStatusTip(i18n.t("studio.timeline_hint"))
 
     def _on_selection(self) -> None:
         self.ms_per_px = None if self._drag is None else self.ms_per_px
         self.update()
 
-    # --- geometry --------------------------------------------------------------------
     def clip(self) -> Optional[Dict[str, Any]]:
         return self.controller.clip()
 
@@ -100,7 +97,6 @@ class TimelineView(QWidget):
     def row_y(self, row: int) -> float:
         return RULER_H + MARKERS_H + row * ROW_H
 
-    # --- painting -------------------------------------------------------------------------
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
@@ -137,7 +133,6 @@ class TimelineView(QWidget):
                 name = (node or {}).get("name") or line["node"]
                 p.drawText(QRectF(24, y, NAMES_W - 30 - KEY_COL, ROW_H), Qt.AlignVCenter,
                            p.fontMetrics().elidedText(name, Qt.ElideRight, NAMES_W - 30 - KEY_COL))
-                # every time this layer has a key, as a small grey diamond
                 times = sorted({float(k["t"]) for t in line["tracks"] for k in t["keys"]})
                 p.setPen(Qt.NoPen)
                 p.setBrush(theme.color(theme.MUTED, 0.8))
@@ -226,7 +221,6 @@ class TimelineView(QWidget):
         scale = self._scale()
         p.setFont(theme.font(8))
         if driven:
-            # An input picks the position: the ruler is the input's 0..100 %.
             percent_step = next((c for c in (1, 2, 5, 10, 20, 25, 50) if c / 100 * duration / scale >= 80), 50)
             ticks = [(cliptime.to_time(clip, v), f"{v} %") for v in range(0, 101, percent_step)]
         elif cliptime.unit() == "frames":
@@ -247,15 +241,13 @@ class TimelineView(QWidget):
                 ticks.append((t, f"{t / 1000:g} s" if step >= 1000 else f"{int(t)}"))
                 t += step
         metrics = p.fontMetrics()
-        taken = NAMES_W  # right edge of the last label drawn
+        taken = NAMES_W
         for t, text in ticks:
             x = self.x_of(t)
             if x < NAMES_W or x > self.width():
                 continue
             p.setPen(QPen(theme.color(theme.FAINT), 1))
             p.drawLine(QPointF(x, RULER_H - 8), QPointF(x, RULER_H))
-            # A label at the right edge goes left of its tick; one that would touch
-            # its neighbour is skipped (the tick stays).
             width = metrics.horizontalAdvance(text)
             left = x + 3 if x + 3 + width <= self.width() - 2 else x - 3 - width
             if left < taken + 6:
@@ -287,7 +279,6 @@ class TimelineView(QWidget):
             p.setPen(theme.color(theme.WARNING))
             p.drawText(QPointF(x + 8, y + 13), str(marker.get("name", "")))
 
-    # --- hit testing -------------------------------------------------------------------------
     def _line_at(self, y: float) -> Optional[Dict[str, Any]]:
         row = int((y - RULER_H - MARKERS_H) // ROW_H)
         lines = self.lines()
@@ -326,7 +317,6 @@ class TimelineView(QWidget):
             return cliptime.to_frame(t)
         return round(t / SNAP_MS) * SNAP_MS
 
-    # --- interaction ---------------------------------------------------------------------------
     def wheelEvent(self, event) -> None:
         if event.modifiers() & Qt.ControlModifier:
             anchor = self.t_of(event.position().x())
@@ -439,7 +429,7 @@ class TimelineView(QWidget):
                         if rect.contains(QPointF(self.x_of(key["t"]), y)):
                             found.add((track["node"], track["prop"], key["t"]))
             self.document.select("keys", found, focus=bool(found))
-            if not found:  # clicked on empty space: back to the layer's properties
+            if not found:
                 self.document.select("node", self.document.selected("node"))
             if rect.width() < 3 and rect.height() < 3:
                 self.controller.set_playhead(self._snap(self.t_of(drag["start"].x()), event.modifiers()))
@@ -685,13 +675,12 @@ class TimelinePanel(QWidget):
         self.clip_combo = Combo()
         self.clip_combo.setMinimumWidth(180)
         self.clip_combo.currentIndexChanged.connect(lambda _: self.document.select("clip", self.clip_combo.currentData()))
-        self.clip_combo.hide()  # the clip bin chooses the clip
+        self.clip_combo.hide()
         self.clip_title = ElidedLabel("", "clipTitle")
         bar.addWidget(self.clip_title, 1)
         bar.addSpacing(12)
         self.play_button = tool_button("play", i18n.t("studio.play"), controller.toggle_play)
         bar.addWidget(self.play_button)
-        # Keying lives by the timeline: the window puts its Key / Auto-key buttons here.
         self.key_tools = QHBoxLayout()
         self.key_tools.setContentsMargins(0, 0, 0, 0)
         self.key_tools.setSpacing(2)
@@ -699,7 +688,6 @@ class TimelinePanel(QWidget):
         self.add_track = tool_button("plus", i18n.t("studio.add_track"), self._track_menu)
         bar.addWidget(self.add_track)
         bar.addStretch()
-        # The playhead's time, typed in the chosen unit; the unit itself; the zoom.
         from app.ui.studio.forms import ValueBox
 
         self.time_field = ValueBox()
@@ -723,7 +711,7 @@ class TimelinePanel(QWidget):
         bar.addWidget(tool_button("fit", i18n.t("timeline.fit"), self.view_fit))
         layout.addLayout(bar)
         self.view = TimelineView(controller)
-        self.view.panel = self  # the view's menu offers the panel's fit and unit
+        self.view.panel = self
         layout.addWidget(self.view, 1)
         self.document.changed.connect(lambda paths: self._refresh_clips() if any(p and p[0] == "clips" and len(p) <= 3 for p in paths) else None)
         self.document.selection_changed.connect(self._refresh_clips)
@@ -787,7 +775,7 @@ class TimelinePanel(QWidget):
         clip = self.controller.clip()
         self.clip_title.set_full_text((clip["name"] or clip["id"]) if clip else i18n.t("studio.no_clip"))
         if hasattr(self, "time_field"):
-            self._sync_time()  # another clip: another length and maybe another unit
+            self._sync_time()
         self.add_track.setEnabled(selected is not None)
 
     def _sync_play(self) -> None:

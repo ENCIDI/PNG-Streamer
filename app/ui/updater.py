@@ -15,8 +15,8 @@ _RECHECK_MS = 60 * 60 * 1000
 class Updater(QObject):
     """Runs update checks/downloads off the UI thread and reports back via signals."""
 
-    status_changed = Signal()  # check state for the settings screen
-    update_found = Signal(object)  # UpdateInfo or None
+    status_changed = Signal()
+    update_found = Signal(object)
     progress = Signal(int)
     failed = Signal(str)
     ready_to_quit = Signal()
@@ -33,8 +33,6 @@ class Updater(QObject):
         self.last_result: Optional[um.CheckResult] = None
         self.update: Optional[um.UpdateInfo] = None
         self._manual = False
-        # Called right before the new version is launched, e.g. to release the
-        # single-instance lock so the new process does not hand over to us.
         self.before_install: Optional[Callable[[], None]] = None
         self._checked.connect(self._on_checked)
         self._downloaded.connect(self._on_downloaded)

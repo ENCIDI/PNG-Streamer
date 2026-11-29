@@ -38,13 +38,13 @@ def _thumbnail(scene_id: str) -> QIcon:
     painter.end()
     icon = QIcon()
     for mode in (QIcon.Normal, QIcon.Selected, QIcon.Active):
-        icon.addPixmap(canvas, mode)  # no selection tint over the preview
+        icon.addPixmap(canvas, mode)
     return icon
 
 
 class SceneLibrary(QWidget):
-    open_requested = Signal(str)     # load the scene
-    edit_requested = Signal(str)     # load it and go to the Rig page
+    open_requested = Signal(str)
+    edit_requested = Signal(str)
     library_changed = Signal()
 
     def __init__(self):
@@ -90,7 +90,6 @@ class SceneLibrary(QWidget):
         self.empty.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.empty)
 
-    # --- contents ------------------------------------------------------------------
     def refresh(self, current: Optional[str] = None) -> None:
         self.list.blockSignals(True)
         self.list.clear()
@@ -118,7 +117,6 @@ class SceneLibrary(QWidget):
         item = self.list.currentItem()
         return item.data(_ROLE) if item else None
 
-    # --- actions ---------------------------------------------------------------------
     def _created(self, scene_id: str) -> None:
         self.refresh(scene_id)
         self.library_changed.emit()

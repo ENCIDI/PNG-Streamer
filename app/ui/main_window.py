@@ -211,7 +211,6 @@ class MainWindow(QMainWindow):
             self.nav_buttons.append(button)
         self.nav_buttons[0].setChecked(True)
         side.addStretch()
-        # The Studio is a separate window, not a page of this one.
         self.studio_button = None
         if features.STUDIO:
             from app.ui.studio.window import nav_button

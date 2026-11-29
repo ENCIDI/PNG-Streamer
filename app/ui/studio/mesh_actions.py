@@ -18,7 +18,6 @@ class MeshActions:
     def __init__(self, window):
         self.window = window
 
-    # --- context ------------------------------------------------------------------------
     @property
     def document(self):
         return self.window.document
@@ -45,7 +44,6 @@ class MeshActions:
         if self.canvas is not None:
             self.canvas.update()
 
-    # --- the mesh -------------------------------------------------------------------------
     def toggle(self, on: bool) -> None:
         node = self.node()
         if node is None:
@@ -110,7 +108,6 @@ class MeshActions:
         self.window.statusBar().showMessage(i18n.t("mesh.draw_hint"), 8000)
         self._changed()
 
-    # --- what is edited: the base or a shape ----------------------------------------------
     def set_target(self, shape: Optional[str]) -> None:
         self.document.select("shape", shape or None, focus=False)
         self._changed()
@@ -156,7 +153,6 @@ class MeshActions:
         indices = sorted(self.canvas.mesh.selection) if selected_only and self.canvas else None
         ops.reset_deformation(self.document, node["id"], self.shape(), indices)
 
-    # --- the right-click menu over the viewer ---------------------------------------------------
     def menu(self, position, hit_and_point) -> None:
         (kind, data), point = hit_and_point
         window, editor = self.window, self.canvas.mesh

@@ -250,7 +250,7 @@ class SequenceView(QWidget):
             menu.addSeparator()
             item(menu, i18n.t("studio.delete_track"), lambda: self.document.remove(
                 ("sequences", sequence["id"], "tracks"), ref, text="delete track"), "trash", danger=True)
-        else:  # the ruler or the empty space
+        else:
             if self.panel is not None:
                 item(menu, i18n.t("studio.add_track"), self.panel._add_track, "plus")
                 item(menu, i18n.t("studio.play_sequence"), self.panel._play, "play")
@@ -326,7 +326,7 @@ class SequencesPanel(QWidget):
         bar.addStretch()
         layout.addLayout(bar)
         self.view = SequenceView(controller)
-        self.view.panel = self  # its right-click menu offers adding a track and playing
+        self.view.panel = self
         self.view.setStatusTip(i18n.t("studio.sequence_hint"))
         layout.addWidget(self.view, 1)
         self.document.changed.connect(lambda paths: self._refresh() if any(p and p[0] == "sequences" and len(p) <= 3 for p in paths) else None)

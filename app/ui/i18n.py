@@ -7,14 +7,12 @@ from app.modules import storage_manager as sm
 
 _RUSSIAN_SPEAKING_COUNTRIES = {"RU", "BY", "KZ", "KG", "TJ"}
 
-# Russian and English live here; the others are app/assets/locales/<code>.json
-# (anything missing there falls back to English).
 LANGUAGE_NAMES = {
     "en": "English", "ru": "Русский", "uk": "Українська", "es": "Español", "pt": "Português (Brasil)",
     "de": "Deutsch", "fr": "Français", "it": "Italiano", "pl": "Polski", "tr": "Türkçe",
     "ja": "日本語", "ko": "한국어", "zh": "简体中文",
 }
-LANGUAGES = ("ru", "en")  # extended below with the locale files that exist
+LANGUAGES = ("ru", "en")
 
 _TRANSLATIONS: Dict[str, Dict[str, str]] = {
     "ru": {
@@ -550,12 +548,6 @@ _load_locales()
 
 
 def _detect_unix_locale_name() -> str:
-    # POSIX/gettext priority order: LANGUAGE (colon-separated list) beats
-    # LC_ALL, which beats LC_MESSAGES, which beats LANG, which beats LC_CTYPE.
-    # These env vars are what actually carries the user's language on Linux -
-    # locale.getlocale() only reflects them if setlocale() was already called,
-    # which most GUI launchers never do, so relying on it alone left every
-    # Linux user detected as "en".
     for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG", "LC_CTYPE"):
         value = os.environ.get(var, "")
         if not value:
@@ -626,7 +618,6 @@ def set_language(lang: str) -> None:
     sync_qt_translator()
 
 
-# Qt's own dialogs (colour picker, file dialogs, standard buttons) speak the app's language.
 _QT_FILES = {"pt": "pt_BR", "zh": "zh_CN"}
 _qt_translator = None
 _qt_language = None
@@ -659,6 +650,6 @@ def t(key: str, **kwargs) -> str:
     if kwargs:
         try:
             return template.format(**kwargs)
-        except (KeyError, IndexError, ValueError):  # a broken translation must not crash the UI
+        except (KeyError, IndexError, ValueError):
             return _TRANSLATIONS["en"].get(key, key).format(**kwargs)
     return template

@@ -30,7 +30,6 @@ def _visit_everything(window, qt_app):
         _pump(qt_app)
 
 
-# Pairs that between them touch every language as "old" and as "new".
 PAIRS = [("de", "ru"), ("ru", "en"), ("en", "uk"), ("uk", "es"), ("es", "pt"), ("pt", "fr"), ("fr", "it"),
          ("it", "pl"), ("pl", "tr"), ("tr", "ja"), ("ja", "ko"), ("ko", "zh"), ("zh", "de")]
 

@@ -24,10 +24,10 @@ class Inputs:
 
     def __init__(self, volume: float = 0.0, keyboard: bool = False, key_presses: int = 0,
                  mouse_x: float = 0.0, mouse_y: float = 0.0):
-        self.volume = volume  # 0..100 after the sound profile's processing
+        self.volume = volume
         self.keyboard = keyboard
         self.key_presses = key_presses
-        self.mouse_x = mouse_x  # -1..1, screen relative
+        self.mouse_x = mouse_x
         self.mouse_y = mouse_y
 
 
@@ -36,7 +36,7 @@ class ParamState:
         self._rng = rng or random.Random()
         self.defs: Dict[str, Dict[str, Any]] = {}
         self.values: Dict[str, Any] = {}
-        self.triggers: Dict[str, float] = {}  # param id -> fired at (ms)
+        self.triggers: Dict[str, float] = {}
         self._manual: Dict[str, Any] = {}
         self._speaking: Dict[str, bool] = {}
         self._blink_next: Dict[str, float] = {}
@@ -48,8 +48,6 @@ class ParamState:
         from app.studio.bindings import normalize_binding
 
         old_values = self.values
-        # A bound param (service) or a bare scene input (Studio preview): either
-        # way every binding field gets a value.
         self.defs = {p["id"]: {**p, **normalize_binding(p, p)} for p in params}
         self.values = {}
         for pid, definition in self.defs.items():
@@ -71,7 +69,6 @@ class ParamState:
         except (TypeError, ValueError):
             return 0.0
 
-    # --- external control ----------------------------------------------------
     def fire(self, pid: str, now: float) -> bool:
         definition = self.defs.get(pid)
         if definition is None:
@@ -132,7 +129,6 @@ class ParamState:
         value = self.values[pid]
         return float(value) if not isinstance(value, bool) else (1.0 if value else 0.0)
 
-    # --- per frame -------------------------------------------------------------
     def update(self, inputs: Inputs, now: float, dt: float) -> None:
         volume = min(max(inputs.volume / 100.0, 0.0), 1.0)
         for pid, definition in self.defs.items():

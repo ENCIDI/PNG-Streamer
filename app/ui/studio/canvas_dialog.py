@@ -45,7 +45,6 @@ def resize(document, width: int, height: int, anchor: str = "center", shift: Opt
         if node["parent"] is None:
             node["x"] = round(float(node["x"]) + shift[0], 2)
             node["y"] = round(float(node["y"]) + shift[1], 2)
-    # keys of top-level positions move with them
     clips = copy.deepcopy(document.doc["clips"])
     roots = {n["id"] for n in nodes if n["parent"] is None}
     for clip in clips:
@@ -147,6 +146,4 @@ class CanvasSizeDialog(QDialog):
     def _apply(self) -> None:
         resize(self.document, self.width_field.value(), self.height_field.value(), self._anchor(), self._fit_shift)
         self.accept()
-
-
 

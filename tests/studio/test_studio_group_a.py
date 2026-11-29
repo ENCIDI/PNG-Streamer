@@ -17,7 +17,6 @@ def _node_point(window):
     return QPoint(int(point.x()), int(point.y()))
 
 
-# --- A1: the viewer edits only on Rig and Animation ---------------------------------------
 def test_viewer_is_read_only_outside_rig_and_animation(application, qt_app):
     window = open_scene(application, qt_app)
     doc = window.document
@@ -50,7 +49,6 @@ def test_viewer_is_read_only_outside_rig_and_animation(application, qt_app):
     assert doc.get(("nodes", "avatar", "x")) != x0, "Rig still edits"
 
 
-# --- A2: auto-key is off and keys have one place in the inspector -------------------------
 def test_auto_key_starts_off_and_inspector_has_no_extra_key_button(application, qt_app):
     window = open_scene(application, qt_app)
     assert window.controller.auto_key is False and not window.auto_key_button.isChecked()
@@ -63,7 +61,6 @@ def test_auto_key_starts_off_and_inspector_has_no_extra_key_button(application, 
     assert window.key_button.isVisible(), "the viewer's Key button (I) stays"
 
 
-# --- A3: clips driven by an input are shown in % of the input -----------------------------
 def test_driven_clip_positions_are_percent_of_the_input(application, qt_app):
     from app.studio import project as pj
     from app.ui.studio import cliptime
@@ -84,7 +81,6 @@ def test_driven_clip_positions_are_percent_of_the_input(application, qt_app):
     texts = [bin_.list.item(i).text() for i in range(bin_.list.count())]
     assert any(volume_name in text for text in texts), texts
 
-    # the key inspector edits the key's position in % too
     track = next(t for t in voice["tracks"] if t["keys"])
     key = track["keys"][-1]
     doc.select("clip", "voice", focus=False)
@@ -100,7 +96,6 @@ def test_driven_clip_positions_are_percent_of_the_input(application, qt_app):
     assert round(voice["duration"] / 2) in times
 
 
-# --- A4: a scene made from frames explains how to get real layers -------------------------
 def test_frames_scene_shows_the_layers_notice(application, qt_app):
     from app.studio import project as pj
     from app.ui.studio.hierarchy import frames_only
@@ -123,7 +118,6 @@ def test_frames_scene_shows_the_layers_notice(application, qt_app):
     assert not frames_only(layered)
 
 
-# --- A5: each page's inspector shows what that page edits ---------------------------------
 def test_inspector_follows_the_page(application, qt_app):
     window = open_scene(application, qt_app)
     doc = window.document
@@ -137,7 +131,6 @@ def test_inspector_follows_the_page(application, qt_app):
     assert doc.focus == "node" and doc.selected("node") == "avatar"
 
 
-# --- A6: one microphone level, the simulation only on Test --------------------------------
 def test_simulation_only_on_test_and_one_mic_level(application, qt_app):
     from conftest import wait_for
 

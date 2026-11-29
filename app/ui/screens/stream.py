@@ -19,7 +19,7 @@ class _CardColumns(QWidget):
     """Cards in two columns when there is room for both, else one under another
     (a column's cards stay in their order)."""
 
-    COLUMN = 380  # the narrowest a column of settings reads well at
+    COLUMN = 380
 
     def __init__(self, left, right, single):
         super().__init__()
@@ -48,7 +48,6 @@ class _CardColumns(QWidget):
             second.addWidget(card)
         first.addStretch()
         second.addStretch()
-        # one column: it takes the whole width (an empty second column would keep half)
         self._layout.setStretch(1, 1 if two else 0)
 
     def minimumSizeHint(self):  # noqa: N802 - Qt API
@@ -74,7 +73,7 @@ class ChatScreen(Screen):
         self.messages_card = ChatMessagesCard(state)
         self.trigger_card = None
         left = [self.chat_card, self.messages_card]
-        if features.STUDIO:  # chat triggers drive Studio inputs
+        if features.STUDIO:
             from app.ui.studio.trigger_card import TriggerCard
 
             self.trigger_card = TriggerCard(state)
@@ -83,7 +82,7 @@ class ChatScreen(Screen):
         settings_scroll.setWidgetResizable(True)
         settings_scroll.setFrameShape(QFrame.NoFrame)
         settings_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        single = [self.chat_card, self.look_card, *left[1:]]  # one column: the look right after connecting
+        single = [self.chat_card, self.look_card, *left[1:]]
         self.columns = _CardColumns(left, [self.look_card], single)
         settings_scroll.setWidget(self.columns)
         self.settings_scroll = settings_scroll
@@ -97,7 +96,7 @@ class ChatScreen(Screen):
         self.root.addLayout(body, 1)
 
         self._preview_timer = QTimer(self)
-        self._preview_timer.setInterval(500)  # fade-outs in the preview
+        self._preview_timer.setInterval(500)
         self._preview_timer.timeout.connect(self._update_preview)
         state.chat_changed.connect(self._update_preview)
         self.retranslate()
@@ -134,7 +133,7 @@ class ChatScreen(Screen):
             return
         settings = self.state.settings()
         if settings.get("chat-7tv", True):
-            seventv.load(twitch_chat.room_id)  # global emotes for the preview even before the chat connects
+            seventv.load(twitch_chat.room_id)
         self.preview.set_state(settings, twitch_chat.snapshot(60))
         self.messages_card.show_7tv()
         self.preview_note.setText(i18n.t("stream.preview_sample") if self.preview.sample else i18n.t("stream.preview_live"))
@@ -150,8 +149,6 @@ class ChatScreen(Screen):
         self._fit_settings()
 
     def _fit_settings(self) -> None:
-        # Horizontal scrolling is off, so the settings must be at least as wide as
-        # one column of cards — otherwise their right edge is cut off (longer languages too).
         scroll = self.settings_scroll
         needed = self.columns.minimumSizeHint().width() + scroll.verticalScrollBar().sizeHint().width()
         scroll.setMinimumWidth(max(400, needed))
@@ -205,7 +202,6 @@ class PanelScreen(Screen):
         connect_page.setWidget(connect_holder)
         self.stack.addWidget(connect_page)
 
-        # Nothing to arrange before a device can connect: start there until access is on.
         self.show_tab(0 if state.settings().get("lan-access") else 1)
         self.retranslate()
 
@@ -229,7 +225,7 @@ class PanelScreen(Screen):
             return
         self._editor_language = i18n.get_language()
         if not hasattr(self, "_built_once"):
-            self._built_once = True  # built in this language by __init__
+            self._built_once = True
             return
         current = self.stack.currentIndex()
         old = self.editor

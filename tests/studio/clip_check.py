@@ -41,20 +41,19 @@ def clipped(top: QWidget, tolerance: int = 1) -> List[str]:
         if isinstance(widget, QLabel) and (widget.wordWrap() or not widget.text().strip()):
             continue
         if isinstance(widget.parentWidget(), (QComboBox, QAbstractSpinBox)):
-            continue  # their inner editors
+            continue
         if isinstance(widget, QLabel) and widget.parentWidget() is not None and widget.parentWidget().inherits("QAbstractButton"):
             continue
         corner = widget.mapTo(top, QPoint(0, 0))
         rect = QRect(corner, widget.size())
         area = _visible_rect(widget, top)
         if rect.bottom() < area.top() or rect.top() > area.bottom():
-            continue  # scrolled out of view vertically: not cut, just further down
+            continue
         name = widget.objectName() or type(widget).__name__
         text = (widget.text() if hasattr(widget, "text") else "") or ""
         if rect.right() > area.right() + tolerance or rect.left() < area.left() - tolerance:
             found.append(f"{name} '{text[:30]}' x={rect.left()}..{rect.right()} visible {area.left()}..{area.right()}")
         elif isinstance(widget, (QLabel, QAbstractButton)) and text and \
                 widget.width() + tolerance < widget.minimumSizeHint().width():
-            # squeezed narrower than its own text: the words are cut inside it
             found.append(f"{name} '{text[:30]}' squeezed to {widget.width()} of {widget.minimumSizeHint().width()}")
     return found

@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QMenu
 
 def popup(menu: QMenu, position: QPoint) -> None:
     menu.exec(position)
-    menu.deleteLater()  # menus are built for each click; do not let them pile up
+    menu.deleteLater()
 
 
 def title(menu: QMenu, text: str) -> QAction:

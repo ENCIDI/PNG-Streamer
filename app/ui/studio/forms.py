@@ -110,7 +110,7 @@ class ValueBox(QDoubleSpinBox):
             return True
         if kind == event.Type.MouseButtonRelease and self._press is not None:
             scrubbed, self._press, self._scrubbing = self._scrubbing, None, False
-            if not scrubbed:  # a plain click: type a value
+            if not scrubbed:
                 self.setFocus(Qt.MouseFocusReason)
                 self.selectAll()
             return True
@@ -278,8 +278,6 @@ class Form(QWidget):
         self._body = layout
         self._form = None
 
-    # A narrow panel must never cut a control off: captions wrap onto a second line
-    # rather than push the fields out, and the fields themselves may get narrow.
     CAPTION_MAX = 140
 
     @staticmethod
@@ -374,5 +372,5 @@ class Form(QWidget):
         for field in self.fields:
             try:
                 field.refresh()
-            except Exception:  # a stale path while the selection changes
+            except Exception:
                 pass

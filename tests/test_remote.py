@@ -77,7 +77,6 @@ def test_addresses_and_urls(data, monkeypatch):
     assert len(matrix) == len(matrix[0]) >= 21
 
 
-# --- Twitch chat parsing -----------------------------------------------------------
 LINE = ("@badge-info=;color=#1E90FF;display-name=Ник;emotes=25:6-10;id=abc-1;tmi-sent-ts=1 "
         ":nick!nick@nick.tmi.twitch.tv PRIVMSG #chan :hello Kappa !")
 
@@ -186,7 +185,6 @@ def test_dark_name_colors_are_lightened():
     assert tc.readable("#C8F65A") == "#C8F65A"
 
 
-# --- panel layout -------------------------------------------------------------------------
 _CONTEXT = {
     "params": [
         {"id": "wave", "name": "Wave", "type": "trigger", "min": 0, "max": 1, "hotkey": "", "manual": True},
@@ -226,13 +224,13 @@ def test_grid_normalize_places_and_resolves():
         {"name": "Main", "cols": 3, "items": [
             {"id": "a", "type": "button", "action": "param", "target": "wave", "label": "Hi!", "color": "#FF6B6B",
              "x": 0, "y": 0, "w": 2, "h": 2},
-            {"id": "b", "type": "button", "action": "param", "target": "gone", "x": 2, "y": 0},   # not in this avatar
-            {"id": "c", "type": "button", "action": "param", "target": "hat", "x": 1, "y": 1},    # overlaps "a"
-            {"id": "d", "type": "slider", "target": "size", "h": 3, "w": 1},                      # no position
+            {"id": "b", "type": "button", "action": "param", "target": "gone", "x": 2, "y": 0},
+            {"id": "c", "type": "button", "action": "param", "target": "hat", "x": 1, "y": 1},
+            {"id": "d", "type": "slider", "target": "size", "h": 3, "w": 1},
             {"id": "e", "type": "button", "action": "profile", "target": 2, "color": "#123456"},
             {"type": "bogus"},
-            {"id": "f", "type": "label", "text": "", "x": 0, "y": 9},                            # empty text
-            {"id": "g", "type": "chat", "x": 0, "y": 10, "w": 3, "h": 2},                         # chat is off
+            {"id": "f", "type": "label", "text": "", "x": 0, "y": 9},
+            {"id": "g", "type": "chat", "x": 0, "y": 10, "w": 3, "h": 2},
             {"id": "h", "type": "meter", "w": 9},
         ]},
         {"cols": 99},
@@ -353,9 +351,6 @@ def test_roomstate_loads_channel_emotes(monkeypatch):
     chat = tc.TwitchChat()
     chat._handle(None, "@emote-only=0;room-id=641972806 :tmi.twitch.tv ROOMSTATE #kaicenat")
     assert rooms == ["641972806"] and chat.room_id == "641972806" and chat.status == "connected"
-
-
-# --- chat triggers -------------------------------------------------------------------------
 
 
 def test_avatar_widget_in_the_panel(data):

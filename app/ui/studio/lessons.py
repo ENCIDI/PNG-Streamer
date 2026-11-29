@@ -7,12 +7,13 @@ Each lesson works on a copy of the current scene ("… — lesson"), so nothing
 the user made is touched."""
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer
 from PySide6.QtGui import QFont, QPainter, QPen
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from app.studio import project as pj
-from app.ui import i18n, theme
+from app.ui import i18n, icons, theme
+from app.ui.studio.tour import place_card, ring_rect, target_rect
 
 Check = Callable[["LessonRunner"], bool]
 
@@ -102,7 +103,6 @@ def _shape_keyed(r) -> bool:
     return bool(clip and any(t["prop"].startswith(pj.SHAPE_PREFIX) and len(t["keys"]) >= 2 for t in clip["tracks"]))
 
 
-# (page, highlight target, text key, check)
 LESSONS: Dict[str, List[Tuple[Optional[str], Optional[str], str, Optional[Check]]]] = {
     "bounce": [
         ("rig", "viewer", "bounce_1", _layer_moved),
@@ -171,8 +171,9 @@ class LessonRunner(QObject):
         self.counter.setObjectName("tourCounter")
         head.addWidget(self.counter)
         head.addStretch()
-        close = QPushButton("✕")
+        close = QPushButton()
         close.setObjectName("flat")
+        close.setIcon(icons.icon("close", theme.MUTED, theme.TEXT, 14))
         close.setFixedSize(24, 24)
         close.setToolTip(i18n.t("lesson.stop"))
         close.clicked.connect(self.stop)
@@ -205,7 +206,6 @@ class LessonRunner(QObject):
         self._timer.timeout.connect(self._poll)
         window.installEventFilter(self)
 
-    # --- running ---------------------------------------------------------------------
     def start(self) -> None:
         self._remember()
         self.ring.setGeometry(self.window.rect())
@@ -232,7 +232,6 @@ class LessonRunner(QObject):
         if page is not None and page != self.window.page:
             self.window.show_page(page)
         if key == "bounce_2" or key.startswith("mesh_5"):
-            # what is counted as "new" starts from here
             self._remember()
         self.counter.setText(i18n.t("lesson.step", index=index + 1, total=len(self.steps)) if check else "✓")
         self.title.setText(i18n.t(f"lesson.{key}_title"))
@@ -255,10 +254,12 @@ class LessonRunner(QObject):
             self.status.setText(i18n.t("lesson.done_step"))
             QTimer.singleShot(500, lambda i=self.index: self.index == i and self.go(i + 1))
         else:
-            self._place()  # panels may have moved
+            self._place()
 
     def stop(self) -> None:
         self._timer.stop()
+        if getattr(self.window, "lesson_runner", None) is self:
+            self.window.lesson_runner = None
         self.window.removeEventFilter(self)
         self.ring.hide()
         self.card.hide()
@@ -266,22 +267,21 @@ class LessonRunner(QObject):
         self.card.deleteLater()
         self.deleteLater()
 
-    # --- geometry --------------------------------------------------------------------
     def _place(self) -> None:
         self.ring.setGeometry(self.window.rect())
-        target_rect: Optional[QRect] = None
-        for widget in self.window.tour_targets(self._target) if self._target else []:
-            if widget is None or not widget.isVisible():
-                continue
-            box = QRect(widget.mapTo(self.window, QPoint(0, 0)), widget.size())
-            target_rect = box if target_rect is None else target_rect.united(box)
-        self.ring.rect_ = QRectF(target_rect).adjusted(-4, -4, 4, 4) if target_rect else None
-        self.ring.update()
+        target = target_rect(self.window, self._target)
+        ring = ring_rect(self.window, target, 4) if target is not None else None
+        if ring != self.ring.rect_:
+            self.ring.rect_ = ring
+            self.ring.update()
         self.ring.raise_()
-        self.card.adjustSize()
-        # bottom right of the window, away from most of the work
-        area = self.window.rect()
-        self.card.move(area.right() - self.card.width() - 20, area.bottom() - self.card.height() - 60)
+        area = self.window.rect().adjusted(20, 40, -20, -40)
+        if target is None:
+            self.card.setFixedWidth(min(360, area.width()))
+            self.card.adjustSize()
+            self.card.move(area.bottomRight() - self.card.rect().bottomRight())
+        else:
+            place_card(self.card, area, target, (360, 310, 270))
         self.card.raise_()
 
     def eventFilter(self, watched, event) -> bool:
@@ -296,8 +296,15 @@ def start_lesson(window, lesson: str) -> Optional[LessonRunner]:
         window._tutorial_scene()
     if window.document is None:
         return None
+    previous = getattr(window, "lesson_runner", None)
+    if previous is not None:
+        previous.stop()
     window.document.save()
-    copy_id = pj.duplicate(window.scene_id)
+    source = _LESSON_SOURCES.get(window.scene_id, window.scene_id)
+    if pj.load(source) is None:
+        source = window.scene_id
+    copy_id = pj.duplicate(source)
+    _LESSON_SOURCES[copy_id] = source
     doc = pj.load(copy_id)
     if doc is not None:
         doc["name"] = i18n.t("lesson.scene_name", name=doc.get("name") or "", lesson=i18n.t(f"lesson.{lesson}_name"))
@@ -305,5 +312,9 @@ def start_lesson(window, lesson: str) -> Optional[LessonRunner]:
     window.library.refresh(copy_id)
     window.open_scene(copy_id)
     runner = LessonRunner(window, lesson)
+    window.lesson_runner = runner
     runner.start()
     return runner
+
+
+_LESSON_SOURCES: Dict[str, str] = {}

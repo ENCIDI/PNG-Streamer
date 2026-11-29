@@ -7,9 +7,6 @@ from app.modules import avatar_pack, logic_manager as lm, storage_manager as sm
 from app.studio import packs, project as pj
 
 
-# --- calibration -------------------------------------------------------------
-
-
 @pytest.fixture
 def library(env):
     sm.init_storage()
@@ -73,5 +70,5 @@ def test_scene_export_import_without_profile(env, tmp_path):
     original, copied = pj.load(scene), pj.load(copy_id)
     assert [a["file"] for a in copied["assets"]] == [a["file"] for a in original["assets"]]
     assert all(pj.asset_path(copy_id, copied, a["id"]) for a in copied["assets"])
-    imported = avatar_pack.import_pack(pack)  # the same file in the main window makes a profile
+    imported = avatar_pack.import_pack(pack)
     assert imported["mode"] == "advanced"

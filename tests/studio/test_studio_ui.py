@@ -101,7 +101,6 @@ def test_studio_window_opens_and_edits(application, qt_app):
         window.docks[key].raise_()
         qt_app.processEvents()
 
-    # switching scenes saves the one being left
     window.show_page("rig")
     controller.edit_props("avatar", {"x": 20.0}, merge="u")
     other = pj.duplicate(avatar)
@@ -110,7 +109,7 @@ def test_studio_window_opens_and_edits(application, qt_app):
     assert window.scene_id == other and window.document.avatar_id == other
 
     window.controller.edit_props("avatar", {"x": 30.0}, merge="v")
-    application.quit(confirm=False)  # quitting the app from the tray closes the Studio too
+    application.quit(confirm=False)
     qt_app.processEvents()
     assert studio.current_window() is None
     assert pj.load(other)["nodes"][0]["x"] == 30.0, "saved on close"
@@ -118,12 +117,15 @@ def test_studio_window_opens_and_edits(application, qt_app):
 
 
 def test_studio_tour_walks_every_page(application, qt_app):
+    from PySide6.QtCore import QRectF
+
     from app.ui.studio import tour, window as studio
 
     window = studio.open_studio(None, application.state)
     qt_app.processEvents()
-    window.start_tour()  # no scenes yet: a tutorial scene is made from the sample frames
-    overlay = window.findChild(tour.TourOverlay)
+    window.start_tour()
+    overlay = next(o for o in window.findChildren(tour.TourOverlay) if o.isVisible())
+    assert len([o for o in window.findChildren(tour.TourOverlay) if o.isVisible()]) == 1, "one tour at a time"
     assert window.scene_id is not None and overlay is not None
     seen_pages = set()
     for index in range(len(overlay.steps)):
@@ -134,6 +136,12 @@ def test_studio_tour_walks_every_page(application, qt_app):
         if target:
             assert overlay.hole is not None, f"step {index} highlights {target}"
         assert overlay.rect().contains(overlay.card.geometry()), f"card of step {index} stays inside the window"
+        under = window.childAt(overlay.card.geometry().center())
+        assert under is overlay.card or overlay.card.isAncestorOf(under), f"step {index}: a panel covers the card"
+        if overlay.hole is not None:
+            assert QRectF(window.rect()).contains(overlay.hole), f"step {index}: the ring is cut by the window edge"
+            if target != "viewer":
+                assert not overlay.hole.intersects(QRectF(overlay.card.geometry())), f"step {index}: card over {target}"
     assert seen_pages == set(studio.PAGES)
     overlay.go(len(overlay.steps))
     qt_app.processEvents()
@@ -188,21 +196,18 @@ def test_studio_keys_by_button_and_inspector(application, qt_app):
     controller.set_playhead(200)
     qt_app.processEvents()
 
-    # I keys the transform at the playhead
     QTest.keyClick(window, Qt.Key_I)
     tracks = {t["prop"]: t for t in pj.find(doc.doc["clips"], "hop")["tracks"]}
     assert all(any(k["t"] == 200 for k in tracks[p]["keys"]) for p in ("x", "rotation", "scale_x"))
     assert controller.key_state("avatar", "rotation") == "key"
 
-    # the ◆ beside a property removes / adds its key (the inspector refreshes a moment later)
     assert _wait_for(lambda: _key_button(window, "rotation") is not None and _key_button(window, "rotation").state == "key")
-    _key_button(window, "rotation").click()  # the only rotation key: the track goes away
+    _key_button(window, "rotation").click()
     assert controller.key_state("avatar", "rotation") == "none"
     assert _wait_for(lambda: _key_button(window, "rotation").state == "none")
     _key_button(window, "rotation").click()
     assert controller.key_state("avatar", "rotation") == "key"
 
-    # auto-key off: an animated property still gets keys, a new one waits unrecorded (never the rig)
     window.auto_key_button.setChecked(False)
     controller.set_playhead(250)
     controller.edit_props("avatar", {"rotation": 12.0, "opacity": 0.5})
@@ -210,12 +215,11 @@ def test_studio_keys_by_button_and_inspector(application, qt_app):
     assert any(k["t"] == 250 and k["v"] == 12.0 for k in rotation["keys"])
     assert doc.get(("nodes", "avatar", "opacity")) == 1.0
     assert controller.key_state("avatar", "opacity") == "pending"
-    controller.toggle_key("avatar", "opacity")  # the orange ◆ records it
+    controller.toggle_key("avatar", "opacity")
     opacity = next(t for t in pj.find(doc.doc["clips"], "hop")["tracks"] if t["prop"] == "opacity")
     assert any(k["t"] == 250 and k["v"] == 0.5 for k in opacity["keys"]) and not controller.pending
     window.auto_key_button.setChecked(True)
 
-    # a selected key is edited in the inspector: value, time and easing
     doc.select("keys", {("avatar", "rotation", 250.0)})
     qt_app.processEvents()
     window.inspector._set_key_value(30.0)
@@ -226,7 +230,6 @@ def test_studio_keys_by_button_and_inspector(application, qt_app):
     assert key["v"] == 30.0 and key["ease"] == "hold"
     assert doc.selected("keys") == {("avatar", "rotation", 300)}
 
-    # [ and ] walk the layer's keys
     controller.set_playhead(0)
     controller.jump_key(1)
     assert controller.playhead > 0
@@ -244,7 +247,7 @@ def test_studio_mesh_points_edit(application, qt_app):
     doc.select("node", "avatar")
     window._set_tool("mesh")
     qt_app.processEvents()
-    window.inspector._toggle_mesh("avatar", True)  # what the bar's button does
+    window.inspector._toggle_mesh("avatar", True)
     qt_app.processEvents()
     assert not doc.selection.get("shape"), "a new mesh edits the base: the picture itself"
     base = ("nodes", "avatar", "mesh", "base")
@@ -252,9 +255,8 @@ def test_studio_mesh_points_edit(application, qt_app):
     canvas.mesh_mode = "points"
     qt_app.processEvents()
     points = canvas.mesh.widget_points()
-    assert len(points) == 25  # 4x4 cells
+    assert len(points) == 25
 
-    # drag one point
     start = points[12].toPoint()
     QTest.mousePress(canvas, Qt.LeftButton, Qt.NoModifier, start)
     QTest.mouseMove(canvas, start + QPoint(30, 0))
@@ -265,7 +267,6 @@ def test_studio_mesh_points_edit(application, qt_app):
     assert doc.get(base)[12] == [0.0, 0.0], "a drag is one undo step"
     qt_app.processEvents()
 
-    # drag an edge: both of its points move
     points = canvas.mesh.widget_points()
     middle = ((points[0] + points[1]) / 2).toPoint()
     QTest.mousePress(canvas, Qt.LeftButton, Qt.NoModifier, middle)
@@ -274,7 +275,6 @@ def test_studio_mesh_points_edit(application, qt_app):
     offsets = doc.get(base)
     assert offsets[0][1] < -5 and offsets[1][1] < -5 and offsets[2] == [0.0, 0.0]
 
-    # box select, softness, scale with the box corner, reset
     canvas.mesh.selection = set()
     points = canvas.mesh.widget_points()
     corner_a = (points[6] - QPoint(7, 7)).toPoint()
@@ -329,7 +329,6 @@ def test_studio_layers_multi_select_copy_delete_drop(application, qt_app, tmp_pa
     doc.undo_stack.undo()
     assert len(doc.doc["nodes"]) == 4, "Delete is undoable"
 
-    # dropping an image file onto the canvas makes a layer where it was dropped
     image = tmp_path / "hat.png"
     from PySide6.QtGui import QImage
     picture = QImage(40, 30, QImage.Format_ARGB32)
@@ -359,7 +358,6 @@ def test_studio_canvas_snap_onion_and_size(application, qt_app):
     doc.select("node", "avatar")
     qt_app.processEvents()
 
-    # dragging near the canvas center snaps onto it and shows a guide
     w, h = doc.doc["canvas"]["w"], doc.doc["canvas"]["h"]
     window.controller.edit_props("avatar", {"scale_x": 0.3, "scale_y": 0.3, "x": 80.0})
     qt_app.processEvents()
@@ -369,7 +367,6 @@ def test_studio_canvas_snap_onion_and_size(application, qt_app):
     dx, _ = canvas._snapped(3 / canvas.zoom, 0, box, ["avatar"], Qt.AltModifier)
     assert abs(dx - 3 / canvas.zoom) < 1e-6 and not canvas._guides, "Alt turns snapping off"
 
-    # onion skin draws without errors on the Animation page
     window.show_page("animate")
     doc.select("clip", doc.doc["clips"][2]["id"] if len(doc.doc["clips"]) > 2 else doc.doc["clips"][0]["id"], focus=False)
     window.onion_button.setChecked(True)
@@ -377,7 +374,6 @@ def test_studio_canvas_snap_onion_and_size(application, qt_app):
     canvas.grab()
     window.show_page("rig")
 
-    # the canvas grows around the content: layers and their position keys move with it
     x0 = doc.get(("nodes", "avatar", "x"))
     canvas_dialog.resize(doc, w + 200, h, "center")
     assert doc.doc["canvas"]["w"] == w + 200 and doc.get(("nodes", "avatar", "x")) == x0 + 100
@@ -416,7 +412,6 @@ def test_studio_value_graph_drag_and_add(application, qt_app):
     doc.undo_stack.undo()
     assert next(t for t in pj.find(doc.doc["clips"], "hop")["tracks"] if t["prop"] == "y")["keys"][1]["v"] == key["v"]
 
-    # a double click on a curve adds a key there
     y_track = next(t for t in graph.tracks() if t["prop"] == "y")
     rng = graph._range(y_track)
     from app.studio import clips as cl
@@ -444,6 +439,7 @@ def test_studio_lessons_have_texts_and_advance(application, qt_app):
     window = _studio(application, qt_app, "bouncy")
     original = window.scene_id
     runner = start_lesson(window, "reaction")
+    pj_name_dashes = window.document.doc["name"].count("—")
     assert window.scene_id != original, "lessons work on a copy"
     doc = window.document
 
@@ -465,6 +461,9 @@ def test_studio_lessons_have_texts_and_advance(application, qt_app):
     assert window.page == "test"
     window.controller.fire(param)
     advance(6)
-    runner.stop()
+    second = start_lesson(window, "bounce")
+    assert window.lesson_runner is second and runner.ring.isHidden(), "one lesson at a time"
+    assert window.document.doc["name"].count("—") == pj_name_dashes, "names do not pile up"
+    second.stop()
     window.close()
     qt_app.processEvents()

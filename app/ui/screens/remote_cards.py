@@ -28,7 +28,7 @@ class QrCode(QWidget):
         p.fillRect(self.rect(), Qt.white)
         if not self._matrix:
             return
-        count = len(self._matrix) + 8  # quiet zone of 4 modules on each side
+        count = len(self._matrix) + 8
         cell = self.width() / count
         p.setPen(Qt.NoPen)
         p.setBrush(Qt.black)
@@ -293,7 +293,7 @@ class ChatLookCard(Card):
         if self._refreshing:
             return
         self.state.update_settings(**values)
-        self.state.chat_changed.emit()  # open overlays and the preview follow at once
+        self.state.chat_changed.emit()
 
     def _reset(self) -> None:
         from app.modules import chat_style
@@ -413,7 +413,7 @@ class ChatMessagesCard(Card):
         self.show_7tv()
         if not self.hidden.hasFocus():
             self.hidden.setText(settings.get("chat-hidden-users", ""))
-            self.hidden.setCursorPosition(0)  # show the start of the list, not its end
+            self.hidden.setCursorPosition(0)
 
     def retranslate(self) -> None:
         self.set_title(i18n.t("chat_ui.messages_title"))

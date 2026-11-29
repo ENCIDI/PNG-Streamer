@@ -79,7 +79,7 @@ def cubic_bezier(x1: float, y1: float, x2: float, y2: float) -> Callable[[float]
 
     def solve(x: float) -> float:
         t = x
-        for _ in range(8):  # Newton-Raphson
+        for _ in range(8):
             error = sample_x(t) - x
             if abs(error) < 1e-6:
                 return t
@@ -87,7 +87,7 @@ def cubic_bezier(x1: float, y1: float, x2: float, y2: float) -> Callable[[float]
             if abs(slope) < 1e-6:
                 break
             t -= error / slope
-        low, high = 0.0, 1.0  # bisection fallback
+        low, high = 0.0, 1.0
         t = x
         for _ in range(40):
             value = sample_x(t)

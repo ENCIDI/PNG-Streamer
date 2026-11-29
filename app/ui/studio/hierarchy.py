@@ -29,7 +29,7 @@ from app.ui.studio import edit_ops as ops
 from app.ui.studio.document import StudioDocument
 
 NODE_ROLE = Qt.UserRole + 1
-THUMB = 24  # layer thumbnails in the tree
+THUMB = 24
 
 
 def tool_button(icon: str, tip: str, on_click) -> QPushButton:
@@ -48,7 +48,6 @@ class _Tree(QTreeWidget):
         super().__init__()
         self.panel = panel
         self.setHeaderHidden(True)
-        # name | visibility | lock, the last two as clickable icons
         self.setColumnCount(3)
         self.header().setStretchLastSection(False)
         self.header().setSectionResizeMode(0, self.header().ResizeMode.Stretch)
@@ -59,8 +58,6 @@ class _Tree(QTreeWidget):
         self.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.setIndentation(14)
         self.setIconSize(QSize(THUMB, THUMB))
-        # Eye and lock first, like Photoshop and Krita; the name column keeps the tree's
-        # indentation (logical columns stay 0 = name, 1 = eye, 2 = lock).
         self.header().moveSection(1, 0)
         self.header().moveSection(2, 1)
         self.setTreePosition(0)
@@ -139,7 +136,7 @@ class _FramesNotice(QFrame):
 
 
 class HierarchyPanel(QWidget):
-    ora_requested = Signal()  # a new scene from an .ora file (the window's library does it)
+    ora_requested = Signal()
 
     def __init__(self, document: StudioDocument):
         super().__init__()
@@ -147,7 +144,7 @@ class HierarchyPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(6)
-        self.structure_editable = True  # Rig: add, remove, reorder; Animation: only pick layers
+        self.structure_editable = True
         self.tool_bar = QWidget()
         bar = QHBoxLayout(self.tool_bar)
         bar.setContentsMargins(0, 0, 0, 0)
@@ -160,7 +157,6 @@ class HierarchyPanel(QWidget):
         bar.addStretch()
         bar.addWidget(tool_button("trash", i18n.t("studio.delete"), self._delete))
         layout.addWidget(self.tool_bar)
-        # As in Photoshop: blending and opacity of the selected layer above the list.
         self.props_bar = QWidget()
         props = QHBoxLayout(self.props_bar)
         props.setContentsMargins(0, 0, 0, 0)
@@ -251,7 +247,6 @@ class HierarchyPanel(QWidget):
 
             source = QPixmap(str(pj.assets_dir(self.document.avatar_id) / asset["file"]))
             if not source.isNull():
-                # Crop to what is drawn: layers often sit in a big transparent canvas.
                 from PySide6.QtGui import QRegion
 
                 mask = source.toImage().createAlphaMask()
@@ -268,7 +263,7 @@ class HierarchyPanel(QWidget):
                 painter.end()
             tile.setDevicePixelRatio(2.0)
             cached = QIcon(tile)
-            cached.addPixmap(tile, QIcon.Selected)  # no selection tint over the picture
+            cached.addPixmap(tile, QIcon.Selected)
             self._thumbs[key] = cached
         return cached
 
@@ -278,7 +273,6 @@ class HierarchyPanel(QWidget):
         self._building = True
         self.tree.clear()
         self._items = {}
-        # Top of the list = drawn last (on top), like in drawing apps.
         children: Dict[Optional[str], list] = {}
         for node in self.document.doc["nodes"]:
             children.setdefault(node["parent"], []).append(node)
@@ -358,7 +352,6 @@ class HierarchyPanel(QWidget):
         if position == QAbstractItemView.OnItem:
             ops.reparent(self.document, node_id, target_id)
             return
-        # The tree shows siblings in reverse (top = drawn last).
         parent = target["parent"]
         target_index = next(i for i, n in enumerate(doc["nodes"]) if n["id"] == target_id)
         current_index = next(i for i, n in enumerate(doc["nodes"]) if n["id"] == node_id)
@@ -441,7 +434,7 @@ class HierarchyPanel(QWidget):
     def _delete(self) -> None:
         ids = self.document.selected_nodes()
         if ids:
-            ops.delete_nodes(self.document, ids)  # Ctrl+Z brings them back
+            ops.delete_nodes(self.document, ids)
 
     def _reorder(self, delta: int) -> None:
         if self._current():
@@ -548,7 +541,6 @@ class AssetsPanel(QWidget):
     def rebuild(self) -> None:
         self.list.clear()
         unused = set(pj.unused_assets(self.document.doc))
-        # Used images first; unused ones are dimmed and say so (they can be cleaned up).
         for asset in sorted(self.document.doc["assets"], key=lambda a: a["id"] in unused):
             path = pj.assets_dir(self.document.avatar_id) / asset["file"]
             item = QListWidgetItem(QIcon(str(path)), asset["file"])

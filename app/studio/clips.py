@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.studio import easing
 from app.studio.project import SHAPE_PREFIX, STEP_PROPS
 
-Pose = Dict[str, Dict[str, Any]]  # node id -> prop -> value
+Pose = Dict[str, Dict[str, Any]]
 
 
 def is_step(prop: str) -> bool:

@@ -12,9 +12,6 @@ _LOGGER = logm.get_logger(__name__)
 
 
 def _use_bundled_portaudio() -> None:
-    # sounddevice locates PortAudio with ctypes.util.find_library, which cannot
-    # see libraries bundled inside an AppImage/PyInstaller build. Fall back to
-    # the bundled copy when the system has none.
     bundled = Path(getattr(sys, "_MEIPASS", "")) / "libportaudio.so.2"
     if not (sys.platform.startswith("linux") and paths.is_frozen() and bundled.exists()):
         return
@@ -125,8 +122,6 @@ def list_audio_devices(host_api_index: Optional[int] = None) -> List[AudioDevice
                 )
 
         if sys.platform.startswith("linux"):
-            # PipeWire/PulseAudio are reached through these ALSA virtual devices;
-            # show them first, raw hw: devices are usually busy under a sound server.
             inputs = devices[1:]
             inputs.sort(key=lambda d: _LINUX_PREFERRED.index(d.name) if d.name in _LINUX_PREFERRED else len(_LINUX_PREFERRED))
             devices[1:] = inputs
@@ -248,8 +243,6 @@ def _smooth_volume(target: float) -> float:
 
 
 def _open_input_stream(device: Optional[int], callback):
-    # Mono is enough for a volume level, but some ALSA devices only open in stereo;
-    # the callback averages over all channels either way.
     error: Optional[Exception] = None
     for channels in (1, 2):
         try:

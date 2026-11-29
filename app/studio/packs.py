@@ -64,7 +64,6 @@ def import_scene(source: Path) -> str:
     return scene_id
 
 
-
 def import_studio(archive: zipfile.ZipFile, manifest: Dict[str, Any]) -> Dict[str, Any]:
     avatar_id, doc, bindings = _unpack_scene(archive, manifest)
     name = _unique_name(str(manifest.get("name") or doc.get("name") or "avatar"))
@@ -82,7 +81,6 @@ def _unpack_scene(archive: zipfile.ZipFile, manifest: Dict[str, Any]):
         raise PackError("avatar.json is missing or broken") from error
     from app.studio.bindings import extract_legacy
 
-    # Packs from 3.1 development builds carry the bindings inside the scene.
     bindings = {**extract_legacy(raw.get("params") if isinstance(raw, dict) else []),
                 **(manifest.get("bindings") if isinstance(manifest.get("bindings"), dict) else {})}
     for binding in bindings.values():

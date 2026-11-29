@@ -291,7 +291,7 @@ def test_grid_canvas_mouse_move_and_resize(application, qt_app):
     application.window.show()
     qt_app.processEvents()
     model, canvas = screen.editor.model, screen.editor.canvas
-    for item in list(model.page()["items"]):  # start from an empty grid
+    for item in list(model.page()["items"]):
         model.delete(item["id"])
     item_id = model.add({"type": "meter"}, at=(0, 0))
     model.update_item(item_id, w=1, h=1)
@@ -317,8 +317,6 @@ def test_grid_canvas_mouse_move_and_resize(application, qt_app):
     assert model.item(item_id) is None
     model.undo()
     assert model.item(item_id) is not None
-
-
 
 
 def test_chat_appearance_settings(application, qt_app, monkeypatch):

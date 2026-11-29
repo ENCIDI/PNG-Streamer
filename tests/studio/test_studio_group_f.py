@@ -48,7 +48,7 @@ def test_pivot_is_a_share_of_the_image(application, qt_app):
     assert i18n.t("studio.pivot_share") in texts
     node = window.document.get(("nodes", "avatar"))
     asset = next(a for a in window.document.doc["assets"] if a["id"] == node["sprite"])
-    shares = _field(window, " %")[2:4]  # after the two scale fields
+    shares = _field(window, " %")[2:4]
     assert abs(shares[0].value() - node["pivot"][0] / asset["w"] * 100) < 0.1
     shares[0].setValue(25)
     assert abs(window.document.get(("nodes", "avatar", "pivot"))[0] - asset["w"] * 0.25) < 0.01
@@ -70,7 +70,6 @@ def test_drag_on_a_field_or_its_label_changes_the_value(application, qt_app):
     send(QEvent.MouseButtonRelease, 40, Qt.NoButton)
     assert rotation.value() > start, "dragging a field scrubs it"
     assert window.controller.current_value("avatar", "rotation") == rotation.value()
-    # a plain click enters the text instead
     before = rotation.value()
     QTest.mouseClick(edit, Qt.LeftButton, Qt.NoModifier, QPoint(10, 5))
     assert rotation.value() == before

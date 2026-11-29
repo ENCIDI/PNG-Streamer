@@ -21,7 +21,6 @@ FORMAT = 1
 MAX_HISTORY = 30
 ASSET_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
-# Properties animation can drive. Step properties switch instead of blending.
 NUMERIC_PROPS = ("x", "y", "rotation", "scale_x", "scale_y", "skew", "opacity", "tint_amount", "shake")
 STEP_PROPS = ("sprite", "visible", "z")
 SHAPE_PREFIX = "shape:"
@@ -69,9 +68,6 @@ NODE_DEFAULTS: Dict[str, Any] = {
 }
 
 
-# A scene input. "source" is only a suggestion (used by the Studio preview and
-# as the starting binding); how the input is driven on stream lives in the
-# image profile, see app/studio/bindings.py.
 PARAM_DEFAULTS: Dict[str, Any] = {
     "name": "",
     "type": "number",
@@ -80,7 +76,6 @@ PARAM_DEFAULTS: Dict[str, Any] = {
     "max": 1.0,
     "source": "none",
 }
-# Fields of a binding that 3.1 development builds kept inside the scene.
 PROFILE_KEYS = ("curve", "smooth", "threshold", "blink", "hotkey", "hotkey_mode", "show_in_launch")
 
 CLIP_DEFAULTS: Dict[str, Any] = {"name": "", "duration": 1000, "loop": "loop", "driver": None, "tracks": [], "markers": []}
@@ -139,7 +134,6 @@ EMPTY_PROJECT: Dict[str, Any] = {
 }
 
 
-# --- normalization -------------------------------------------------------------
 def _merge(defaults: Any, stored: Any) -> Any:
     if not isinstance(defaults, dict) or not isinstance(stored, dict):
         return copy.deepcopy(stored)
@@ -293,7 +287,6 @@ def node_depths(doc: Dict[str, Any]) -> Dict[str, int]:
     return depths
 
 
-# --- storage -------------------------------------------------------------------
 def avatars_dir() -> Path:
     return paths.DATA_DIR / "avatars"
 
@@ -346,7 +339,7 @@ def save(avatar_id: str, doc: Dict[str, Any], snapshot: bool = False) -> None:
     path = project_file(avatar_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     clean = normalize(doc)
-    for param in clean["params"]:  # bindings belong to profiles
+    for param in clean["params"]:
         for key in PROFILE_KEYS:
             param.pop(key, None)
     data = json.dumps(clean, ensure_ascii=False, indent=1)

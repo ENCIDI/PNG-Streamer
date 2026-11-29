@@ -45,7 +45,7 @@ def test_autosave_writes_project(document, qt_app):
 def test_keys_set_move_delete_ease(document):
     ops.set_key(document, "c", "body", "x", 0, 200)
     ops.set_key(document, "c", "body", "x", 500, 300)
-    ops.set_key(document, "c", "body", "x", 500, 320)  # same time -> update
+    ops.set_key(document, "c", "body", "x", 500, 320)
     keys = document.get(("clips", "c", "tracks", 0, "keys"))
     assert [(k["t"], k["v"]) for k in keys] == [(0, 200), (500, 320)]
     moved = ops.move_keys(document, "c", {("body", "x", 500)}, 200)

@@ -11,7 +11,6 @@ from app.ui.studio import edit_ops as ops, menus
 from conftest import open_scene, pump
 
 
-# --- the model -------------------------------------------------------------------------------
 def test_old_grid_meshes_load_with_their_shapes():
     old = {"cols": 1, "rows": 1, "shapes": {"smile": [[0, 0], [0, 0], [5, 0], [0, -5]]}}
     mesh = meshes.normalize(old)
@@ -77,13 +76,12 @@ def test_render_items_carry_triangles(application, qt_app):
     window.close()
 
 
-# --- shapes ----------------------------------------------------------------------------------
 def test_shape_rename_apply_and_delete_follow_the_keys(application, qt_app):
     window = open_scene(application, qt_app, "classic")
     doc = window.document
     ops.enable_mesh(doc, "avatar", True)
     name = ops.add_shape(doc, "avatar", "smile")
-    mesh = copy.deepcopy(doc.get(("nodes", "avatar", "mesh")))  # get() is the live scene
+    mesh = copy.deepcopy(doc.get(("nodes", "avatar", "mesh")))
     mesh["shapes"][name][12] = [0.0, -8.0]
     ops.set_mesh(doc, "avatar", mesh)
     clip = doc.doc["clips"][0]["id"]
@@ -101,7 +99,6 @@ def test_shape_rename_apply_and_delete_follow_the_keys(application, qt_app):
     window.close()
 
 
-# --- the two holes: what is sculpted shows where it should -------------------------------------
 def _mesh_scene(application, qt_app):
     window = open_scene(application, qt_app, "classic")
     window.show_page("rig")
@@ -121,7 +118,7 @@ def _shown(window, index):
 def test_base_edits_stay_with_any_tool_and_page(application, qt_app):
     window, doc = _mesh_scene(application, qt_app)
     source = next(i for i in window.controller.frame["items"] if i["node"] == "avatar")["mesh"]["src"][24:26]
-    mesh = copy.deepcopy(doc.get(("nodes", "avatar", "mesh")))  # get() is the live scene
+    mesh = copy.deepcopy(doc.get(("nodes", "avatar", "mesh")))
     mesh["base"][12] = [15.0, 0.0]
     ops.set_mesh(doc, "avatar", mesh)
     pump(qt_app)
@@ -138,7 +135,7 @@ def test_base_edits_stay_with_any_tool_and_page(application, qt_app):
 def test_a_shape_is_previewed_only_while_sculpted(application, qt_app):
     window, doc = _mesh_scene(application, qt_app)
     name = ops.add_shape(doc, "avatar", "smile")
-    mesh = copy.deepcopy(doc.get(("nodes", "avatar", "mesh")))  # get() is the live scene
+    mesh = copy.deepcopy(doc.get(("nodes", "avatar", "mesh")))
     mesh["shapes"][name][12] = [0.0, -20.0]
     ops.set_mesh(doc, "avatar", mesh)
     window.mesh_actions.set_target(name)
@@ -151,14 +148,13 @@ def test_a_shape_is_previewed_only_while_sculpted(application, qt_app):
     assert window.controller.preview_shape is None and _shown(window, 12)[1] == rest_y
     window.set_tool("mesh")
     pump(qt_app)
-    window.show_page("animate")  # straight from sculpting (the old leak)
+    window.show_page("animate")
     pump(qt_app)
     assert window.controller.preview_shape is None
     assert _shown(window, 12)[1] == rest_y, "Animation shows the shape by its keys only"
     window.close()
 
 
-# --- editing the mesh on the canvas --------------------------------------------------------------
 def test_edit_mode_adds_splits_and_deletes_points(application, qt_app):
     window, doc = _mesh_scene(application, qt_app)
     canvas = window.canvas
@@ -166,7 +162,7 @@ def test_edit_mode_adds_splits_and_deletes_points(application, qt_app):
     pump(qt_app)
     count = len(doc.get(("nodes", "avatar", "mesh", "points")))
     points = canvas.mesh.widget_points()
-    inside = ((points[6] + points[12]) / 2 + QPointF(3, -4)).toPoint()  # within a cell, off the edges
+    inside = ((points[6] + points[12]) / 2 + QPointF(3, -4)).toPoint()
     QTest.mouseClick(canvas, Qt.LeftButton, Qt.NoModifier, inside)
     assert len(doc.get(("nodes", "avatar", "mesh", "points"))) == count + 1, "a click adds a point"
     pump(qt_app)
@@ -207,7 +203,6 @@ def test_trace_from_the_picture(application, qt_app):
     window.close()
 
 
-# --- the right-click menu ----------------------------------------------------------------------
 def _menu_texts(window, monkeypatch, hit, point=QPointF(10, 10)):
     shown = []
     monkeypatch.setattr(menus, "popup", lambda menu, position: shown.append(menu))

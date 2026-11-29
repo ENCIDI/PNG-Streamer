@@ -6,7 +6,6 @@ import pytest
 from app.modules import avatar_pack, calibration, storage_manager as sm
 
 
-# --- calibration -------------------------------------------------------------
 def test_calibration_sets_gate_above_noise_and_spreads_thresholds():
     silence = [8, 9, 10, 11, 12] * 20
     speech = [5] * 20 + list(range(30, 90)) * 3
@@ -36,7 +35,6 @@ def test_gated_matches_audio_manager():
         assert calibration.gated(level, 20) == pytest.approx(am._apply_fixed_gate(level, 20))
 
 
-# --- avatar packs: simple profiles ---------------------------------------------
 @pytest.fixture
 def library(env):
     sm.init_storage()
@@ -114,8 +112,4 @@ def test_pack_never_writes_outside_images(env, tmp_path):
     assert imported["images"][0]["path-to-image"] == "evil.png"
     assert (sm.paths.IMAGES_DIR / "evil.png").exists()
     assert not (sm.paths.DATA_DIR.parent / "evil.png").exists()
-
-
-# --- avatar packs: Studio projects ---------------------------------------------
-
 

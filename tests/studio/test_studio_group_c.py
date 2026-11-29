@@ -31,7 +31,6 @@ def test_animation_never_changes_the_rest_pose(application, qt_app):
     assert not controller.pending and controller.current_value("avatar", "opacity") == rest
     assert window.statusBar().currentMessage() == ""
 
-    # moving several layers at once follows the same rule
     controller.edit_many({"avatar": {"rotation": 7.0}})
     assert doc.get(("nodes", "avatar", "rotation")) == 0.0 and controller.is_pending("avatar", "rotation")
     window.show_page("rig")
@@ -42,7 +41,7 @@ def test_unrecorded_changes_are_keyed_by_i_and_by_the_orange_diamond(application
     window = _animate(application, qt_app)
     controller = window.controller
     controller.edit_props("avatar", {"opacity": 0.4, "rotation": 9.0})
-    window._key_selected()  # the I key
+    window._key_selected()
     clip = pj.find(window.document.doc["clips"], "hop")
     tracks = {t["prop"]: t for t in clip["tracks"] if t["node"] == "avatar"}
     assert any(k["t"] == 100 and k["v"] == 0.4 for k in tracks["opacity"]["keys"])
@@ -89,7 +88,6 @@ def test_animation_cannot_change_how_the_avatar_is_built(application, qt_app):
     assert window.hierarchy.tool_bar.isVisible() and window.actions_["tool_pivot"].isEnabled()
 
 
-# --- C13-15: the viewer --------------------------------------------------------------------------
 def _rig(application, qt_app):
     window = open_scene(application, qt_app)
     window.show_page("rig")
@@ -107,7 +105,6 @@ def test_viewer_draws_transparency_as_a_checkerboard(application, qt_app):
     image = QImage(canvas.size(), QImage.Format_ARGB32)
     canvas.render(image)
     doc = window.document.doc
-    # a see-through corner of the canvas: two neighbouring cells differ
     corner = canvas.to_widget(2, 2)
     a = image.pixelColor(int(corner.x()) + 2, int(corner.y()) + 2)
     b = image.pixelColor(int(corner.x()) + 2 + 8, int(corner.y()) + 2)
@@ -142,7 +139,6 @@ def test_eight_handles_edges_scale_one_axis_and_corners_rotate_outside(applicati
     for index, handle in enumerate(handles):
         assert canvas._hit_handle(handle, "avatar") == ("scale", index)
 
-    # the right edge's middle: width only
     start = handles[5].toPoint()
     sx, sy = controller.current_value("avatar", "scale_x"), controller.current_value("avatar", "scale_y")
     QTest.mousePress(canvas, Qt.LeftButton, Qt.NoModifier, start)
@@ -151,7 +147,6 @@ def test_eight_handles_edges_scale_one_axis_and_corners_rotate_outside(applicati
     assert controller.current_value("avatar", "scale_x") != sx
     assert controller.current_value("avatar", "scale_y") == sy
 
-    # just outside the top-right corner: rotate
     outline = canvas._outline(pj.find(window.document.doc["nodes"], "avatar"))
     corner = outline[1]
     outside = corner + QPointF(12, -12)
