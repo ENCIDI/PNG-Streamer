@@ -471,6 +471,10 @@ action("action.publish", "event.publish", [("data", "any")], [_prop("name", "tex
 action("action.log", "event.log", [("text", "text")], [_prop("text", "text", "{name}")])
 action("action.tts", "tts.say", [("text", "text")], [_prop("text", "text", "{name}: {text}"), _prop("voice", "voice", "")])
 action("action.tts_control", "tts.control", [], [_prop("do", "choice", "skip", choices=("skip", "clear", "pause"))])
+action("action.widget_show", "widget.show", [("text", "text")], [_prop("widget", "widget", "")])
+action("action.widget_set", "widget.set", [("value", "any")],
+       [_prop("widget", "widget", ""), _prop("field", "text", "current"),
+        _prop("mode", "choice", "add", choices=("set", "add")), _prop("value", "number", 1)])
 
 
 def _var_run(ctx, node, port):

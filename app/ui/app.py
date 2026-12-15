@@ -194,6 +194,9 @@ class Application:
         twitch_account.stop()
         event_canvas.stop()
         tts_speaker.stop()
+        from app.modules.widgets.runtime import widgets
+
+        widgets.stop()
         self.hotkeys.stop()
         bus.stop()
         stop_all_avatars()

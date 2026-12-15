@@ -512,3 +512,29 @@ def test_events_mode_edits_the_board(application, qt_app):
     assert {k for k, d in window.docks.items() if d.isVisible()} == shown, "the panels come back as they were"
     assert window.actions_["delete"].isEnabled() or window.document is None
     window.close()
+
+
+def test_widgets_mode_builds_a_widget(application, qt_app):
+    from app.modules.widgets import store
+
+    window = _studio(application, qt_app, "bouncy")
+    window.show_mode("widgets")
+    qt_app.processEvents()
+    editor = window.mode_editors["widgets"]
+    editor._new("alert")
+    model = editor.model
+    widget_id = model.widget["id"]
+    count = len(model.widget["elements"])
+    model.add_element("text")
+    assert len(model.widget["elements"]) == count + 1 and model.selected
+    assert editor.view.items_[model.selected].isSelected()
+    model.undo()
+    assert len(model.widget["elements"]) == count
+    model.redo()
+    model.save_now()
+    assert len(store.load(widget_id)["elements"]) == count + 1
+    assert editor.url.text().endswith(f"/w/{widget_id}")
+    window.show_mode("events")
+    window.show_mode("avatar")
+    assert window.mode == "avatar"
+    window.close()

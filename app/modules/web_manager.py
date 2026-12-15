@@ -570,6 +570,84 @@ def api_sequence(key: str, request: Request):
     return _ok(sequence=key)
 
 
+@_APP.get("/w/{widget_id}", response_class=HTMLResponse)
+def widget_runtime(widget_id: str) -> Response:
+    from app.modules.widgets import store
+
+    try:
+        if store.load(widget_id) is None:
+            return Response(status_code=404)
+    except ValueError:
+        return Response(status_code=404)
+    return HTMLResponse((_PANEL_ASSETS / "widget.html").read_text(encoding="utf-8"))
+
+
+@_APP.get("/w/{widget_id}/assets/{name}")
+def widget_asset_file(widget_id: str, name: str) -> Response:
+    from app.modules.widgets import store
+
+    try:
+        path = store.asset_path(widget_id, name)
+    except ValueError:
+        path = None
+    if path is None:
+        return Response(status_code=404)
+    return FileResponse(path, headers={"Cache-Control": "no-cache"})
+
+
+@_APP.websocket("/w/{widget_id}/ws")
+async def widget_runtime_socket(websocket: WebSocket, widget_id: str) -> None:
+    from app.modules.widgets import store
+    from app.modules.widgets.runtime import widgets
+
+    try:
+        known = store.load(widget_id) is not None
+    except ValueError:
+        known = False
+    if not _socket_allowed(websocket) or not known:
+        await websocket.close(code=4403 if known else 4404)
+        return
+    await websocket.accept()
+    loop = asyncio.get_running_loop()
+    queue: "asyncio.Queue[Dict[str, Any]]" = asyncio.Queue(maxsize=100)
+
+    def push(message: Dict[str, Any]) -> None:
+        loop.call_soon_threadsafe(lambda: queue.full() or queue.put_nowait(message))
+
+    widgets.attach(widget_id, push)
+    try:
+        while True:
+            try:
+                message = await asyncio.wait_for(queue.get(), timeout=20)
+            except asyncio.TimeoutError:
+                message = {"type": "ping"}
+            await websocket.send_text(json.dumps(message))
+    except Exception:
+        pass
+    finally:
+        widgets.detach(widget_id, push)
+
+
+@_APP.api_route("/api/widget/{widget_id}", methods=["GET", "POST"])
+async def api_widget(widget_id: str, request: Request):
+    """Show an alert widget; query or JSON body fields (name, amount, text…) fill its templates."""
+    from app.modules.widgets.runtime import widgets
+
+    data: Dict[str, Any] = dict(request.query_params)
+    if request.method == "POST":
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                data.update(body)
+        except Exception:
+            pass
+    try:
+        shown = widgets.show(widget_id, data)
+    except ValueError:
+        shown = False
+    return _ok(widget=widget_id) if shown else _error("widget not found or its queue is full")
+
+
 @_APP.api_route("/api/tts/{command}", methods=["GET", "POST"])
 async def api_tts(command: str, request: Request):
     """say?text=…, skip, clear, pause."""

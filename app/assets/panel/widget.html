@@ -1,0 +1,130 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>PNG Streamer widget</title>
+<style>
+  @font-face { font-family: "Inter"; src: url("/chat/fonts/Inter-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Inter"; src: url("/chat/fonts/Inter-SemiBold.ttf"); font-weight: 600 900; }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  #stage { position: relative; transform-origin: 0 0; }
+  .el { position: absolute; box-sizing: border-box; }
+  .text { display: flex; align-items: center; line-height: 1.2; white-space: pre-wrap; overflow-wrap: anywhere; paint-order: stroke fill; }
+  .text.left { justify-content: flex-start; text-align: left; }
+  .text.center { justify-content: center; text-align: center; }
+  .text.right { justify-content: flex-end; text-align: right; }
+  .el img { width: 100%; height: 100%; display: block; }
+  .bar { width: 100%; height: 100%; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; transition: width .6s ease; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+const id = location.pathname.split("/")[2];
+const stage = document.getElementById("stage");
+let widget = null, base = "", showing = null;
+
+function rgba(hex, opacity) {
+  const v = hex.replace("#", "");
+  const n = parseInt(v.length === 3 ? v.split("").map((c) => c + c).join("") : v, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${opacity})`;
+}
+
+function element(e) {
+  const box = document.createElement("div");
+  box.className = "el";
+  Object.assign(box.style, { left: `${e.x}px`, top: `${e.y}px`, width: `${e.w}px`, height: `${e.h}px`,
+    opacity: e.opacity / 100 });
+  if (e.type === "text") {
+    box.classList.add("text", e.align);
+    box.textContent = e.text;
+    Object.assign(box.style, { fontFamily: `"${e.font}", Inter, sans-serif`, fontSize: `${e.size}px`,
+      fontWeight: e.bold ? 600 : 400, fontStyle: e.italic ? "italic" : "normal", color: e.color });
+    if (e.stroke_width > 0) box.style.webkitTextStroke = `${e.stroke_width * 2}px ${e.stroke}`;
+    if (e.shadow) box.style.textShadow = "0 2px 6px rgba(0, 0, 0, .7)";
+  } else if (e.type === "image") {
+    if (e.asset) {
+      const img = document.createElement("img");
+      img.src = base + encodeURIComponent(e.asset);
+      img.style.objectFit = { contain: "contain", cover: "cover", stretch: "fill" }[e.fit];
+      box.append(img);
+    }
+  } else if (e.type === "shape") {
+    Object.assign(box.style, { background: rgba(e.fill, e.fill_opacity / 100), borderRadius: `${e.radius}px` });
+    if (e.border_width > 0) box.style.border = `${e.border_width}px solid ${e.border}`;
+  } else if (e.type === "progress") {
+    const bar = document.createElement("div"); bar.className = "bar";
+    Object.assign(bar.style, { background: e.back, borderRadius: `${e.radius}px` });
+    const fill = document.createElement("i");
+    Object.assign(fill.style, { background: e.fill, borderRadius: `${e.radius}px` });
+    bar.append(fill); box.append(bar);
+    fill.style.width = `${e.fraction * 100}%`;
+  } else if (e.type === "sound") {
+    box.style.display = "none";
+  }
+  box.dataset.id = e.id;
+  return box;
+}
+
+const MOVES = { slide_up: [0, 40], slide_down: [0, -40], slide_left: [40, 0], slide_right: [-40, 0] };
+function frames(type, entering) {
+  const visible = { opacity: 1, transform: "none" };
+  let hidden = { opacity: 0, transform: "none" };
+  if (type === "pop") hidden = { opacity: 0, transform: "scale(.6)" };
+  if (MOVES[type]) hidden = { opacity: 0, transform: `translate(${MOVES[type][0]}px, ${MOVES[type][1]}px)` };
+  if (type === "none") return null;
+  return entering ? [hidden, visible] : [visible, hidden];
+}
+function animate(node, anim, entering, delay) {
+  const f = frames(anim.type, entering);
+  if (!f || !anim.ms) return Promise.resolve();
+  return node.animate(f, { duration: anim.ms, delay: delay || 0, fill: "both", easing: entering ? "cubic-bezier(.2,.8,.2,1)" : "ease-in" }).finished;
+}
+
+function draw(elements) {
+  stage.replaceChildren(...elements.map(element));
+}
+
+async function show(message) {
+  showing = message.id;
+  const layer = document.createElement("div");
+  layer.style.position = "absolute"; layer.style.inset = "0";
+  const nodes = message.elements.map((e) => [e, element(e)]);
+  nodes.forEach(([, n]) => layer.append(n));
+  stage.replaceChildren(layer);
+  animate(layer, message.enter, true);
+  for (const [e, n] of nodes) {
+    if (e.type === "sound" && e.asset) {
+      const audio = new Audio(base + encodeURIComponent(e.asset)); audio.volume = e.volume / 100;
+      setTimeout(() => audio.play().catch(() => {}), e.delay);
+    }
+    animate(n, e.enter, true, e.delay);
+  }
+  const longest = Math.max(message.enter.ms, ...message.elements.map((e) => e.delay + e.enter.ms));
+  await new Promise((r) => setTimeout(r, longest + message.duration));
+  if (showing !== message.id) return;
+  await Promise.all(nodes.map(([e, n]) => animate(n, e.exit, false)).concat([animate(layer, message.exit, false)]));
+  if (showing === message.id) stage.replaceChildren();
+}
+
+function connect() {
+  const ws = new WebSocket(`ws://${location.host}/w/${id}/ws`);
+  ws.onmessage = (event) => {
+    const m = JSON.parse(event.data);
+    if (m.type === "widget") {
+      widget = m.widget; base = m.assets;
+      stage.style.width = `${widget.size[0]}px`; stage.style.height = `${widget.size[1]}px`;
+      if (widget.kind === "overlay") draw(m.elements); else if (showing === null) stage.replaceChildren();
+    } else if (m.type === "update") {
+      draw(m.elements);
+    } else if (m.type === "show") {
+      show(m);
+    }
+  };
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+connect();
+</script>
+</body>
+</html>

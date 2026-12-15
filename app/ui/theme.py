@@ -195,6 +195,12 @@ QLineEdit, QSpinBox, QDoubleSpinBox {{
 QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover {{ border-color: {BORDER_HOVER}; }}
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {{ border-color: {rgba(ACCENT, 0.6)}; }}
 QLineEdit#url {{ color: {ACCENT}; }}
+QPlainTextEdit {{
+    background: {FIELD}; border: 1px solid {BORDER}; border-radius: 10px; padding: 4px 6px; color: {TEXT};
+    selection-background-color: {rgba(ACCENT, 0.35)};
+}}
+QPlainTextEdit:hover {{ border-color: {BORDER_HOVER}; }}
+QPlainTextEdit:focus {{ border-color: {rgba(ACCENT, 0.6)}; }}
 QSpinBox QLineEdit, QDoubleSpinBox QLineEdit {{ background: transparent; border: none; padding: 0; min-height: 0; }}
 QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{
     subcontrol-origin: border; width: 0; height: 0; border: none; image: none;

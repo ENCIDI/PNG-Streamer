@@ -63,8 +63,8 @@ from app.ui.widgets import dialogs
 from app.ui.widgets.common import BadgeButton, ElidedLabel, muted
 
 PAGES = ("media", "rig", "animate", "logic", "test")
-MODES = ("events",)
-MODE_ICONS = {"events": "launch"}
+MODES = ("events", "widgets")
+MODE_ICONS = {"events": "launch", "widgets": "image"}
 
 
 def _events_editor() -> QWidget:
@@ -73,7 +73,13 @@ def _events_editor() -> QWidget:
     return EventsEditor()
 
 
-MODE_EDITORS = {"events": _events_editor}
+def _widgets_editor() -> QWidget:
+    from app.ui.studio.widgets_editor import WidgetsEditor
+
+    return WidgetsEditor()
+
+
+MODE_EDITORS = {"events": _events_editor, "widgets": _widgets_editor}
 PAGE_ICONS = {"media": "image", "rig": "move", "animate": "play", "logic": "grid", "test": "launch"}
 PAGE_MODES = {"media": "rig", "rig": "rig", "animate": "animate", "logic": "logic", "test": "logic"}
 EDIT_PAGES = ("rig", "animate")

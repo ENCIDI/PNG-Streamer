@@ -1,0 +1,226 @@
+import json
+import time
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.modules import storage_manager as sm
+from app.modules.events.actions import actions
+from app.modules.events.event import make_event, make_user
+from app.modules.widgets import runtime, store
+
+LOCAL = ("127.0.0.1", 5000)
+
+
+@pytest.fixture
+def data(env, monkeypatch):
+    sm.init_storage()
+    widgets = runtime.Widgets()
+    monkeypatch.setattr(runtime, "widgets", widgets)
+    yield widgets
+    widgets.stop()
+
+
+def test_new_alert_and_normalizing(data):
+    widget = store.new_widget("Donation", "alert")
+    assert widget["id"].startswith("w") and len(widget["elements"]) == 3
+    loaded = store.load(widget["id"])
+    assert loaded == widget and store.list_widgets()[0]["id"] == widget["id"]
+    odd = store.normalize({"size": ["x", 99999], "elements": [{"type": "text", "size": "big", "align": "middle"},
+                                                               {"type": "video"}, "junk"],
+                           "enter": {"type": "spin", "ms": 99999}})
+    assert odd["size"] == [1920, 4320] and len(odd["elements"]) == 1
+    assert odd["elements"][0]["align"] == "center" and odd["elements"][0]["size"] == 48
+    assert odd["enter"] == {"type": "fade", "ms": 5000}
+    with pytest.raises(ValueError):
+        store.folder("../evil")
+
+
+def test_templates_variants_and_progress(data):
+    widget = store.normalize({"kind": "alert", "fields": {"goal": 1000, "current": 250}, "elements": [
+        {"id": "t", "type": "text", "template": "{name} gave {amount} {currency}"},
+        {"id": "p", "type": "progress", "value": "{fields.current}", "max": "{fields.goal}"},
+    ], "variants": [{"when": {"field": "amount", "op": ">=", "value": "1000"}, "override": {"t": {"color": "#FF0000"}}}]},
+        "wtest")
+    small = {e["id"]: e for e in runtime.resolve(widget, {"name": "Ann", "amount": 500, "currency": "RUB"})}
+    big = {e["id"]: e for e in runtime.resolve(widget, {"name": "Bob", "amount": 5000, "currency": "RUB"})}
+    assert small["t"]["text"] == "Ann gave 500 RUB" and small["t"]["color"] == "#FFFFFF"
+    assert big["t"]["color"] == "#FF0000"
+    assert small["p"]["fraction"] == 0.25
+
+
+def test_variant_text_format_round_trip():
+    from app.ui.studio import widgets_editor as editor
+
+    text = "amount >= 1000: t.color=#FF0000; t.size=72\ntext contains hi: img.asset=wave.gif"
+    variants = editor.parse_variants(text)
+    assert variants[0] == {"when": {"field": "amount", "op": ">=", "value": "1000"},
+                           "override": {"t": {"color": "#FF0000", "size": 72.0}}}
+    assert editor.parse_variants(editor.format_variants(variants)) == variants
+    assert editor.parse_fields("goal=1000\nlabel=Hi there\nbad") == {"goal": 1000, "label": "Hi there"}
+
+
+def test_alerts_queue_and_reach_every_copy(data, monkeypatch):
+    widgets = data
+    widget = store.new_widget("A", "alert")
+    widget["duration"] = 300
+    widget["gap"] = 0
+    widget["queue"] = 2
+    for element in widget["elements"]:
+        element["enter"] = element["exit"] = {"type": "none", "ms": 0}
+        element["delay"] = 0
+    widget["enter"] = widget["exit"] = {"type": "none", "ms": 0}
+    store.save(widget)
+    first, second = [], []
+    widgets.attach(widget["id"], first.append)
+    widgets.attach(widget["id"], second.append)
+    assert first[0]["type"] == "widget" and first[0]["assets"] == f"/w/{widget['id']}/assets/"
+    for name in ("one", "two", "three", "four"):
+        widgets.show(widget["id"], {"name": name, "amount": 1, "currency": ""})
+    deadline = time.time() + 4
+    while time.time() < deadline and len([m for m in first if m["type"] == "show"]) < 3:
+        time.sleep(0.05)
+    shown = [m for m in first if m["type"] == "show"]
+    names = [m["elements"][1]["text"] for m in shown]
+    assert names[0] == "one" and len(shown) == 3, "one plays, two wait, the fourth does not fit"
+    assert [m["id"] for m in shown] == [m["id"] for m in second if m["type"] == "show"]
+    assert not widgets.show("nope", {})
+
+
+def test_overlay_fields_and_actions(data):
+    widgets = data
+    widget = store.normalize({"name": "Goal", "kind": "overlay", "fields": {"goal": 100, "current": 0},
+                              "elements": [{"id": "p", "type": "progress"}]}, "wgoal")
+    store.save(widget)
+    seen = []
+    widgets.attach("wgoal", seen.append)
+    assert actions.run("widget.set", {"widget": "wgoal", "field": "current", "value": 30, "mode": "add"})
+    assert actions.run("widget.set", {"widget": "wgoal", "field": "current", "value": 20, "mode": "add"})
+    assert store.load("wgoal")["fields"]["current"] == 50
+    assert seen[-1]["type"] == "update" and seen[-1]["elements"][0]["fraction"] == 0.5
+    alert = store.new_widget("Alert", "alert")
+    event = make_event("twitch", "cheer", make_user(name="Rich"), "hi", amount=300, currency="bits")
+    assert actions.run("widget.show", {"widget": alert["id"]}, event)
+    assert widgets.queued(alert["id"]) <= 1
+
+
+def test_assets_export_and_safe_import(data, tmp_path):
+    widget = store.new_widget("Pack", "alert")
+    picture = tmp_path / "cat pic.png"
+    picture.write_bytes(b"\x89PNG fake")
+    assert store.import_asset(widget["id"], picture) == "cat_pic.png"
+    assert store.import_asset(widget["id"], tmp_path / "nothing.exe") is None
+    assert store.asset_path(widget["id"], "../widget.json") is None
+    pack = store.export(widget["id"], tmp_path / "out")
+    assert pack.suffix == ".pgw"
+    copied = store.import_pack(pack)
+    assert copied["id"] != widget["id"] and store.assets(copied["id"]) == ["cat_pic.png"]
+    evil = tmp_path / "evil.pgw"
+    with zipfile.ZipFile(evil, "w") as z:
+        z.writestr("widget.json", json.dumps({"name": "evil"}))
+        z.writestr("assets/../../escape.png", b"x")
+        z.writestr("assets/run.exe", b"x")
+    imported = store.import_pack(evil)
+    assert imported is not None and store.assets(imported["id"]) == []
+    assert not (sm.paths.DATA_DIR / "escape.png").exists()
+
+
+def test_web_routes(data):
+    from app.modules import web_manager as wm
+
+    widget = store.new_widget("Web", "alert")
+    client = TestClient(wm._APP, client=LOCAL)
+    page = client.get(f"/w/{widget['id']}")
+    assert page.status_code == 200 and "/ws" in page.text
+    assert client.get("/w/missing").status_code == 404
+    assert client.get("/w/..%2Fx").status_code == 404
+    assert client.get(f"/w/{widget['id']}/assets/none.png").status_code == 404
+    with client.websocket_connect(f"/w/{widget['id']}/ws") as ws:
+        first = ws.receive_json()
+        assert first["type"] == "widget" and first["widget"]["kind"] == "alert"
+    assert client.get(f"/api/widget/{widget['id']}?name=Ann&amount=5").json()["ok"]
+    assert client.get("/api/widget/nope").status_code == 404
+
+
+def test_qt_drawing_matches_the_layout(qt_app):
+    from app.ui.studio import widget_render
+
+    widget = store.normalize({"size": [200, 100], "elements": [
+        {"id": "s", "type": "shape", "x": 10, "y": 10, "w": 80, "h": 40, "fill": "#FF0000", "fill_opacity": 100,
+         "radius": 0},
+        {"id": "p", "type": "progress", "x": 0, "y": 80, "w": 200, "h": 20, "radius": 0, "fill": "#00FF00",
+         "back": "#0000FF"}]}, "wdraw")
+    elements = runtime.resolve(widget, {})
+    elements[1]["fraction"] = 0.5
+    image = widget_render.render(widget, elements)
+    assert image.pixelColor(50, 30).name() == "#ff0000"
+    assert image.pixelColor(5, 5).alpha() == 0
+    assert image.pixelColor(50, 90).name() == "#00ff00" and image.pixelColor(150, 90).name() == "#0000ff"
+
+
+@pytest.fixture
+def qt_app():
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication([])
+
+
+def _browser():
+    import os
+    import shutil
+
+    for candidate in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                      r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"):
+        if os.path.exists(candidate):
+            return candidate
+    return shutil.which("chromium") or shutil.which("google-chrome") or shutil.which("chromium-browser")
+
+
+def test_browser_page_looks_like_the_studio(data, qt_app, tmp_path):
+    """The same widget drawn by Qt and by a real browser differs only at antialiased edges."""
+    import socket
+    import subprocess
+
+    from PySide6.QtGui import QImage
+
+    from app.modules import web_manager as wm
+    from app.ui import theme
+    from app.ui.studio import widget_render
+
+    browser = _browser()
+    if browser is None:
+        pytest.skip("no Chromium-based browser here")
+    theme.apply(qt_app)
+    widget = store.normalize({"name": "cmp", "kind": "overlay", "size": [600, 300], "fields": {"goal": 100, "current": 40},
+                              "sample": {"name": "Viewer_42", "amount": 500},
+                              "elements": [
+        {"id": "s", "type": "shape", "x": 10, "y": 10, "w": 580, "h": 280, "radius": 24, "border_width": 4},
+        {"id": "t", "type": "text", "x": 40, "y": 30, "w": 520, "h": 80, "template": "{name} {amount}", "size": 44,
+         "stroke_width": 3},
+        {"id": "m", "type": "text", "x": 40, "y": 120, "w": 260, "h": 90, "template": "words that wrap onto lines",
+         "size": 26, "align": "left", "bold": False, "shadow": False},
+        {"id": "p", "type": "progress", "x": 40, "y": 230, "w": 520, "h": 32, "radius": 16}]}, "wbrowser")
+    store.save(widget)
+    widget_render.render(widget, runtime.resolve(widget, widget["sample"])).save(str(tmp_path / "qt.png"))
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    wm.start_server("127.0.0.1", port)
+    try:
+        subprocess.run([browser, "--headless=new", f"--user-data-dir={tmp_path / 'profile'}", "--hide-scrollbars",
+                        "--force-device-scale-factor=1", "--default-background-color=00000000", "--window-size=600,300",
+                        "--virtual-time-budget=3000", f"--screenshot={tmp_path / 'web.png'}",
+                        f"http://127.0.0.1:{port}/w/wbrowser"], timeout=90, capture_output=True)
+    finally:
+        wm.stop_server()
+    qt, web = QImage(str(tmp_path / "qt.png")), QImage(str(tmp_path / "web.png"))
+    assert not web.isNull() and web.size() == qt.size()
+    differ = total = 0
+    for y in range(0, qt.height(), 2):
+        for x in range(0, qt.width(), 2):
+            a, b = qt.pixelColor(x, y), web.pixelColor(x, y)
+            total += 1
+            differ += (abs(a.red() - b.red()) + abs(a.green() - b.green()) + abs(a.blue() - b.blue())
+                       + abs(a.alpha() - b.alpha())) > 120
+    assert differ / total < 0.05, f"{100 * differ / total:.1f}% of the pixels differ"

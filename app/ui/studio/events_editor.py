@@ -1016,6 +1016,13 @@ class Inspector(QWidget):
             combo.set_items([(i18n.t(f"choice.{c}"), c) for c in prop.get("choices") or ()], value)
             combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData()))
             return combo
+        if kind == "widget":
+            from app.modules.widgets import store
+
+            combo = Combo()
+            combo.set_items([(w["name"] or w["id"], w["id"]) for w in store.list_widgets()], value or "")
+            combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData() or ""))
+            return combo
         if kind == "voice":
             from app.modules.tts import engines
 
@@ -1189,6 +1196,7 @@ class EventsEditor(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setWidget(self.inspector)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setMinimumWidth(240)
         splitter.addWidget(scroll)
         splitter.setSizes([230, 900, 280])
