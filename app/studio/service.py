@@ -76,6 +76,10 @@ class AvatarService:
 
         return slots.volume(self.slot_id)
 
+    def _shared_mouse(self):
+        """The app reports the mouse to the first avatar; the others follow the same mouse."""
+        return self._mouse if self.slot_id == 1 else service._mouse
+
     def _active_avatar(self) -> Optional[str]:
         profile = self._profile()
         return profile.get("avatar") if lm.is_advanced(profile) else None
@@ -115,8 +119,8 @@ class AvatarService:
                     volume=self._volume(),
                     keyboard=keyboard,
                     key_presses=presses,
-                    mouse_x=self._mouse[0],
-                    mouse_y=self._mouse[1],
+                    mouse_x=self._shared_mouse()[0],
+                    mouse_y=self._shared_mouse()[1],
                 ),
             )
             frame.pop("world", None)

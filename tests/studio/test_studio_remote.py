@@ -109,3 +109,10 @@ def test_each_slot_runs_its_own_avatar(data):
     sync_slots([1])
     assert service_for(2) is not second, "a stopped slot gets a fresh avatar next time"
     stop_all()
+
+
+def test_every_avatar_follows_the_mouse(data):
+    from app.studio.service import service, service_for
+
+    service.set_mouse(0.5, -0.25)
+    assert service_for(3)._shared_mouse() == (0.5, -0.25)
