@@ -121,6 +121,7 @@ def test_studio_tour_walks_every_page(application, qt_app):
 
     from app.ui.studio import tour, window as studio
 
+    sm.update_settings({"studio-tour-done": True})
     window = studio.open_studio(None, application.state)
     qt_app.processEvents()
     window.start_tour()

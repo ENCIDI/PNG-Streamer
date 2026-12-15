@@ -1,7 +1,8 @@
-"""Runs the active advanced avatar in a background thread at 60 fps.
+"""Runs each slot's advanced avatar in a background thread at 60 fps.
 
 The OBS widget, the control API, hotkeys and the in-app previews read frames
-from here; the Studio editor runs its own AvatarRuntime on the unsaved doc."""
+from here; the Studio editor runs its own AvatarRuntime on the unsaved doc.
+`service` is slot 1 (the app's active profiles); service_for() gives the others."""
 import copy
 import json
 import sys
@@ -22,7 +23,8 @@ _KEYBOARD_SOURCES = ("keyboard", "keyboard.press")
 
 
 class AvatarService:
-    def __init__(self) -> None:
+    def __init__(self, slot_id: int = 1) -> None:
+        self.slot_id = slot_id
         self._lock = threading.RLock()
         self._runtime: Optional[AvatarRuntime] = None
         self._avatar_id: Optional[str] = None
@@ -39,7 +41,7 @@ class AvatarService:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop.clear()
-        self._thread = threading.Thread(target=self._loop, name="avatar", daemon=True)
+        self._thread = threading.Thread(target=self._loop, name=f"avatar-{self.slot_id}", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
@@ -60,12 +62,26 @@ class AvatarService:
             last = started
             self._stop.wait(max(0.0, period - (time.perf_counter() - started)))
 
+    def _profile(self) -> Optional[Dict[str, Any]]:
+        if self.slot_id == 1:
+            return lm.get_active_image_profile()
+        from app.modules import slots
+
+        return slots.image_profile(self.slot_id)
+
+    def _volume(self) -> float:
+        if self.slot_id == 1:
+            return am.get_current_volume()
+        from app.modules import slots
+
+        return slots.volume(self.slot_id)
+
     def _active_avatar(self) -> Optional[str]:
-        profile = lm.get_active_image_profile()
+        profile = self._profile()
         return profile.get("avatar") if lm.is_advanced(profile) else None
 
     def _tick(self, dt: float) -> None:
-        profile = lm.get_active_image_profile()
+        profile = self._profile()
         avatar_id = profile.get("avatar") if lm.is_advanced(profile) else None
         with self._lock:
             if avatar_id is None:
@@ -96,7 +112,7 @@ class AvatarService:
             frame = runtime.step(
                 dt,
                 Inputs(
-                    volume=am.get_current_volume(),
+                    volume=self._volume(),
                     keyboard=keyboard,
                     key_presses=presses,
                     mouse_x=self._mouse[0],
@@ -182,4 +198,43 @@ class AvatarService:
             return [{**p, "value": values.get(p["id"])} for p in self._runtime.doc["params"]]
 
 
-service = AvatarService()
+service = AvatarService(1)
+_others: Dict[int, AvatarService] = {}
+_others_lock = threading.Lock()
+
+
+def service_for(slot_id: Any) -> AvatarService:
+    """The running avatar of a slot (started on first use)."""
+    try:
+        slot_id = int(slot_id)
+    except (TypeError, ValueError):
+        slot_id = 1
+    if slot_id == 1:
+        return service
+    with _others_lock:
+        found = _others.get(slot_id)
+        if found is None:
+            found = _others[slot_id] = AvatarService(slot_id)
+            if service._thread is not None:
+                found.start()
+        return found
+
+
+def sync_slots(enabled: List[int]) -> None:
+    """Run the avatars of these slots, stop the rest (slot 1 is always the main service)."""
+    with _others_lock:
+        for slot_id in list(_others):
+            if slot_id not in enabled:
+                _others.pop(slot_id).stop()
+    if service._thread is not None:
+        for slot_id in enabled:
+            if slot_id != 1:
+                service_for(slot_id).start()
+
+
+def stop_all() -> None:
+    service.stop()
+    with _others_lock:
+        for other in _others.values():
+            other.stop()
+        _others.clear()

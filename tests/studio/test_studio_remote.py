@@ -90,3 +90,22 @@ def test_chat_trigger_fires_the_avatar_from_a_chat_line(data, monkeypatch):
     assert fired == ["wave"]
     assert ct.triggers.log[0]["name"] == "Ann" and ct.triggers.log[0]["fired"]
     assert any(p["id"] == "wave" and p["manual"] for p in wm.panel_state()["params"]), "chat inputs can be pressed too"
+
+
+def test_each_slot_runs_its_own_avatar(data):
+    from app.modules import slots
+    from app.studio import convert
+    from app.studio.service import service, service_for, stop_all, sync_slots
+
+    avatar = convert.create_from_simple(sm.get_profile_by_id(1), "classic")
+    fox = sm.create_profile("Fox", {"mode": "advanced", "avatar": avatar})
+    slots.add("Fox", image=fox["id"])
+    second = service_for(2)
+    assert second is service_for(2) and second is not service and second.slot_id == 2
+    second._tick(16)
+    service._tick(16)
+    assert second.frame() is not None and second.avatar_id() == avatar
+    assert service.frame() is None, "slot 1 still shows the simple sample profile"
+    sync_slots([1])
+    assert service_for(2) is not second, "a stopped slot gets a fresh avatar next time"
+    stop_all()

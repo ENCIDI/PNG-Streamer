@@ -1,12 +1,13 @@
 import math
 import sys
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from app import paths
-from app.modules import logging_manager as logm
+from app.modules import audio_capture, logging_manager as logm
 
 _LOGGER = logm.get_logger(__name__)
 
@@ -55,21 +56,6 @@ class HostAPI:
     index: int
     name: str
 
-
-_lock = threading.Lock()
-_current_volume = 0.0
-current_volume = 0.0
-_noise_floor = 0.0
-_noise_suppression = False
-_noise_algorithm = "adaptive"
-_noise_threshold = 15.0
-_compressor_enabled = False
-_compressor_threshold = 60.0
-_compressor_ratio = 4.0
-_smoothed_volume = 0.0
-_stream = None
-_selected_device = None
-_monitor_error: Optional[str] = None
 
 NOISE_ALGORITHMS = ("adaptive", "fixed")
 _LINUX_PREFERRED = ("pipewire", "pulse", "default", "sysdefault")
@@ -144,77 +130,8 @@ def list_audio_devices(host_api_index: Optional[int] = None) -> List[AudioDevice
     return devices
 
 
-def set_noise_suppression(enabled: bool) -> None:
-    global _noise_suppression
-    with _lock:
-        _noise_suppression = enabled
-
-
-def set_noise_algorithm(name: str) -> None:
-    global _noise_algorithm
-    with _lock:
-        _noise_algorithm = name if name in NOISE_ALGORITHMS else "adaptive"
-
-
-def set_noise_threshold(value: float) -> None:
-    global _noise_threshold
-    with _lock:
-        _noise_threshold = max(0.0, min(float(value), 100.0))
-
-
-def set_compressor(enabled: bool) -> None:
-    global _compressor_enabled
-    with _lock:
-        _compressor_enabled = enabled
-
-
-def set_compressor_threshold(value: float) -> None:
-    global _compressor_threshold
-    with _lock:
-        _compressor_threshold = max(0.0, min(float(value), 100.0))
-
-
-def set_compressor_ratio(value: float) -> None:
-    global _compressor_ratio
-    with _lock:
-        _compressor_ratio = max(1.0, min(float(value), 20.0))
-
-
-def get_current_volume() -> float:
-    with _lock:
-        return _current_volume
-
-
-def _update_volume(level: float) -> None:
-    global _current_volume, current_volume
-    with _lock:
-        _current_volume = level
-        current_volume = level
-
-
-def _update_noise_floor(level: float) -> None:
-    global _noise_floor
-    if _noise_floor == 0.0:
-        _noise_floor = level
-        return
-
-    capped_level = min(level, _noise_floor + 8.0)
-    if capped_level < _noise_floor:
-        alpha = 0.7
-    elif capped_level > _noise_floor:
-        alpha = 0.97
-    else:
-        alpha = 0.9
-    _noise_floor = alpha * _noise_floor + (1 - alpha) * capped_level
-    _noise_floor = max(min(_noise_floor, 80.0), 0.0)
-
-
-def _apply_noise_gate(level: float) -> float:
-    threshold = _noise_floor + 6.0
-    if level <= threshold:
-        return 0.0
-    adjusted = (level - threshold) * 100.0 / max(100.0 - threshold, 1.0)
-    return max(min(adjusted, 100.0), 0.0)
+SOURCE_KINDS = ("mic", "system", "app", "tts")
+SILENCE_AFTER = 0.35
 
 
 def _apply_fixed_gate(level: float, threshold: float) -> float:
@@ -232,14 +149,18 @@ def _apply_compressor(level: float, threshold: float, ratio: float) -> float:
     return max(min(compressed, 100.0), 0.0)
 
 
-def _smooth_volume(target: float) -> float:
-    global _smoothed_volume
-    if target > _smoothed_volume:
-        alpha = 0.6
-    else:
-        alpha = 0.85
-    _smoothed_volume = alpha * _smoothed_volume + (1 - alpha) * target
-    return _smoothed_volume
+def _clamp(value: Any, low: float, high: float, default: float) -> float:
+    try:
+        return max(low, min(float(value), high))
+    except (TypeError, ValueError):
+        return default
+
+
+def level_of(block) -> float:
+    """Loudness of a block of samples on the app's 0..100 scale (-60 dB .. 0 dB)."""
+    rms = float(numpy.sqrt(numpy.mean(numpy.square(block)))) if block is not None and len(block) else 0.0
+    db = 20 * math.log10(max(rms, 1e-7))
+    return max(min((db + 60) / 60 * 100, 100), 0)
 
 
 def _open_input_stream(device: Optional[int], callback):
@@ -254,85 +175,229 @@ def _open_input_stream(device: Optional[int], callback):
     raise error
 
 
-def start_monitor(device_id: Optional[int] = None) -> None:
-    global _stream, _selected_device, _noise_floor, _smoothed_volume, _monitor_error
-    stop_monitor()
-    _selected_device = device_id
-    _noise_floor = 0.0
-    _smoothed_volume = 0.0
-    _monitor_error = None
-    if sounddevice is None or numpy is None:
-        _monitor_error = "unavailable"
-        _update_volume(0.0)
-        return
-
-    def callback(indata, frames, time, status):
-        if status:
-            return
-        rms = numpy.sqrt(numpy.mean(numpy.square(indata)))
-        rms_value = float(rms)
-        if rms_value <= 1e-7:
-            rms_value = 1e-7
-        db = 20 * math.log10(rms_value)
-        level = max(min((db + 60) / 60 * 100, 100), 0)
-        if _noise_suppression:
-            if _noise_algorithm == "fixed":
-                level = _apply_fixed_gate(level, _noise_threshold)
-            else:
-                _update_noise_floor(level)
-                level = _apply_noise_gate(level)
-        if _compressor_enabled:
-            level = _apply_compressor(level, _compressor_threshold, _compressor_ratio)
-        _update_volume(_smooth_volume(level))
-
-    actual_device = device_id
-    if device_id is not None:
-        try:
-            info = sounddevice.query_devices(device_id)
-            if info.get("max_input_channels", 0) == 0 and info.get("max_output_channels", 0) > 0:
-                name = info.get("name")
-                api = info.get("hostapi")
-                for i, other in enumerate(sounddevice.query_devices()):
-                    if other.get("hostapi") == api and other.get("max_input_channels", 0) > 0:
-                        if name in other.get("name") or "Loopback" in other.get("name"):
-                            actual_device = i
-                            break
-        except Exception:
-            pass
-
+def _output_only(device_id: Optional[int]) -> Optional[str]:
+    """Name of an output device picked as a microphone in older versions, else None."""
+    if device_id is None or sounddevice is None:
+        return None
     try:
-        _stream = _open_input_stream(actual_device, callback)
+        info = sounddevice.query_devices(device_id)
     except Exception:
-        _LOGGER.exception("Failed to open input device %s", actual_device)
-        _stream = None
-        if actual_device is not None:
+        return None
+    if info.get("max_input_channels", 0) == 0 and info.get("max_output_channels", 0) > 0:
+        return info.get("name")
+    return None
+
+
+class AudioSource:
+    """One sound input: a microphone, the system output, one program, or the TTS voice.
+    Captures push blocks of samples into feed(); volume() is the processed level."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self._lock = threading.Lock()
+        self._volume = 0.0
+        self._noise_floor = 0.0
+        self._smoothed = 0.0
+        self._last_block = 0.0
+        self.noise_suppression = False
+        self.noise_algorithm = "adaptive"
+        self.noise_threshold = 15.0
+        self.compressor_enabled = False
+        self.compressor_threshold = 60.0
+        self.compressor_ratio = 4.0
+        self.kind = "mic"
+        self.device: Optional[int] = None
+        self.target = ""
+        self.error: Optional[str] = None
+        self._capture = None
+
+    def configure(self, profile: Dict[str, Any]) -> None:
+        with self._lock:
+            self.noise_suppression = bool(profile.get("unnoised", False))
+            algorithm = profile.get("noise-algorithm", "adaptive")
+            self.noise_algorithm = algorithm if algorithm in NOISE_ALGORITHMS else "adaptive"
+            self.noise_threshold = _clamp(profile.get("noise-threshold", 15.0), 0.0, 100.0, 15.0)
+            self.compressor_enabled = bool(profile.get("compressor-enabled", False))
+            self.compressor_threshold = _clamp(profile.get("compressor-threshold", 60.0), 0.0, 100.0, 60.0)
+            self.compressor_ratio = _clamp(profile.get("compressor-ratio", 4.0), 1.0, 20.0, 4.0)
+
+    def feed(self, block) -> None:
+        level = level_of(block)
+        with self._lock:
+            if self.noise_suppression:
+                if self.noise_algorithm == "fixed":
+                    level = _apply_fixed_gate(level, self.noise_threshold)
+                else:
+                    self._update_noise_floor(level)
+                    level = _apply_fixed_gate(level, self._noise_floor + 6.0)
+            if self.compressor_enabled:
+                level = _apply_compressor(level, self.compressor_threshold, self.compressor_ratio)
+            alpha = 0.6 if level > self._smoothed else 0.85
+            self._smoothed = alpha * self._smoothed + (1 - alpha) * level
+            self._volume = self._smoothed
+            self._last_block = time.monotonic()
+
+    def _update_noise_floor(self, level: float) -> None:
+        if self._noise_floor == 0.0:
+            self._noise_floor = level
+            return
+        capped = min(level, self._noise_floor + 8.0)
+        alpha = 0.7 if capped < self._noise_floor else (0.97 if capped > self._noise_floor else 0.9)
+        self._noise_floor = max(min(alpha * self._noise_floor + (1 - alpha) * capped, 80.0), 0.0)
+
+    def volume(self) -> float:
+        with self._lock:
+            if self.kind != "mic" and self._last_block and time.monotonic() - self._last_block > SILENCE_AFTER:
+                self._smoothed = 0.0
+                self._volume = 0.0
+            return self._volume
+
+    def set_volume(self, level: float) -> None:
+        with self._lock:
+            self._volume = level
+            self._smoothed = level
+            self._last_block = time.monotonic()
+
+    def start(self, kind: str = "mic", device: Optional[int] = None, target: str = "") -> None:
+        self.stop()
+        with self._lock:
+            self.kind = kind if kind in SOURCE_KINDS else "mic"
+            self.device = device
+            self.target = target or ""
+            self.error = None
+            self._noise_floor = 0.0
+            self._smoothed = 0.0
+            self._volume = 0.0
+            self._last_block = 0.0
+        if self.kind == "tts":
+            return
+        if self.kind == "mic":
+            legacy_output = _output_only(device)
+            if legacy_output is None or not audio_capture.supported()["system"]:
+                self._start_mic(device)
+                return
+            self.kind, self.target = "system", legacy_output
+        if numpy is None:
+            self.error = "unavailable"
+            return
+        try:
+            if self.kind == "system":
+                self._capture = audio_capture.open_system(self.target, self.feed)
+            else:
+                self._capture = audio_capture.open_app(self.target, self.feed)
+        except Exception as error:
+            _LOGGER.warning("Audio source %s (%s %s) failed: %s", self.name, self.kind, self.target, error)
+            self._capture = None
+            self.error = "failed"
+
+    def _start_mic(self, device_id: Optional[int]) -> None:
+        if sounddevice is None or numpy is None:
+            self.error = "unavailable"
+            return
+
+        def callback(indata, frames, time_info, status):
+            if not status:
+                self.feed(indata)
+
+        try:
+            self._capture = _open_input_stream(device_id, callback)
+        except Exception:
+            _LOGGER.exception("Failed to open input device %s", device_id)
+            self._capture = None
+            if device_id is not None:
+                try:
+                    self._capture = _open_input_stream(None, callback)
+                    self.error = "fallback"
+                except Exception:
+                    _LOGGER.exception("Failed to open default input device")
+                    self._capture = None
+            if self._capture is None:
+                self.error = "failed"
+
+    def status(self) -> Optional[str]:
+        capture = self._capture
+        if self.error is None and capture is not None and getattr(capture, "waiting", False):
+            return "waiting"
+        return self.error
+
+    def stop(self) -> None:
+        capture, self._capture = self._capture, None
+        if capture is not None:
             try:
-                _stream = _open_input_stream(None, callback)
-                _monitor_error = "fallback"
+                capture.stop()
+                if hasattr(capture, "close"):
+                    capture.close()
             except Exception:
-                _LOGGER.exception("Failed to open default input device")
-                _stream = None
-        if _stream is None:
-            _monitor_error = "failed"
-            _update_volume(0.0)
+                _LOGGER.exception("Failed to close audio source %s", self.name)
+        with self._lock:
+            self._volume = 0.0
+            self._smoothed = 0.0
+
+
+def source_spec(profile: Dict[str, Any]) -> Tuple[str, Optional[int], str]:
+    """(kind, microphone device, target) of a sound profile."""
+    kind = profile.get("source", "mic")
+    kind = kind if kind in SOURCE_KINDS else "mic"
+    if kind == "system":
+        return kind, None, str(profile.get("output-device") or "")
+    if kind == "app":
+        return kind, None, str(profile.get("app") or "")
+    return kind, profile.get("microphone"), ""
+
+
+main = AudioSource("main")
+
+
+def get_current_volume() -> float:
+    return main.volume()
+
+
+def set_noise_suppression(enabled: bool) -> None:
+    main.noise_suppression = bool(enabled)
+
+
+def set_noise_algorithm(name: str) -> None:
+    main.noise_algorithm = name if name in NOISE_ALGORITHMS else "adaptive"
+
+
+def set_noise_threshold(value: float) -> None:
+    main.noise_threshold = _clamp(value, 0.0, 100.0, 15.0)
+
+
+def set_compressor(enabled: bool) -> None:
+    main.compressor_enabled = bool(enabled)
+
+
+def set_compressor_threshold(value: float) -> None:
+    main.compressor_threshold = _clamp(value, 0.0, 100.0, 60.0)
+
+
+def set_compressor_ratio(value: float) -> None:
+    main.compressor_ratio = _clamp(value, 1.0, 20.0, 4.0)
+
+
+def start_monitor(device_id: Optional[int] = None) -> None:
+    main.start("mic", device_id)
+
+
+def start_source(profile: Dict[str, Any]) -> None:
+    kind, device, target = source_spec(profile)
+    if kind == "mic":
+        start_monitor(device)
+    else:
+        main.start(kind, device, target)
 
 
 def stop_monitor() -> None:
-    global _stream
-    if _stream is not None:
-        try:
-            _stream.stop()
-            _stream.close()
-        except Exception:
-            _LOGGER.exception("Failed to close input stream")
-        _stream = None
+    main.stop()
 
 
 def get_monitor_error() -> Optional[str]:
-    """None when the selected device works, "fallback" when the default device is used
-    instead, "failed"/"unavailable" when there is no input at all."""
-    return _monitor_error
+    """None when the source works, "fallback" when the default microphone is used instead,
+    "waiting" while the chosen program is not running, "failed"/"unavailable" when there is
+    no input at all."""
+    return main.status()
 
 
 def get_selected_device() -> Optional[int]:
-    return _selected_device
+    return main.device

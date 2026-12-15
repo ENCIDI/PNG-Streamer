@@ -10,9 +10,7 @@ from app.modules import audio_manager as am, storage_manager as sm
 
 
 _BLINK_LOCK = threading.Lock()
-_BLINK_SIGNATURE: Optional[Tuple[Any, int, int, int]] = None
-_BLINK_NEXT_AT = 0.0
-_BLINK_UNTIL = 0.0
+_BLINKS: Dict[Any, Dict[str, Any]] = {}
 
 _STATE_LOCK = threading.RLock()
 _REVISION = 0
@@ -132,7 +130,7 @@ def apply_sound_profile(profile: Dict[str, Any]) -> None:
     am.set_compressor(bool(profile.get("compressor-enabled", False)))
     am.set_compressor_threshold(profile.get("compressor-threshold", 60.0))
     am.set_compressor_ratio(profile.get("compressor-ratio", 4.0))
-    am.start_monitor(profile.get("microphone"))
+    am.start_source(profile)
 
 
 def activate_sound_profile(profile_id: int) -> None:
@@ -275,23 +273,21 @@ def _blink_settings(profile: Dict[str, Any]) -> Tuple[int, int, int]:
     return min_ms, max_ms, duration_ms
 
 
-def _should_blink(profile: Dict[str, Any]) -> bool:
-    global _BLINK_SIGNATURE, _BLINK_NEXT_AT, _BLINK_UNTIL
+def _should_blink(profile: Dict[str, Any], slot: Any = 1) -> bool:
+    """Each slot blinks on its own timer, even when two slots show the same profile."""
     min_ms, max_ms, duration_ms = _blink_settings(profile)
     if min_ms <= 0 or max_ms <= 0 or duration_ms <= 0:
         return False
     signature = (profile.get("id"), min_ms, max_ms, duration_ms)
     now = time.monotonic()
     with _BLINK_LOCK:
-        if signature != _BLINK_SIGNATURE:
-            _BLINK_SIGNATURE = signature
-            _BLINK_UNTIL = 0.0
-            _BLINK_NEXT_AT = now + random.uniform(min_ms, max_ms) / 1000.0
-        if now < _BLINK_UNTIL:
+        timer = _BLINKS.setdefault(slot, {"signature": None, "next": 0.0, "until": 0.0})
+        if signature != timer["signature"]:
+            timer.update(signature=signature, until=0.0, next=now + random.uniform(min_ms, max_ms) / 1000.0)
+        if now < timer["until"]:
             return True
-        if now >= _BLINK_NEXT_AT:
-            _BLINK_UNTIL = now + duration_ms / 1000.0
-            _BLINK_NEXT_AT = now + random.uniform(min_ms, max_ms) / 1000.0
+        if now >= timer["next"]:
+            timer.update(until=now + duration_ms / 1000.0, next=now + random.uniform(min_ms, max_ms) / 1000.0)
             return True
     return False
 
@@ -306,10 +302,17 @@ def _pick_blink_image(profile: Dict[str, Any], image_id: Optional[int]) -> Optio
     return resolve_image_path(path_value)
 
 
-def compute_state(volume: Optional[float] = None, profile: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def compute_state(volume: Optional[float] = None, profile: Optional[Dict[str, Any]] = None, slot: Any = 1) -> Dict[str, Any]:
     """What a simple profile shows right now; used by the preview and the OBS widget."""
     profile = profile if profile is not None else get_active_image_profile()
-    current_volume = am.get_current_volume() if volume is None else volume
+    if volume is not None:
+        current_volume = volume
+    elif slot == 1:
+        current_volume = am.get_current_volume()
+    else:
+        from app.modules import slots
+
+        current_volume = slots.volume(slot)
     state: Dict[str, Any] = {
         "profile": profile.get("id") if profile else None,
         "frame": None,
@@ -334,7 +337,7 @@ def compute_state(volume: Optional[float] = None, profile: Optional[Dict[str, An
         shake=max(0, int(selected.get("shake-level", 0) or 0)),
         speaking=index > 0,
     )
-    if _should_blink(profile):
+    if _should_blink(profile, slot):
         blink = _normalize_blink_images(profile.get("blink-images", [])).get(selected.get("id"))
         if blink and resolve_image_path(blink) is not None:
             state["image"] = blink

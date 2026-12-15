@@ -19,6 +19,9 @@ Binary builds bundle the following components.
 | AnyIO | MIT | https://github.com/agronholm/anyio |
 | h11 | MIT | https://github.com/python-hyper/h11 |
 | CFFI | MIT-0 | https://github.com/python-cffi/cffi |
+| comtypes (Windows) | MIT | https://github.com/enthought/comtypes |
+| pycaw (Windows) | MIT | https://github.com/AndreMiras/pycaw |
+| psutil (Windows) | BSD-3-Clause | https://github.com/giampaolo/psutil |
 
 ## Qt under the LGPL
 

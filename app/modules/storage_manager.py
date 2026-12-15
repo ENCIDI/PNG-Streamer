@@ -63,6 +63,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "chat-7tv": True,
         "chat-hidden-users": "nightbot, streamelements, moobot, fossabot, streamlabs",
         "panel-layout": None,
+        "slots": [],
         "studio-last-scene": "",
         "studio-page": "media",
         "studio-layout": None,
@@ -132,6 +133,9 @@ SOUND_PROFILE_TEMPLATE: Dict[str, Any] = {
     "compressor-threshold": 60.0,
     "compressor-ratio": 4.0,
     "effects": [],
+    "source": "mic",
+    "output-device": "",
+    "app": "",
 }
 
 DEFAULT_SOUND_PROFILES: Dict[str, Any] = {
@@ -375,6 +379,13 @@ def data_revision() -> Tuple[int, int]:
         except OSError:
             revision.append(0)
     return tuple(revision)
+
+
+def sound_revision() -> int:
+    try:
+        return _sound_profiles_path().stat().st_mtime_ns
+    except OSError:
+        return 0
 
 
 def _with_template(items: Any, template: Dict[str, Any]) -> List[Dict[str, Any]]:

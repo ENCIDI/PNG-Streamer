@@ -6,3 +6,6 @@ websockets
 certifi
 segno
 PySide6-Essentials==6.12.0
+comtypes; sys_platform == "win32"
+pycaw; sys_platform == "win32"
+psutil; sys_platform == "win32"

@@ -48,9 +48,18 @@ class _NoStudio:
 
 if features.STUDIO:
     from app.studio import chat_triggers
-    from app.studio.service import service
+    from app.studio.service import service, service_for, stop_all, sync_slots
 else:
     service = _NoStudio()
+
+    def service_for(slot_id: Any) -> _NoStudio:
+        return service
+
+    def sync_slots(enabled: List[int]) -> None:
+        pass
+
+    def stop_all() -> None:
+        pass
 
 
 def bound_params(profile: Optional[Dict[str, Any]]) -> list:

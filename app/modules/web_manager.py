@@ -17,7 +17,8 @@ from app.modules.events.bus import bus
 from app.modules.events.event import make_event
 from app.modules.twitch_chat import chat as twitch_chat
 from app.modules.output import normalize_output
-from app.modules.studio_bridge import service as avatar_service
+from app.modules import slots
+from app.modules.studio_bridge import service as avatar_service, service_for as avatar_service_for
 from app.version import __version__
 
 _LOGGER = logm.get_logger(__name__)
@@ -312,6 +313,29 @@ def widget_page() -> str:
     return _WIDGET_HTML
 
 
+@_APP.get("/widget/{slot_id}", response_class=HTMLResponse)
+def widget_slot_page(slot_id: int) -> Response:
+    if slots.get(slot_id) is None:
+        return Response(status_code=404)
+    return HTMLResponse(_WIDGET_HTML)
+
+
+def _slot_of(request: Any) -> Optional[int]:
+    """?slot=N of a request; None when it names no slot."""
+    raw = request.query_params.get("slot")
+    if raw is None:
+        return slots.MAIN
+    try:
+        slot_id = int(raw)
+    except ValueError:
+        return None
+    return slot_id if slots.get(slot_id) is not None else None
+
+
+def _slot_profile(slot_id: int) -> Optional[Dict[str, Any]]:
+    return lm.get_active_image_profile() if slot_id == slots.MAIN else slots.image_profile(slot_id)
+
+
 def _output(profile: Dict[str, Any]) -> Dict[str, Any]:
     return normalize_output(profile.get("output"))
 
@@ -359,12 +383,17 @@ async def widget_socket(websocket: WebSocket) -> None:
     if not _socket_allowed(websocket):
         await websocket.close(code=4403)
         return
+    slot_id = _slot_of(websocket)
+    if slot_id is None:
+        await websocket.close(code=4404)
+        return
+    service = avatar_service_for(slot_id)
     await websocket.accept()
     feed = _Feed(websocket)
     last_revision = None
     try:
         while feed.open:
-            profile = lm.get_active_image_profile() or {}
+            profile = _slot_profile(slot_id) or {}
             advanced = lm.is_advanced(profile)
             avatar_id = profile.get("avatar") if advanced else None
             revision = (sm.data_revision(), profile.get("id"), _scene_revision(avatar_id))
@@ -376,12 +405,12 @@ async def widget_socket(websocket: WebSocket) -> None:
                     await feed.send(message)
                 last_revision = revision
             if advanced:
-                frame = avatar_service.frame()
+                frame = service.frame()
                 if frame is not None:
                     await feed.send({"type": "frame", "t": frame["t"], "items": frame["items"]})
                 await feed.wait(1 / _AVATAR_FPS)
             else:
-                await feed.send({"type": "state", **lm.compute_state(profile=profile)})
+                await feed.send({"type": "state", **lm.compute_state(profile=profile, slot=slot_id)})
                 await feed.wait(1 / _SIMPLE_FPS)
     except _FEED_ERRORS:
         pass
@@ -459,25 +488,35 @@ def _brief(item: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return {"id": item.get("id"), "name": item.get("name")} if item else None
 
 
-def _announce(request: Request, kind: str, target: Any, value: Any = None) -> None:
+def _announce(request: Request, kind: str, target: Any, value: Any = None, slot_id: int = 1) -> None:
     """Remote presses go on the event bus too, so the event canvas can react to them."""
     from_panel = request.headers.get("x-pngs-source") == "panel"
-    data = {"kind": kind, "target": str(target)}
+    data = {"kind": kind, "target": str(target), "slot": slot_id}
     if value is not None:
         data["value"] = value
     bus.publish(make_event("panel" if from_panel else "api", "panel.button" if from_panel else "api.call", data=data))
 
 
+_NO_SLOT = "slot not found"
+
+
 @_APP.get("/api/status")
-def api_status() -> dict:
-    profile = lm.get_active_image_profile()
-    state = lm.compute_state(profile=profile)
+def api_status(request: Request):
+    slot_id = _slot_of(request)
+    if slot_id is None:
+        return _error(_NO_SLOT)
+    profile = _slot_profile(slot_id)
+    state = lm.compute_state(profile=profile, slot=slot_id)
+    sound = lm.get_active_sound_profile() if slot_id == slots.MAIN else slots.sound_profile(slot_id)
     return _ok(
         version=__version__,
+        slot=slot_id,
         profile={**_brief(profile), "mode": profile.get("mode")} if profile else None,
-        sound_profile=_brief(lm.get_active_sound_profile()),
+        sound_profile=_brief(sound),
         volume=state["volume"],
-        avatar=avatar_service.debug(),
+        avatar=avatar_service_for(slot_id).debug(),
+        slots=[{"id": s["id"], "name": s["name"], "enabled": s["enabled"], "image_profile": s["image-profile"],
+                "sound_profile": s["sound-profile"]} for s in slots.list_slots()],
     )
 
 
@@ -503,21 +542,28 @@ async def api_param(key: str, request: Request):
             value = body.get("value") if isinstance(body, dict) else None
         except Exception:
             value = None
-    if lm.get_active_image_profile() is None or not lm.is_advanced(lm.get_active_image_profile()):
+    slot_id = _slot_of(request)
+    if slot_id is None:
+        return _error(_NO_SLOT)
+    if not lm.is_advanced(_slot_profile(slot_id)):
         return _error("the active profile is not a Studio avatar", 409)
-    done = avatar_service.fire(key) if value is None else avatar_service.set_param(key, value)
+    service = avatar_service_for(slot_id)
+    done = service.fire(key) if value is None else service.set_param(key, value)
     if done:
-        _announce(request, "param", key, value)
+        _announce(request, "param", key, value, slot_id)
     return _ok(param=key) if done else _error("parameter not found")
 
 
 @_APP.api_route("/api/sequence/{key}", methods=["GET", "POST"])
 def api_sequence(key: str, request: Request):
-    if not lm.is_advanced(lm.get_active_image_profile()):
+    slot_id = _slot_of(request)
+    if slot_id is None:
+        return _error(_NO_SLOT)
+    if not lm.is_advanced(_slot_profile(slot_id)):
         return _error("the active profile is not a Studio avatar", 409)
-    if not avatar_service.play_sequence(key):
+    if not avatar_service_for(slot_id).play_sequence(key):
         return _error("sequence not found")
-    _announce(request, "sequence", key)
+    _announce(request, "sequence", key, slot_id=slot_id)
     return _ok(sequence=key)
 
 
@@ -542,22 +588,31 @@ async def api_event(name: str, request: Request):
 
 
 @_APP.get("/api/state")
-def api_state():
-    debug = avatar_service.debug()
+def api_state(request: Request):
+    slot_id = _slot_of(request)
+    if slot_id is None:
+        return _error(_NO_SLOT)
+    debug = avatar_service_for(slot_id).debug() if lm.is_advanced(_slot_profile(slot_id)) else None
     return _ok(**debug) if debug is not None else _error("the active profile is not a Studio avatar", 409)
 
 
 @_APP.api_route("/api/profile/{key}", methods=["GET", "POST"])
 def api_set_profile(key: str, request: Request):
+    slot_id = _slot_of(request)
+    if slot_id is None:
+        return _error(_NO_SLOT)
     profile = lm.find_image_profile(key)
-    if profile is None or not lm.activate_image_profile(profile["id"]):
+    if profile is None or not slots.set_profiles(slot_id, image=profile["id"]):
         return _error("profile not found")
-    _announce(request, "profile", profile["id"])
-    return _ok(profile=_brief(profile))
+    _announce(request, "profile", profile["id"], slot_id=slot_id)
+    return _ok(profile=_brief(profile), slot=slot_id)
 
 
 @_APP.api_route("/api/sound-profile/{key}", methods=["GET", "POST"])
 def api_set_sound_profile(key: str, request: Request):
+    slot_id = _slot_of(request)
+    if slot_id is None:
+        return _error(_NO_SLOT)
     text = key.strip()
     profiles = sm.list_sound_profiles()
     profile = next((p for p in profiles if str(p.get("id")) == text), None) or next(
@@ -565,10 +620,10 @@ def api_set_sound_profile(key: str, request: Request):
     )
     if profile is None:
         return _error("sound profile not found")
-    lm.activate_sound_profile(profile["id"])
+    slots.set_profiles(slot_id, sound=profile["id"])
     lm.notify_changed()
-    _announce(request, "sound", profile["id"])
-    return _ok(sound_profile=_brief(profile))
+    _announce(request, "sound", profile["id"], slot_id=slot_id)
+    return _ok(sound_profile=_brief(profile), slot=slot_id)
 
 
 _WIDGET_HTML = """<!doctype html>
@@ -750,7 +805,8 @@ _WIDGET_HTML = """<!doctype html>
       }
 
       function connect() {
-        const ws = new WebSocket(`ws://${location.host}/ws`);
+        const slot = Number(location.pathname.split("/")[2]) || 1;
+        const ws = new WebSocket(`ws://${location.host}/ws?slot=${slot}`);
         ws.onmessage = (event) => {
           const message = JSON.parse(event.data);
           if (message.output) output = message.output;

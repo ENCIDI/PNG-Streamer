@@ -17,7 +17,8 @@ from app.modules import (
 )
 from app.modules.events.bus import bus
 from app.modules.events.event import make_event
-from app.modules.studio_bridge import service as avatar_service
+from app.modules import slots
+from app.modules.studio_bridge import service as avatar_service, stop_all as stop_all_avatars
 from app.ui import i18n, linux_setup, theme
 from app.ui.hotkeys import HotkeyManager
 from app.ui.main_window import MainWindow, app_icon
@@ -78,6 +79,7 @@ class Application:
         self.hotkeys.triggered.connect(self.state.fire_param)
         self.state.profiles_changed.connect(self.hotkeys.reload)
         avatar_service.start()
+        slots.sync()
         self.window = MainWindow(self.state, self.updater, self.hotkeys)
         self.window.screens[-1].wizard_requested.connect(self.run_onboarding)
         if features.STUDIO:
@@ -184,7 +186,8 @@ class Application:
         chat.stop()
         self.hotkeys.stop()
         bus.stop()
-        avatar_service.stop()
+        stop_all_avatars()
+        slots.audio.stop()
         wm.stop_server()
         am.stop_monitor()
         if self.tray is not None:
@@ -201,6 +204,16 @@ def _self_test_tls() -> bool:
         um._ssl_context()
     except Exception:
         logm.get_logger(__name__).exception("Self-test: no usable CA certificates")
+        return False
+    return True
+
+
+def _self_test_capture() -> bool:
+    """A Windows build must carry what capturing program and system sound needs."""
+    from app.modules import audio_capture
+
+    if sys.platform == "win32" and paths.is_frozen() and not audio_capture.supported()["system"]:
+        logm.get_logger(__name__).error("Self-test: sound capture is missing from the build")
         return False
     return True
 
@@ -304,7 +317,8 @@ def run(argv: Optional[List[str]] = None) -> int:
             for index in range(len(application.window.screens)):
                 application.window.show_page(index)
                 qt_app.processEvents()
-            ok = _self_test_server(application.state) and _self_test_tls() and _self_test_studio(application.state)
+            ok = (_self_test_server(application.state) and _self_test_tls() and _self_test_capture()
+                  and _self_test_studio(application.state))
             logger.info("Self-test %s", "passed" if ok else "FAILED")
             application.quit(confirm=False)
             if not ok:
