@@ -354,3 +354,83 @@ def test_chat_appearance_settings(application, qt_app, monkeypatch):
     assert chat_style.style(settings()) == chat_style.style({**settings(), **chat_style.DEFAULTS}), "Reset brings back the look"
     assert settings()["chat-hide-links"] is True, "but keeps the filters"
     assert look.direction.value() == "up" and look.text_color.color() == "#FFFFFF"
+
+
+def test_launch_screen_works_on_each_avatar(application, qt_app, monkeypatch):
+    from app.modules import slots
+    from app.ui.screens.launch import LaunchScreen
+
+    monkeypatch.setattr(am.AudioSource, "start", lambda self, kind="mic", device=None, target="": None)
+    window = application.window
+    index = next(i for i, s in enumerate(window.screens) if isinstance(s, LaunchScreen))
+    window.show_page(index)
+    screen = window.screens[index]
+    assert list(screen.slot_bar.buttons) == [1] and not screen.slot_off.isVisible()
+    fox = sm.create_profile("Fox", {})
+    screen.slot_bar._add()
+    qt_app.processEvents()
+    assert screen.slot_id == 2 and list(screen.slot_bar.buttons) == [1, 2]
+    screen.image_combo.setCurrentIndex(screen.image_combo.findData(fox["id"]))
+    assert slots.get(2)["image-profile"] == fox["id"] and lm.active_image_profile_id() == 1, "only the second avatar"
+    application.state.start_server(_free_port())
+    assert screen.url.text().endswith("/widget/2")
+    application.state.update_slot(2, enabled=False)
+    qt_app.processEvents()
+    assert screen.slot_off.text() == i18n.t("slots.off_hint")
+    screen.slot_bar.choose(1)
+    assert screen.url.text().endswith("/widget") and screen.image_combo.currentData() == 1
+    monkeypatch.setattr(dialogs, "confirm", lambda *a, **k: True)
+    monkeypatch.setattr("app.ui.screens.launch.confirm", lambda *a, **k: True)
+    screen.slot_bar.choose(2)
+    screen.slot_bar._remove(slots.get(2))
+    qt_app.processEvents()
+    assert slots.get(2) is None and screen.slot_id == 1 and list(screen.slot_bar.buttons) == [1]
+
+
+def test_sound_screen_picks_a_source(application, qt_app, monkeypatch):
+    from app.modules import audio_capture
+    from app.ui.screens.sound import SoundScreen
+
+    started = []
+    monkeypatch.setattr(audio_capture, "supported", lambda: {"system": True, "app": True})
+    monkeypatch.setattr(audio_capture, "list_apps", lambda: [{"app": "Discord.exe", "name": "Discord"}])
+    monkeypatch.setattr(audio_capture, "list_outputs", lambda: [{"id": "x", "name": "Speakers"}])
+    monkeypatch.setattr(am.AudioSource, "start", lambda self, kind="mic", device=None, target="": started.append((kind, target)))
+    window = application.window
+    index = next(i for i, s in enumerate(window.screens) if isinstance(s, SoundScreen))
+    window.show_page(index)
+    screen = window.screens[index]
+    assert screen.mic_box.isVisible() and not screen.target_box.isVisible()
+    screen.source_switch._choose("app")
+    assert screen.target_box.isVisible() and screen.target_combo.currentData() == "Discord.exe"
+    assert started[-1] == ("app", "Discord.exe"), "the live level follows the choice at once"
+    data = screen.editor_data()
+    assert data["source"] == "app" and data["app"] == "Discord.exe"
+    screen.source_switch._choose("system")
+    assert screen.target_combo.currentData() == "" and "Speakers" in [screen.target_combo.itemText(i) for i in range(screen.target_combo.count())]
+    screen.source_switch._choose("app")
+    assert screen.target_combo.currentData() == "Discord.exe", "each source keeps its own choice"
+    monkeypatch.setattr(audio_capture, "supported", lambda: {"system": True, "app": False})
+    screen._fill_targets()
+    assert not screen.target_combo.isEnabled() and screen.target_hint.text() == i18n.t("source.unsupported_app")
+
+
+def test_panel_widgets_follow_their_avatar(application, qt_app):
+    from app.modules import panel_layout as pl, slots
+
+    fox = sm.create_profile("Fox", {})
+    slots.add("Friend", image=fox["id"])
+    layout = {"pages": [{"cols": 4, "items": [
+        {"type": "profiles", "x": 0, "y": 0, "slot": 2},
+        {"type": "avatar", "x": 0, "y": 1, "slot": 2},
+        {"type": "button", "action": "profile", "target": 1, "x": 0, "y": 3, "slot": 2},
+        {"type": "sounds", "x": 0, "y": 4, "slot": 5},
+    ]}]}
+    sm.update_settings({"panel-layout": layout})
+    state = wm.panel_state()
+    widgets = state["pages"][0]["widgets"]
+    assert [(w["kind"], w.get("slot")) for w in widgets] == [("chips", 2), ("avatar", 2), ("button", 2)], \
+        "a widget of a removed avatar disappears"
+    assert widgets[0]["title"].endswith("· Friend")
+    assert {s["id"]: s["profile"] for s in state["slots"]} == {1: 1, 2: fox["id"]}
+    assert pl.normalize_item({"type": "avatar", "slot": "99"}, 4)["slot"] == pl.MAX_SLOT

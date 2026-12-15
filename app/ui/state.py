@@ -10,9 +10,9 @@ from app.modules import (
     storage_manager as sm,
     web_manager as wm,
 )
-from app.modules import lan
+from app.modules import lan, slots
 from app.modules.twitch_chat import chat as twitch_chat
-from app.modules.studio_bridge import service as avatar_service
+from app.modules.studio_bridge import service as avatar_service, service_for
 from app.ui import i18n
 
 _LOGGER = logm.get_logger(__name__)
@@ -88,7 +88,7 @@ class AppState(QObject):
 
     def _read_active_ids(self) -> tuple:
         settings = self.settings()
-        return settings.get("active-image-profile-id"), settings.get("active-sound-profile-id")
+        return settings.get("active-image-profile-id"), settings.get("active-sound-profile-id"), repr(settings.get("slots"))
 
     @property
     def volume(self) -> float:
@@ -112,8 +112,52 @@ class AppState(QObject):
     def server_running(self) -> bool:
         return wm.is_running()
 
-    def widget_url(self) -> str:
-        return f"http://{HOST}:{self.port()}/widget"
+    def widget_url(self, slot_id: int = slots.MAIN) -> str:
+        suffix = "" if slot_id == slots.MAIN else f"/{slot_id}"
+        return f"http://{HOST}:{self.port()}/widget{suffix}"
+
+    def slot_list(self) -> List[Dict[str, Any]]:
+        return slots.list_slots()
+
+    def add_slot(self) -> Optional[Dict[str, Any]]:
+        slot = slots.add()
+        self._slots_changed()
+        return slot
+
+    def remove_slot(self, slot_id: int) -> None:
+        slots.remove(slot_id)
+        self._slots_changed()
+
+    def update_slot(self, slot_id: int, name: Optional[str] = None, enabled: Optional[bool] = None) -> None:
+        slots.update(slot_id, name=name, enabled=enabled)
+        self._slots_changed()
+
+    def set_slot_profiles(self, slot_id: int, image: Optional[int] = None, sound: Optional[int] = None) -> None:
+        if slot_id == slots.MAIN:
+            if image is not None:
+                self.set_active_image_profile(image)
+            if sound is not None:
+                self.set_active_sound_profile(sound)
+            return
+        slots.set_profiles(slot_id, image=image, sound=sound)
+        self._slots_changed()
+        self.avatar_changed.emit()
+
+    def slot_image_profile(self, slot_id: int) -> Optional[Dict[str, Any]]:
+        return self.active_image_profile() if slot_id == slots.MAIN else slots.image_profile(slot_id)
+
+    def slot_sound_profile(self, slot_id: int) -> Optional[Dict[str, Any]]:
+        return self.active_sound_profile() if slot_id == slots.MAIN else slots.sound_profile(slot_id)
+
+    def slot_volume(self, slot_id: int) -> float:
+        return self._volume if slot_id == slots.MAIN else slots.volume(slot_id)
+
+    def slot_error(self, slot_id: int) -> Optional[str]:
+        return self._mic_error if slot_id == slots.MAIN else slots.audio.source(slot_id).status()
+
+    def _slots_changed(self) -> None:
+        self._active_ids = self._read_active_ids()
+        self.profiles_changed.emit()
 
     def start_server(self, port: Optional[int] = None) -> bool:
         port = parse_port(port if port is not None else self.port())
@@ -184,12 +228,12 @@ class AppState(QObject):
         self.profiles_changed.emit()
         self.avatar_changed.emit()
 
-    def avatar_params(self) -> List[Dict[str, Any]]:
-        """Params of the active Studio avatar with their current values."""
-        return avatar_service.params()
+    def avatar_params(self, slot_id: int = slots.MAIN) -> List[Dict[str, Any]]:
+        """Params of a slot's Studio avatar with their current values."""
+        return service_for(slot_id).params()
 
-    def fire_param(self, key: str) -> None:
-        if avatar_service.fire(key):
+    def fire_param(self, key: str, slot_id: int = slots.MAIN) -> None:
+        if service_for(slot_id).fire(key):
             self._poll()
 
     def set_param(self, key: str, value: Any) -> None:

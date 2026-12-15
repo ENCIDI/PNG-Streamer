@@ -501,10 +501,12 @@ _TRANSLATIONS: Dict[str, Dict[str, str]] = {
 
 
 from app import features  # noqa: E402
-from app.ui import i18n_stream  # noqa: E402
+from app.ui import i18n_live, i18n_stream  # noqa: E402
 
 _TRANSLATIONS["ru"].update(i18n_stream.RU)
 _TRANSLATIONS["en"].update(i18n_stream.EN)
+_TRANSLATIONS["ru"].update(i18n_live.RU)
+_TRANSLATIONS["en"].update(i18n_live.EN)
 if features.STUDIO:
     from app.ui import i18n_studio
 

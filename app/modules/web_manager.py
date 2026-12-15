@@ -205,6 +205,9 @@ def panel_state() -> Dict[str, Any]:
         "sequences": [{"id": s["id"], "name": s.get("name") or s["id"]} for s in (doc or {}).get("sequences", [])],
         "chat_enabled": bool(settings.get("chat-enabled") and settings.get("twitch-channel")),
         "chat_channel": settings.get("twitch-channel", ""),
+        "slots": [{"id": s["id"], "name": s["name"] or i18n.t("slots.name", number=s["id"]),
+                   "profile": s["image-profile"], "sound_profile": s["sound-profile"]}
+                  for s in slots.list_slots() if s["enabled"]],
     }
     layout = panel_layout.resolve(settings.get("panel-layout"), state, i18n.t)
     state["pages"] = layout["pages"]

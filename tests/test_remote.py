@@ -360,4 +360,4 @@ def test_avatar_widget_in_the_panel(data):
     widget = pl.resolve(layout, _CONTEXT, _t)["pages"][0]["widgets"][0]
     assert widget["kind"] == "avatar" and (widget["w"], widget["h"]) == (2, 2)
     page = TestClient(wm._APP, client=LOCAL).get("/panel").text
-    assert 'frame.src = "/widget"' in page, "the panel shows the OBS widget itself"
+    assert '`/widget/${w.slot}` : "/widget"' in page, "the panel shows the OBS widget itself"

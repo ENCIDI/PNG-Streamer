@@ -33,6 +33,9 @@ MIN_COLS, MAX_COLS, DEFAULT_COLS = 2, 8, 4
 MAX_ROWS = 60
 MAX_PAGES = 12
 MAX_ITEMS = 120
+MAX_SLOT = 8
+SLOT_KINDS = ("profiles", "sounds", "avatar")
+SLOT_ACTIONS = ("profile", "sound-profile")
 
 DEFAULT_SIZES: Dict[str, Tuple[int, int]] = {
     "button": (1, 1), "slider": (0, 1), "label": (0, 1), "chat": (0, 5),
@@ -123,6 +126,8 @@ def normalize_item(item: Any, cols: int) -> Optional[Dict[str, Any]]:
         result["color"] = ""
     if kind == "label" and result["align"] not in ("left", "center"):
         result["align"] = "left"
+    if kind in SLOT_KINDS or (kind == "button" and result["action"] in SLOT_ACTIONS):
+        result["slot"] = _int(item.get("slot"), 1, 1, MAX_SLOT)
     return result
 
 
@@ -227,8 +232,13 @@ def _widget(item: Dict[str, Any], context: Dict[str, Any], lookup: Dict[str, Dic
             target = profile["id"]
             name, sub = profile["name"], t("panel.avatar" if action == "profile" else "panel.sound")
             action = "profile" if action == "profile" else "sound"
-        return {**base, "kind": "button", "action": action, "target": target, "label": item["label"] or name,
-                "sub": sub, "color": item["color"]}
+        widget = {**base, "kind": "button", "action": action, "target": target, "label": item["label"] or name,
+                  "sub": sub, "color": item["color"]}
+        if action in ("profile", "sound"):
+            widget["slot"] = _slot(item, context)
+            if widget["slot"] is None:
+                return None
+        return widget
     if kind == "slider":
         param = lookup["params"].get(item["target"])
         if param is None or param["type"] != "number" or not param.get("manual"):
@@ -239,13 +249,35 @@ def _widget(item: Dict[str, Any], context: Dict[str, Any], lookup: Dict[str, Dic
         return {**base, "kind": "label", "text": item["text"], "align": item["align"]} if item["text"] else None
     if kind == "chat":
         return {**base, "kind": "chat"} if context.get("chat_enabled") else None
-    if kind == "profiles":
-        return {**base, "kind": "chips", "action": "profile", "title": t("panel.avatar"), "items": context["profiles"]}
-    if kind == "sounds":
-        return {**base, "kind": "chips", "action": "sound", "title": t("panel.sound"), "items": context["sound_profiles"]}
-    if kind == "avatar":
+    if kind in SLOT_KINDS:
+        slot = _slot(item, context)
+        if slot is None:
+            return None
+        base["slot"] = slot
+        suffix = _slot_suffix(slot, context)
+        if kind == "profiles":
+            return {**base, "kind": "chips", "action": "profile", "title": t("panel.avatar") + suffix,
+                    "items": context["profiles"]}
+        if kind == "sounds":
+            return {**base, "kind": "chips", "action": "sound", "title": t("panel.sound") + suffix,
+                    "items": context["sound_profiles"]}
         return {**base, "kind": "avatar"}
     return {**base, "kind": "meter"}
+
+
+def _slot(item: Dict[str, Any], context: Dict[str, Any]) -> Optional[int]:
+    """The avatar slot a widget works on; None when that slot no longer exists."""
+    slot = int(item.get("slot") or 1)
+    known = {s["id"] for s in context.get("slots") or [{"id": 1}]}
+    return slot if slot in known else None
+
+
+def _slot_suffix(slot: int, context: Dict[str, Any]) -> str:
+    known = context.get("slots") or []
+    if len(known) < 2:
+        return ""
+    found = next((s for s in known if s["id"] == slot), None)
+    return f" · {found['name']}" if found else ""
 
 
 def resolve(layout: Optional[Dict[str, Any]], context: Dict[str, Any], t: Callable[[str], str]) -> Dict[str, Any]:

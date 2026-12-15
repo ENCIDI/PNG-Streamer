@@ -9,7 +9,6 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPixmap, QPolygonF, QR
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from app.studio import project as pj
-from app.studio.service import service as avatar_service
 from app.ui import theme
 
 _COMPOSITION = {
@@ -165,14 +164,19 @@ class LiveAvatarView(QWidget):
         self._frame: Optional[Dict[str, Any]] = None
         self._background: Optional[QPixmap] = None
         self.empty_text = ""
+        self.slot_id = 1
 
     def tick(self) -> None:
         if not self.isVisible():
             return
-        if avatar_service.frame_revision != self._revision:
-            self._revision = avatar_service.frame_revision
-            self.cache.set_project(avatar_service.avatar_id(), avatar_service.doc())
-        self._frame = avatar_service.frame()
+        from app.modules.studio_bridge import service_for
+
+        service = service_for(self.slot_id)
+        revision = (id(service), service.frame_revision)
+        if revision != self._revision:
+            self._revision = revision
+            self.cache.set_project(service.avatar_id(), service.doc())
+        self._frame = service.frame()
         self.update()
 
     def resizeEvent(self, event) -> None:

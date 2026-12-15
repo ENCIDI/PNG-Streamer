@@ -134,8 +134,8 @@ const ACTIONS = {
   trigger: (id) => `/api/param/${encodeURIComponent(id)}`,
   toggle: (id) => `/api/param/${encodeURIComponent(id)}`,
   sequence: (id) => `/api/sequence/${encodeURIComponent(id)}`,
-  profile: (id) => `/api/profile/${id}`,
-  sound: (id) => `/api/sound-profile/${id}`,
+  profile: (id, slot) => `/api/profile/${id}?slot=${slot || 1}`,
+  sound: (id, slot) => `/api/sound-profile/${id}?slot=${slot || 1}`,
 };
 
 const BUILD = {
@@ -143,9 +143,9 @@ const BUILD = {
     const b = el("button", "btn" + (w.color ? " tinted" : ""));
     b.append(el("span", "", w.label), el("small", "", w.sub));
     if (w.action === "toggle") b.dataset.param = w.target;
-    if (w.action === "profile") b.dataset.profile = w.target;
-    if (w.action === "sound") b.dataset.sound = w.target;
-    b.onclick = () => { if (w.action === "trigger" || w.action === "sequence") flash(b); post(ACTIONS[w.action](w.target)); };
+    if (w.action === "profile") { b.dataset.profile = w.target; b.dataset.slot = w.slot; }
+    if (w.action === "sound") { b.dataset.sound = w.target; b.dataset.slot = w.slot; }
+    b.onclick = () => { if (w.action === "trigger" || w.action === "sequence") flash(b); post(ACTIONS[w.action](w.target, w.slot)); };
     return b;
   },
   slider(w) {
@@ -169,8 +169,8 @@ const BUILD = {
     const box = el("div", "box chips"); const row = el("div", "row");
     for (const p of w.items) {
       const c = el("button", "chip", p.name);
-      c.dataset[w.action === "profile" ? "profile" : "sound"] = p.id;
-      c.onclick = () => post(ACTIONS[w.action](p.id)); row.append(c);
+      c.dataset[w.action === "profile" ? "profile" : "sound"] = p.id; c.dataset.slot = w.slot;
+      c.onclick = () => post(ACTIONS[w.action](p.id, w.slot)); row.append(c);
     }
     box.append(el("div", "title", w.title), row);
     return box;
@@ -180,10 +180,10 @@ const BUILD = {
     box.append(el("div", "title", T.mic), bar);
     return box;
   },
-  avatar() {
+  avatar(w) {
     const box = el("div", "box avatar");
     const frame = el("iframe");
-    frame.src = "/widget"; frame.title = T.avatar_live; frame.setAttribute("scrolling", "no");
+    frame.src = w.slot > 1 ? `/widget/${w.slot}` : "/widget"; frame.title = T.avatar_live; frame.setAttribute("scrolling", "no");
     box.append(frame);
     return box;
   },
@@ -248,8 +248,9 @@ function render() {
       if (v) v.textContent = Number(p.value ?? 0).toFixed(2);
     }
   }
-  document.querySelectorAll("[data-profile]").forEach((c) => c.classList.toggle("on", Number(c.dataset.profile) === state.profile));
-  document.querySelectorAll("[data-sound]").forEach((c) => c.classList.toggle("on", Number(c.dataset.sound) === state.sound_profile));
+  const slotOf = (c) => state.slots.find((s) => s.id === Number(c.dataset.slot || 1)) || {};
+  document.querySelectorAll("[data-profile]").forEach((c) => c.classList.toggle("on", Number(c.dataset.profile) === slotOf(c).profile));
+  document.querySelectorAll("[data-sound]").forEach((c) => c.classList.toggle("on", Number(c.dataset.sound) === slotOf(c).sound_profile));
   $("title").textContent = state.profile_name || "PNG Streamer";
   const pill = $("status"); pill.classList.toggle("live", state.live);
   pill.querySelector("span").textContent = state.live ? T.live : T.stopped;

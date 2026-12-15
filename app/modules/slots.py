@@ -121,9 +121,11 @@ def set_profiles(slot_id: Any, image: Optional[int] = None, sound: Optional[int]
 
 def sync() -> None:
     """Run exactly the avatars of the enabled slots."""
+    from app.modules import logic_manager as lm
     from app.modules.studio_bridge import sync_slots
 
     sync_slots(ids())
+    lm.notify_changed()
 
 
 def add(name: str = "", image: Optional[int] = None, sound: Optional[int] = None) -> Optional[Dict[str, Any]]:

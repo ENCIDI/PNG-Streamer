@@ -157,6 +157,19 @@ def _close(p: QPainter) -> None:
     p.drawLine(QPointF(14.5, 5.5), QPointF(5.5, 14.5))
 
 
+def _refresh(p: QPainter) -> None:
+    p.drawArc(QRectF(4, 4, 12, 12), 60 * 16, 290 * 16)
+    p.drawPolyline([QPointF(13.2, 2.8), QPointF(13.6, 5.6), QPointF(10.8, 6.2)])
+
+
+def _more(p: QPainter) -> None:
+    color = p.pen().color()
+    p.setBrush(color)
+    p.setPen(Qt.NoPen)
+    for x in (5, 10, 15):
+        p.drawEllipse(QPointF(x, 10), 1.5, 1.5)
+
+
 def _play(p: QPainter) -> None:
     path = QPainterPath(QPointF(6.5, 4.5))
     path.lineTo(15.5, 10)
@@ -337,6 +350,8 @@ _DRAWERS: Dict[str, Callable[[QPainter], None]] = {
     "settings": _settings,
     "copy": _copy,
     "plus": _plus,
+    "refresh": _refresh,
+    "more": _more,
     "trash": _trash,
     "check": _check,
     "check_circle": _check_circle,

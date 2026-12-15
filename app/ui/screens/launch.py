@@ -1,16 +1,19 @@
 from typing import Any, Dict, Optional
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QGuiApplication
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
+)
 
 from app import features
-from app.modules import audio_manager as am, logic_manager as lm
+from app.modules import audio_manager as am, logic_manager as lm, slots
 from app.modules.studio_bridge import bound_params
 from app.ui import i18n, icons, pixmaps, theme
 from app.ui.screens.base import Screen
 from app.ui.state import AppState
 from app.ui.widgets.common import Card, Combo, StatusPill, chip, clear_layout, muted, number_field
+from app.ui.widgets.dialogs import confirm, prompt_text
 from app.ui.widgets.meter import LevelMeter
 from app.ui.widgets.stage import AvatarStage
 
@@ -30,13 +33,19 @@ def _live_view() -> QWidget:
 def sound_chips(profile: Optional[Dict[str, Any]]) -> list:
     if not profile:
         return []
+    kind, _, target = am.source_spec(profile)
+    source = []
+    if kind == "system":
+        source = [i18n.t("source.chip_system")]
+    elif kind == "app":
+        source = [i18n.t("source.chip_app", app=target.rsplit(".", 1)[0] if target.lower().endswith(".exe") else target)]
     if not profile.get("unnoised"):
         noise = i18n.t("chip.noise_off")
     elif profile.get("noise-algorithm") == "fixed":
         noise = i18n.t("chip.noise_fixed", value=int(float(profile.get("noise-threshold", 0))))
     else:
         noise = i18n.t("chip.noise_adaptive")
-    chips = [noise]
+    chips = source + [noise]
     if profile.get("compressor-enabled"):
         chips.append(i18n.t("chip.compressor", ratio=f"{float(profile.get('compressor-ratio', 4)):.0f}"))
     return chips
@@ -78,7 +87,105 @@ def mic_error_text(error: Optional[str]) -> str:
         "failed": i18n.t("mic.error_failed"),
         "fallback": i18n.t("mic.error_fallback"),
         "unavailable": i18n.t("mic.error_unavailable"),
+        "waiting": i18n.t("mic.error_waiting"),
     }.get(error or "", "")
+
+
+def slot_title(slot: Dict[str, Any]) -> str:
+    return slot.get("name") or i18n.t("slots.name", number=slot["id"])
+
+
+class SlotBar(QWidget):
+    """The avatars running at once, as tabs; "+" adds one, "⋯" holds the current one's settings."""
+
+    chosen = Signal(int)
+
+    def __init__(self, state: AppState):
+        super().__init__()
+        self.state = state
+        self.current = slots.MAIN
+        self._layout = QHBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(6)
+        self.tab_frame = QFrame()
+        self.tab_frame.setObjectName("segmented")
+        self.tabs = QHBoxLayout(self.tab_frame)
+        self.tabs.setContentsMargins(3, 3, 3, 3)
+        self.tabs.setSpacing(2)
+        self._layout.addWidget(self.tab_frame)
+        self.add_button = QPushButton()
+        self.add_button.setObjectName("icon")
+        self.add_button.setIcon(icons.icon("plus", theme.MUTED, theme.TEXT))
+        self.add_button.setCursor(Qt.PointingHandCursor)
+        self.add_button.clicked.connect(self._add)
+        self.menu_button = QPushButton()
+        self.menu_button.setObjectName("icon")
+        self.menu_button.setIcon(icons.icon("more", theme.MUTED, theme.TEXT))
+        self.menu_button.setCursor(Qt.PointingHandCursor)
+        self.menu_button.clicked.connect(self._menu)
+        self._layout.addWidget(self.add_button)
+        self._layout.addWidget(self.menu_button)
+        self._layout.addStretch()
+        self.buttons: Dict[int, QPushButton] = {}
+
+    def refresh(self) -> None:
+        current = self.state.slot_list()
+        if all(s["id"] != self.current for s in current):
+            self.current = slots.MAIN
+        clear_layout(self.tabs)
+        self.buttons = {}
+        for slot in current:
+            text = slot_title(slot)
+            if not slot["enabled"]:
+                text = f"{text} · {i18n.t('slots.off')}"
+            button = QPushButton(text)
+            button.setObjectName("segment")
+            button.setCheckable(True)
+            button.setChecked(slot["id"] == self.current)
+            button.setCursor(Qt.PointingHandCursor)
+            button.clicked.connect(lambda _=False, sid=slot["id"]: self.choose(sid))
+            self.tabs.addWidget(button)
+            self.buttons[slot["id"]] = button
+        full = len(current) >= slots.MAX_SLOTS
+        self.add_button.setEnabled(not full)
+        self.add_button.setToolTip(i18n.t("slots.limit", count=slots.MAX_SLOTS) if full else i18n.t("slots.add"))
+        self.menu_button.setToolTip(i18n.t("slots.menu"))
+
+    def choose(self, slot_id: int) -> None:
+        self.current = slot_id
+        for sid, button in self.buttons.items():
+            button.setChecked(sid == slot_id)
+        self.chosen.emit(slot_id)
+
+    def _add(self) -> None:
+        slot = self.state.add_slot()
+        if slot is not None:
+            self.refresh()
+            self.choose(slot["id"])
+
+    def _menu(self) -> None:
+        slot = slots.get(self.current)
+        if slot is None:
+            return
+        menu = QMenu(self)
+        menu.addAction(i18n.t("slots.rename"), lambda: self._rename(slot))
+        if slot["id"] != slots.MAIN:
+            menu.addAction(i18n.t("slots.disable" if slot["enabled"] else "slots.enable"),
+                           lambda: self.state.update_slot(slot["id"], enabled=not slot["enabled"]))
+            menu.addSeparator()
+            menu.addAction(i18n.t("slots.remove"), lambda: self._remove(slot))
+        menu.exec(self.menu_button.mapToGlobal(self.menu_button.rect().bottomLeft()))
+
+    def _rename(self, slot: Dict[str, Any]) -> None:
+        name = prompt_text(self.window(), i18n.t("slots.rename_title"), slot_title(slot))
+        if name is not None:
+            self.state.update_slot(slot["id"], name=name.strip())
+
+    def _remove(self, slot: Dict[str, Any]) -> None:
+        if confirm(self.window(), i18n.t("slots.remove_title", name=slot_title(slot)), i18n.t("slots.remove_text"),
+                   i18n.t("slots.remove"), danger=True):
+            self.state.remove_slot(slot["id"])
+            self.choose(slots.MAIN)
 
 
 class LaunchScreen(Screen):
@@ -90,6 +197,12 @@ class LaunchScreen(Screen):
         self.server_button.clicked.connect(self._toggle_server)
         self.header.actions.addWidget(self.pill, 0, Qt.AlignVCenter)
         self.header.actions.addWidget(self.server_button, 0, Qt.AlignVCenter)
+
+        self.slot_bar = SlotBar(state)
+        self.slot_bar.chosen.connect(self._on_slot)
+        self.root.addWidget(self.slot_bar)
+        self.slot_off = muted("", "faint", wrap=True)
+        self.root.addWidget(self.slot_off)
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(16)
@@ -211,6 +324,15 @@ class LaunchScreen(Screen):
         self._refresh_profiles()
         self._refresh_mic()
 
+    @property
+    def slot_id(self) -> int:
+        return self.slot_bar.current
+
+    def _on_slot(self, slot_id: int) -> None:
+        self.live_view.slot_id = slot_id
+        self._refresh_server()
+        self._refresh_profiles()
+
     def _refresh_server(self) -> None:
         running = self.state.server_running()
         self.pill.set_state(running, i18n.t("status.live" if running else "status.stopped"))
@@ -220,22 +342,26 @@ class LaunchScreen(Screen):
         self.server_button.style().polish(self.server_button)
         self.port.setValue(self.state.port())
         self.port.setEnabled(not running)
-        self.url.setText(self.state.widget_url() if running else "")
+        self.url.setText(self.state.widget_url(self.slot_id) if running else "")
         self.url.setPlaceholderText(i18n.t("launch.url_stopped"))
         self.url.setFont(theme.mono_font() if running else theme.font())
         self.copy_button.setEnabled(running)
 
     def _refresh_profiles(self) -> None:
+        self.slot_bar.refresh()
+        slot = slots.get(self.slot_id) or slots.get(slots.MAIN)
+        self.slot_off.setText(i18n.t("slots.off_hint") if not slot["enabled"] else i18n.t("slots.hint"))
+        self.slot_off.setVisible(not slot["enabled"] or len(self.state.slot_list()) > 1)
         self.sound_combo.set_items(
             [(p.get("name", "profile"), p.get("id")) for p in self.state.sound_profiles()],
-            self.state.active_sound_profile_id(),
+            slot["sound-profile"],
         )
         self.image_combo.set_items(
             [(p.get("name", "profile"), p.get("id")) for p in self.state.image_profiles()],
-            self.state.active_image_profile_id(),
+            slot["image-profile"],
         )
-        sound = self.state.active_sound_profile()
-        self._image_profile = self.state.active_image_profile()
+        sound = self.state.slot_sound_profile(self.slot_id)
+        self._image_profile = self.state.slot_image_profile(self.slot_id)
         clear_layout(self.sound_chips)
         for text in sound_chips(sound):
             self.sound_chips.addWidget(chip(text))
@@ -262,13 +388,13 @@ class LaunchScreen(Screen):
             button.setCheckable(param["type"] == "bool")
             if param.get("hotkey"):
                 button.setToolTip(param["hotkey"])
-            button.clicked.connect(lambda _=False, pid=param["id"]: self.state.fire_param(pid))
+            button.clicked.connect(lambda _=False, pid=param["id"]: self.state.fire_param(pid, self.slot_id))
             self.params_row.addWidget(button)
             self.param_buttons.append((param["id"], button))
         self._refresh_param_buttons()
 
     def _refresh_param_buttons(self) -> None:
-        values = {p["id"]: p.get("value") for p in self.state.avatar_params()}
+        values = {p["id"]: p.get("value") for p in self.state.avatar_params(self.slot_id)}
         for pid, button in self.param_buttons:
             if button.isCheckable():
                 button.blockSignals(True)
@@ -276,25 +402,33 @@ class LaunchScreen(Screen):
                 button.blockSignals(False)
 
     def _refresh_mic(self) -> None:
-        sound = self.state.active_sound_profile() or {}
-        apis = {api.index: api.name for api in am.list_host_apis()}
-        mic_name = sound.get("microphone-name") or "Default"
-        if mic_name == "Default":
-            mic_name = i18n.t("mic.default")
-        api_name = apis.get(sound.get("host-api"))
-        self.mic_card.set_title(i18n.t("launch.microphone"), " · ".join(filter(None, [mic_name, api_name])))
-        text = mic_error_text(self.state.mic_error)
+        sound = self.state.slot_sound_profile(self.slot_id) or {}
+        kind, _, target = am.source_spec(sound)
+        if kind == "system":
+            self.mic_card.set_title(i18n.t("launch.source_system"), target or i18n.t("source.output_default"))
+        elif kind == "app":
+            self.mic_card.set_title(i18n.t("launch.source_app"), target)
+        else:
+            apis = {api.index: api.name for api in am.list_host_apis()}
+            mic_name = sound.get("microphone-name") or "Default"
+            if mic_name == "Default":
+                mic_name = i18n.t("mic.default")
+            api_name = apis.get(sound.get("host-api"))
+            self.mic_card.set_title(i18n.t("launch.microphone"), " · ".join(filter(None, [mic_name, api_name])))
+        text = mic_error_text(self.state.slot_error(self.slot_id))
         self.mic_error.setText(text)
         self.mic_error.setVisible(bool(text))
 
     def _on_volume(self, volume: float) -> None:
         if not self.isVisible():
             return
+        if self.slot_id != slots.MAIN:
+            volume = self.state.slot_volume(self.slot_id)
         self.value.setText(str(int(volume)))
         self.meter.set_level(volume)
         if lm.is_advanced(self._image_profile):
             return
-        state = lm.compute_state(volume, self._image_profile)
+        state = lm.compute_state(volume, self._image_profile, self.slot_id)
         self.stage.set_frame(
             lm.resolve_image_path(state["image"] or ""),
             state["shake"],
@@ -314,7 +448,7 @@ class LaunchScreen(Screen):
             self.state.start_server(self.port.value())
 
     def _copy_url(self) -> None:
-        QGuiApplication.clipboard().setText(self.state.widget_url())
+        QGuiApplication.clipboard().setText(self.state.widget_url(self.slot_id))
         self._copied = True
         self.copy_button.setText(" " + i18n.t("launch.copied"))
         QTimer.singleShot(1200, self._reset_copy)
@@ -325,10 +459,12 @@ class LaunchScreen(Screen):
 
     def _on_sound_profile(self, index: int) -> None:
         profile_id = self.sound_combo.itemData(index)
-        if profile_id is not None and profile_id != self.state.active_sound_profile_id():
-            self.state.set_active_sound_profile(profile_id)
+        slot = slots.get(self.slot_id)
+        if profile_id is not None and slot is not None and profile_id != slot["sound-profile"]:
+            self.state.set_slot_profiles(self.slot_id, sound=profile_id)
 
     def _on_image_profile(self, index: int) -> None:
         profile_id = self.image_combo.itemData(index)
-        if profile_id is not None and profile_id != self.state.active_image_profile_id():
-            self.state.set_active_image_profile(profile_id)
+        slot = slots.get(self.slot_id)
+        if profile_id is not None and slot is not None and profile_id != slot["image-profile"]:
+            self.state.set_slot_profiles(self.slot_id, image=profile_id)

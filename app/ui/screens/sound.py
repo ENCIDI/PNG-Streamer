@@ -2,15 +2,16 @@ import copy
 import sys
 from typing import Any, Dict, List, Optional
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QVBoxLayout
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from app.modules import audio_manager as am, storage_manager as sm
-from app.ui import i18n, theme
+from app.modules import audio_capture, audio_manager as am, storage_manager as sm
+from app.ui import i18n, icons, theme
 from app.ui.screens.base import ProfileScreen
 from app.ui.screens.launch import mic_error_text
 from app.ui.state import AppState
-from app.ui.widgets.common import Card, Combo, LabeledSlider, SwitchRow, muted
+from app.ui.widgets.common import Card, Combo, LabeledSlider, Segmented, SwitchRow, muted
 from app.ui.widgets.meter import LevelMeter
 
 _DEFAULT_DEVICE = -1
@@ -29,8 +30,16 @@ class SoundScreen(ProfileScreen):
         super().__init__(state)
         self._applied_device: Any = object()
         self._devices: List[am.AudioDevice] = []
+        self._targets: Dict[str, str] = {"system": "", "app": ""}
 
         self.input_card = Card()
+        self.source_switch = Segmented()
+        self.input_card.body.addWidget(self.source_switch)
+
+        self.mic_box = QWidget()
+        mic_layout = QVBoxLayout(self.mic_box)
+        mic_layout.setContentsMargins(0, 0, 0, 0)
+        mic_layout.setSpacing(6)
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(6)
@@ -44,10 +53,32 @@ class SoundScreen(ProfileScreen):
         grid.addWidget(self.device_combo, 1, 1)
         grid.setColumnStretch(0, 2)
         grid.setColumnStretch(1, 3)
-        self.input_card.body.addLayout(grid)
+        mic_layout.addLayout(grid)
         self.linux_hint = muted("", "faint", wrap=True)
         self.linux_hint.setVisible(_IS_LINUX)
-        self.input_card.body.addWidget(self.linux_hint)
+        mic_layout.addWidget(self.linux_hint)
+        self.input_card.body.addWidget(self.mic_box)
+
+        self.target_box = QWidget()
+        target_layout = QVBoxLayout(self.target_box)
+        target_layout.setContentsMargins(0, 0, 0, 0)
+        target_layout.setSpacing(6)
+        self.target_label = muted()
+        target_layout.addWidget(self.target_label)
+        target_row = QHBoxLayout()
+        target_row.setSpacing(6)
+        self.target_combo = Combo()
+        self.refresh_button = QPushButton()
+        self.refresh_button.setObjectName("icon")
+        self.refresh_button.setIcon(icons.icon("refresh", theme.MUTED, theme.TEXT))
+        self.refresh_button.setCursor(Qt.PointingHandCursor)
+        self.refresh_button.clicked.connect(self._refresh_targets)
+        target_row.addWidget(self.target_combo, 1)
+        target_row.addWidget(self.refresh_button)
+        target_layout.addLayout(target_row)
+        self.target_hint = muted("", "faint", wrap=True)
+        target_layout.addWidget(self.target_hint)
+        self.input_card.body.addWidget(self.target_box)
         level_row = QHBoxLayout()
         self.level_label = muted()
         self.level_value = QLabel("0")
@@ -91,6 +122,8 @@ class SoundScreen(ProfileScreen):
         self.editor_layout.addWidget(self.compressor_card)
         self.editor_layout.addStretch()
 
+        self.source_switch.changed.connect(self._on_source_changed)
+        self.target_combo.currentIndexChanged.connect(self._changed)
         self.api_combo.currentIndexChanged.connect(self._on_api_changed)
         self.device_combo.currentIndexChanged.connect(self._changed)
         self.noise_switch.toggled.connect(self._changed)
@@ -132,6 +165,16 @@ class SoundScreen(ProfileScreen):
             host_api = next((a.index for a in apis if _PREFERRED_API in a.name), apis[0].index if apis else None)
         self.api_combo.set_items([(host_api_label(a.name), a.index) for a in apis], host_api)
         self._fill_devices(profile.get("microphone"), profile.get("microphone-name", "Default"))
+        kind, _, target = am.source_spec(profile)
+        legacy_output = next((d.name for d in self._devices if d.is_output and d.device_id == profile.get("microphone")), None)
+        if kind == "mic" and legacy_output is not None and audio_capture.supported()["system"]:
+            kind, target = "system", legacy_output
+            self._fill_devices(None, "Default")
+        self.source_switch.set_value(kind)
+        self._targets = {"system": profile.get("output-device") or "", "app": profile.get("app") or ""}
+        if kind in self._targets:
+            self._targets[kind] = target
+        self._fill_targets()
         self.noise_switch.setChecked(bool(profile.get("unnoised")))
         self.algorithm_combo.setCurrentIndex(max(0, self.algorithm_combo.findData(profile.get("noise-algorithm"))))
         self.threshold.setValue(float(profile.get("noise-threshold", 15.0)))
@@ -148,7 +191,14 @@ class SoundScreen(ProfileScreen):
             device_name = "Default"
         else:
             device_name = next((d.name for d in self._devices if d.device_id == device_id), "Default")
+        kind = self.source_switch.value() or "mic"
+        targets = dict(self._targets)
+        if kind in targets and self.target_combo.count():
+            targets[kind] = self.target_combo.currentData() or ""
         return {
+            "source": kind,
+            "output-device": targets["system"],
+            "app": targets["app"],
             "host-api": self.api_combo.currentData(),
             "microphone": device_id,
             "microphone-name": device_name,
@@ -169,12 +219,14 @@ class SoundScreen(ProfileScreen):
 
     def _fill_devices(self, wanted_id: Optional[int], wanted_name: str) -> None:
         self._devices = am.list_audio_devices(host_api_index=self.api_combo.currentData())
+        capture_system = audio_capture.supported()["system"]
         items = []
         for device in self._devices:
             if device.device_id is None:
                 items.append((i18n.t("mic.default"), _DEFAULT_DEVICE))
             elif device.is_output:
-                items.append((i18n.t("sound.output_suffix", name=device.name), device.device_id))
+                if not capture_system:
+                    items.append((i18n.t("sound.output_suffix", name=device.name), device.device_id))
             else:
                 items.append((device.name, device.device_id))
         current = _DEFAULT_DEVICE if wanted_id is None else wanted_id
@@ -182,6 +234,45 @@ class SoundScreen(ProfileScreen):
             clean = (wanted_name or "").lstrip("🎤🔊 ").strip()
             current = next((d.device_id for d in self._devices if d.name == clean), _DEFAULT_DEVICE)
         self.device_combo.set_items(items, current)
+
+    def _fill_targets(self) -> None:
+        kind = self.source_switch.value() or "mic"
+        support = audio_capture.supported()
+        self.mic_box.setVisible(kind == "mic")
+        self.target_box.setVisible(kind in ("system", "app"))
+        if kind not in ("system", "app"):
+            return
+        saved = self._targets.get(kind, "")
+        if kind == "system":
+            items = [(i18n.t("source.output_default"), "")] + [(o["name"], o["name"]) for o in audio_capture.list_outputs()]
+        else:
+            items = [(a["name"], a["app"]) for a in audio_capture.list_apps()]
+            if not saved and not items:
+                items = [(i18n.t("source.app_none"), "")]
+        if saved and all(data != saved for _, data in items):
+            items.insert(0, (i18n.t("source.app_saved", app=saved) if kind == "app" else saved, saved))
+        loading, self._loading = self._loading, True
+        self.target_combo.set_items(items, saved if saved or kind == "system" else items[0][1])
+        self._loading = loading
+        self.target_label.setText(i18n.t("source.output" if kind == "system" else "source.app"))
+        hints = {("system", True): "source.hint_system", ("app", True): "source.hint_app",
+                 ("system", False): "source.unsupported_system", ("app", False): "source.unsupported_app"}
+        hint = i18n.t(hints[(kind, support[kind])])
+        self.target_hint.setText(hint)
+        self.target_combo.setEnabled(support[kind])
+        self.refresh_button.setToolTip(i18n.t("source.refresh"))
+
+    def _refresh_targets(self) -> None:
+        kind = self.source_switch.value()
+        if kind in self._targets and self.target_combo.count():
+            self._targets[kind] = self.target_combo.currentData() or ""
+        self._fill_targets()
+
+    def _on_source_changed(self, kind) -> None:
+        if self._loading:
+            return
+        self._fill_targets()
+        self._changed()
 
     def _on_api_changed(self, index: int) -> None:
         if self._loading:
@@ -218,9 +309,10 @@ class SoundScreen(ProfileScreen):
         am.set_compressor(data["compressor-enabled"])
         am.set_compressor_threshold(data["compressor-threshold"])
         am.set_compressor_ratio(data["compressor-ratio"])
-        if data["microphone"] != self._applied_device:
-            self._applied_device = data["microphone"]
-            am.start_monitor(data["microphone"])
+        source = am.source_spec(data)
+        if source != self._applied_device:
+            self._applied_device = source
+            am.start_source(data)
 
     def _on_volume(self, volume: float) -> None:
         if self.isVisible():
@@ -234,6 +326,13 @@ class SoundScreen(ProfileScreen):
 
     def retranslate(self) -> None:
         self.header.set_text(i18n.t("sound.title"), i18n.t("sound.subtitle"))
+        loading, self._loading = self._loading, True
+        self.source_switch.set_options(
+            [(i18n.t("source.mic"), "mic"), (i18n.t("source.system"), "system"), (i18n.t("source.app_short"), "app")],
+            self.source_switch.value() or "mic")
+        if self.target_combo.count():
+            self._refresh_targets()
+        self._loading = loading
         self.profile_list.set_title(i18n.t("sound.profiles"))
         self.input_card.set_title(i18n.t("sound.input"))
         self.api_label.setText(i18n.t("sound.host_api"))

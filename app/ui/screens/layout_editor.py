@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import features
-from app.modules import logic_manager as lm, panel_layout as pl, storage_manager as sm
+from app.modules import logic_manager as lm, panel_layout as pl, slots, storage_manager as sm
 from app.modules.studio_bridge import bound_params
 from app.ui import i18n, icons, theme
 from app.ui.state import AppState
@@ -476,7 +476,7 @@ class GridCanvas(QWidget):
                 p.drawText(chip, Qt.AlignCenter, metrics.elidedText(name, Qt.ElideRight, chip.width() - 12))
                 x += w + 6
         elif kind == "avatar":
-            preview = self._avatar_preview()
+            preview = self._avatar_preview(item.get("slot", 1))
             p.fillRect(inner.adjusted(-6, -4, 6, 4), theme.color("#14161B"))
             if preview is not None:
                 scaled = preview.scaled(inner.size().toSize(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
@@ -521,17 +521,18 @@ class GridCanvas(QWidget):
             p.drawText(r.adjusted(8, 6, -8, -6), Qt.AlignRight | Qt.AlignTop | Qt.TextWordWrap, text)
         p.restore()
 
-    def _avatar_preview(self):
-        """The active avatar for the avatar widget's picture (cached briefly)."""
+    def _avatar_preview(self, slot_id: int = 1):
+        """A slot's avatar for the avatar widget's picture (cached briefly)."""
         import time as _time
 
         from app.modules import logic_manager as lm
         from app.ui import pixmaps
 
-        cached = getattr(self, "_avatar_cache", None)
+        caches = self.__dict__.setdefault("_avatar_caches", {})
+        cached = caches.get(slot_id)
         if cached and _time.monotonic() - cached[0] < 5:
             return cached[1]
-        profile = lm.get_active_image_profile() or {}
+        profile = (lm.get_active_image_profile() if slot_id == 1 else slots.image_profile(slot_id)) or {}
         if lm.is_advanced(profile):
             from app.ui.studio.render import scene_pixmap
 
@@ -539,7 +540,7 @@ class GridCanvas(QWidget):
         else:
             frames = lm.sorted_frames(profile)
             pm = pixmaps.load(lm.resolve_image_path(frames[0]["path-to-image"]), 300) if frames else None
-        self._avatar_cache = (_time.monotonic(), pm)
+        caches[slot_id] = (_time.monotonic(), pm)
         return pm
 
     def mousePressEvent(self, event) -> None:
@@ -779,6 +780,9 @@ class Inspector(QFrame):
         self.target_label = muted(i18n.t("grid.target"))
         self.target = Combo()
         self.target.currentIndexChanged.connect(self._on_target)
+        self.slot_label = muted(i18n.t("slots.for_avatar"))
+        self.slot = Combo()
+        self.slot.currentIndexChanged.connect(lambda _: self._set(slot=self.slot.currentData()))
         self.text_label = muted()
         self.text = QLineEdit()
         self.text.textEdited.connect(self._on_text)
@@ -807,8 +811,8 @@ class Inspector(QFrame):
         size_row.addWidget(self.width_field)
         size_row.addWidget(QLabel("×"))
         size_row.addWidget(self.height_field)
-        for widget in (self.target_label, self.target, self.text_label, self.text, self.color_label, self.color,
-                       self.align_label, self.align):
+        for widget in (self.target_label, self.target, self.slot_label, self.slot, self.text_label, self.text,
+                       self.color_label, self.color, self.align_label, self.align):
             fields.addWidget(widget)
         fields.addLayout(size_row)
         buttons = QHBoxLayout()
@@ -873,6 +877,13 @@ class Inspector(QFrame):
             choices = self._targets(item)
             current = ("param", item["target"]) if kind == "slider" else (item["action"], item["target"])
             self.target.set_items(choices, current)
+        known = slots.list_slots()
+        has_slot = len(known) > 1 and (kind in pl.SLOT_KINDS or (kind == "button" and item["action"] in pl.SLOT_ACTIONS))
+        self.slot_label.setVisible(has_slot)
+        self.slot.setVisible(has_slot)
+        if has_slot:
+            self.slot.set_items([(s["name"] or i18n.t("slots.name", number=s["id"]), s["id"]) for s in known],
+                                item.get("slot", 1))
         has_text = kind in ("button", "slider", "label")
         self.text_label.setVisible(has_text)
         self.text.setVisible(has_text)
