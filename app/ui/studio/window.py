@@ -63,6 +63,17 @@ from app.ui.widgets import dialogs
 from app.ui.widgets.common import BadgeButton, ElidedLabel, muted
 
 PAGES = ("media", "rig", "animate", "logic", "test")
+MODES = ("events",)
+MODE_ICONS = {"events": "launch"}
+
+
+def _events_editor() -> QWidget:
+    from app.ui.studio.events_editor import EventsEditor
+
+    return EventsEditor()
+
+
+MODE_EDITORS = {"events": _events_editor}
 PAGE_ICONS = {"media": "image", "rig": "move", "animate": "play", "logic": "grid", "test": "launch"}
 PAGE_MODES = {"media": "rig", "rig": "rig", "animate": "animate", "logic": "logic", "test": "logic"}
 EDIT_PAGES = ("rig", "animate")
@@ -353,6 +364,9 @@ class StudioWindow(QMainWindow):
         self.document: Optional[StudioDocument] = None
         self.controller: Optional[StudioController] = None
         self.page = "media"
+        self.mode = "avatar"
+        self._mode_state: Optional[QByteArray] = None
+        self.mode_editors: Dict[str, QWidget] = {}
         self.canvas: Optional[StudioCanvas] = None
         self.tool = "select"
         self._scene_widgets: List[QWidget] = []
@@ -507,6 +521,9 @@ class StudioWindow(QMainWindow):
         self.actions_["tool_select"].setChecked(True)
         for index, page in enumerate(PAGES):
             a(f"page_{page}", f"studio.page_{page}", lambda p=page: self.show_page(p), f"Shift+{index + 1}", icon=PAGE_ICONS[page])
+        for index, mode in enumerate(MODES):
+            a(f"mode_{mode}", f"{mode}.mode", lambda m=mode: self.show_mode(m), f"Shift+{len(PAGES) + index + 1}",
+              icon=MODE_ICONS[mode])
 
     def _build_menus(self) -> None:
         bar = QMenuBar(self)
@@ -655,7 +672,9 @@ class StudioWindow(QMainWindow):
         viewer.addWidget(self.transport)
         column.addWidget(self.viewer_box, 1)
         row.addLayout(column, 1)
-        self.setCentralWidget(central)
+        self.mode_stack = QStackedWidget()
+        self.mode_stack.addWidget(central)
+        self.setCentralWidget(self.mode_stack)
 
     def _option_button(self, action: QAction) -> QToolButton:
         """An icon; its name and shortcut show in the tooltip by the cursor (and the status bar)."""
@@ -753,6 +772,23 @@ class StudioWindow(QMainWindow):
             group.addButton(button)
             bar.addWidget(button)
             self.page_buttons[page] = button
+        separator = QFrame()
+        separator.setObjectName("toolSeparator")
+        separator.setFixedSize(1, 18)
+        bar.addWidget(separator)
+        self.mode_buttons: Dict[str, QPushButton] = {}
+        for index, mode in enumerate(MODES):
+            button = QPushButton(i18n.t(f"{mode}.mode"))
+            button.setObjectName("pageButton")
+            button.setCheckable(True)
+            button.setIcon(icons.icon(MODE_ICONS[mode], theme.MUTED, theme.ACCENT))
+            button.setIconSize(QSize(16, 16))
+            button.setToolTip(f"{i18n.t(f'{mode}.mode_hint')}  (Shift+{len(PAGES) + index + 1})")
+            button.setStatusTip(i18n.t(f"{mode}.mode_hint"))
+            button.clicked.connect(lambda _=False, m=mode: self.show_mode(m))
+            group.addButton(button)
+            bar.addWidget(button)
+            self.mode_buttons[mode] = button
         right = QWidget()
         right.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         bar.addWidget(right)
@@ -911,7 +947,60 @@ class StudioWindow(QMainWindow):
         self._workspaces.pop(self.page, None)
         self._default_workspace(self.page)
 
+    def show_mode(self, mode: str) -> None:
+        """Avatar editing (the pages) or a board of its own: events, widgets."""
+        if mode == self.mode:
+            return
+        if mode == "avatar":
+            self._leave_mode()
+            return
+        if self.mode == "avatar":
+            self._mode_state = self.saveState(LAYOUT_VERSION) if self.isVisible() else None
+            if self.isVisible():
+                self._workspaces[self.page] = self._mode_state
+        for dock in self.docks.values():
+            dock.hide()
+        if self.mode == "avatar":
+            keep = {f"page_{p}" for p in PAGES} | {f"mode_{m}" for m in MODES} | {"tour", "shortcuts", "about"}
+            self._mode_disabled = [action for name, action in self.actions_.items()
+                                   if name not in keep and action.isEnabled()]
+            for action in self._mode_disabled:
+                action.setEnabled(False)
+        editor = self.mode_editors.get(mode)
+        if editor is None:
+            editor = self.mode_editors[mode] = MODE_EDITORS[mode]()
+            self.mode_stack.addWidget(editor)
+        self.mode_stack.setCurrentWidget(editor)
+        self.mode = mode
+        for button in self.page_buttons.values():
+            button.setChecked(False)
+        for name, button in self.mode_buttons.items():
+            button.setChecked(name == mode)
+        self.statusBar().showMessage(i18n.t(f"{mode}.mode_hint"), 3000)
+
+    def _leave_mode(self) -> None:
+        if self.mode == "avatar":
+            return
+        editor = self.mode_editors.get(self.mode)
+        if editor is not None and hasattr(editor, "flush"):
+            editor.flush()
+        self.mode = "avatar"
+        for action in getattr(self, "_mode_disabled", []):
+            action.setEnabled(True)
+        self._mode_disabled = []
+        self.mode_stack.setCurrentIndex(0)
+        for button in self.mode_buttons.values():
+            button.setChecked(False)
+        if self._mode_state is None or not self.restoreState(self._mode_state, LAYOUT_VERSION):
+            self._default_workspace(self.page)
+        page, self.page = self.page, ""
+        self.show_page(page)
+
     def show_page(self, page: str) -> None:
+        if self.mode != "avatar":
+            self.page = page if (page == "media" or self.scene_id is not None) else "media"
+            self._leave_mode()
+            return
         if page != "media" and self.scene_id is None:
             page = "media"
         if page != self.page and self.page in PAGES and self.isVisible():
@@ -1684,7 +1773,7 @@ class StudioWindow(QMainWindow):
             QTimer.singleShot(400, self.start_tour)
 
     def _layout_state(self) -> Dict[str, str]:
-        if self.isVisible():
+        if self.isVisible() and self.mode == "avatar":
             self._workspaces[self.page] = self.saveState(LAYOUT_VERSION)
         return {"version": LAYOUT_VERSION, **{page: base64.b64encode(bytes(state)).decode("ascii")
                                                for page, state in self._workspaces.items()}}
@@ -1702,6 +1791,9 @@ class StudioWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         global _WINDOW
+        for editor in self.mode_editors.values():
+            if hasattr(editor, "flush"):
+                editor.flush()
         layouts = self._layout_state()
         self._close_scene()
         sm.update_settings({"studio-layout": layouts, "studio-page": self.page})

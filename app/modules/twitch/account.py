@@ -187,6 +187,7 @@ def _chat_send(props: Dict[str, Any], event: Optional[Dict[str, Any]]) -> bool:
 actions.register("chat.send", _chat_send)
 actions.register("reward.fulfill", lambda props, event: account.settle(event, True))
 actions.register("reward.refund", lambda props, event: account.settle(event, False))
+actions.register("reward.settle", lambda props, event: account.settle(event, props.get("result") != "refund"))
 
 
 def irc_duplicate(event: Dict[str, Any]) -> bool:

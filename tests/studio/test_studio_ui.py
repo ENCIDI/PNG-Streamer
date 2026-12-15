@@ -468,3 +468,47 @@ def test_studio_lessons_have_texts_and_advance(application, qt_app):
     second.stop()
     window.close()
     qt_app.processEvents()
+
+
+def test_events_mode_edits_the_board(application, qt_app):
+    from PySide6.QtCore import QPointF
+
+    from app.modules.events import canvas
+    from app.ui.studio import window as studio
+
+    window = _studio(application, qt_app, "bouncy")
+    window.show_page("rig")
+    qt_app.processEvents()
+    shown = {k for k, d in window.docks.items() if d.isVisible()}
+    window.show_mode("events")
+    qt_app.processEvents()
+    assert window.mode == "events" and not any(d.isVisible() for d in window.docks.values())
+    assert not window.actions_["delete"].isEnabled(), "scene shortcuts sleep while the board is open"
+    editor = window.mode_editors["events"]
+    model, board = editor.model, editor.board
+    trigger = model.add_node("trigger.follow", QPointF(0, 0))
+    fire = model.add_node("action.avatar_fire", QPointF(300, 0))
+    assert model.connect_ports(trigger, "exec", fire, "exec")
+    assert not model.connect_ports(trigger, "exec", fire, "value"), "an exec wire cannot go into a data socket"
+    board.rebuild()
+    assert len(board.wires) == 1 and set(board.node_items) == {trigger, fire}
+    model.select([("node", trigger), ("node", fire)])
+    board.rebuild()
+    board.group_selection()
+    assert len(model.doc["groups"]) == 1 and editor.groups.count() == 1
+    model.undo()
+    assert not model.doc["groups"]
+    model.redo()
+    editor.groups.item(0).setCheckState(studio.Qt.Unchecked)
+    assert model.doc["groups"][0]["enabled"] is False
+    model.save_now()
+    assert canvas.load()["groups"][0]["enabled"] is False and set(canvas.engine.by_id) >= {trigger, fire}
+    model.select([("node", trigger)])
+    editor.inspector.refresh()
+    assert editor.inspector.test.isVisible() or not editor.inspector.isVisible()
+    window.show_page("rig")
+    qt_app.processEvents()
+    assert window.mode == "avatar" and window.page == "rig"
+    assert {k for k, d in window.docks.items() if d.isVisible()} == shown, "the panels come back as they were"
+    assert window.actions_["delete"].isEnabled() or window.document is None
+    window.close()

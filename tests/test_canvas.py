@@ -1,0 +1,232 @@
+import time
+
+import pytest
+
+from app.modules import storage_manager as sm
+from app.modules.events import canvas, keys, nodes
+from app.modules.events.actions import actions
+from app.modules.events.bus import bus
+from app.modules.events.event import make_event, make_user
+
+
+@pytest.fixture
+def board(env, monkeypatch):
+    sm.init_storage()
+    calls = []
+    for name in ("avatar.fire", "chat.send", "profile.image", "avatar.set"):
+        monkeypatch.setitem(actions._handlers, name, lambda props, event, n=name: calls.append((n, props)) or True)
+    monkeypatch.setattr(keys, "configure", lambda nodes_: None)
+    engine = canvas.Engine()
+    monkeypatch.setattr(canvas, "engine", engine)
+    yield engine, calls
+    engine.stop()
+
+
+def node(id_, type_, x=0, y=0, **props):
+    return {"id": id_, "type": type_, "x": x, "y": y, "props": props}
+
+
+def link(a, a_port, b, b_port="exec"):
+    return {"from": [a, a_port], "to": [b, b_port]}
+
+
+def load(engine, nodes_, links=(), groups=()):
+    doc = canvas.normalize({"nodes": nodes_, "links": list(links), "groups": list(groups)})
+    engine.reload(doc)
+    return doc
+
+
+def say(text, login="viewer", roles=()):
+    words = text.split(" ", 1)
+    data = {"command": words[0].lower(), "argument": words[1] if len(words) > 1 else ""} if text.startswith("!") else {}
+    return make_event("twitch", "chat.command" if data else "chat.message", make_user("1", login, login.title(), roles=roles),
+                      text, data=data)
+
+
+def test_command_cooldown_and_template(board):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.chat_command", command="!tomato, !помидор"),
+        node("c", "flow.cooldown", seconds=30, scope="user"),
+        node("f", "action.avatar_fire", slot=1, param="tomato"),
+        node("m", "action.chat", text="{name}, wait {a} s"),
+        node("txt", "data.text", template="{name}, wait {a} s"),
+    ], [link("t", "exec", "c"), link("c", "passed", "f"), link("c", "blocked", "m"),
+        {"from": ["c", "remaining"], "to": ["txt", "a"]}, {"from": ["txt", "text"], "to": ["m", "text"]}])
+    engine.handle(say("!tomato"))
+    engine.handle(say("!помидор"))
+    engine.handle(say("!tomato", "other"))
+    assert [c[0] for c in calls] == ["avatar.fire", "chat.send", "avatar.fire"]
+    assert calls[0][1]["param"] == "tomato"
+    assert calls[1][1]["text"] == "Viewer, wait 30 s"
+    assert engine.log[0]["path"] == ["t", "c", "f"]
+
+
+def test_two_triggers_of_one_kind_both_run_and_groups_switch_off(board):
+    engine, calls = board
+    group = {"id": "g", "title": "Off", "rect": [500, -50, 400, 300], "enabled": False}
+    load(engine, [node("t1", "trigger.follow"), node("a1", "action.avatar_fire", param="one"),
+                  node("t2", "trigger.follow", 600, 0), node("a2", "action.avatar_fire", 700, 0, param="two"),
+                  node("t3", "trigger.follow", 0, 300), node("a3", "action.avatar_fire", 100, 300, param="three")],
+         [link("t1", "exec", "a1"), link("t2", "exec", "a2"), link("t3", "exec", "a3")], [group])
+    engine.doc["nodes"][4]["disabled"] = True
+    engine.handle(make_event("twitch", "follow", make_user("1", "fan")))
+    assert [c[1]["param"] for c in calls] == ["one"], "group off and node off are both skipped"
+
+
+def test_flow_nodes(board, monkeypatch):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.api", name="go"),
+        node("s", "flow.sequence", outputs=3),
+        node("k", "flow.counter", every=2),
+        node("o", "flow.once"),
+        node("cy", "flow.cycle", outputs=2),
+        node("a", "action.avatar_fire", param="hit"),
+        node("b", "action.avatar_fire", param="first"),
+        node("c1", "action.avatar_fire", param="c1"),
+        node("c2", "action.avatar_fire", param="c2"),
+    ], [link("t", "exec", "s"), link("s", "out1", "k"), link("s", "out2", "o"), link("s", "out3", "cy"),
+        link("k", "hit", "a"), link("o", "first", "b"), link("cy", "out1", "c1"), link("cy", "out2", "c2")])
+    for _ in range(3):
+        engine.handle(make_event("api", "api.event", data={"name": "GO"}))
+    assert [c[1]["param"] for c in calls] == ["first", "c1", "hit", "c2", "c1"]
+    calls.clear()
+    engine.handle(make_event("api", "api.event", data={"name": "other"}))
+    assert calls == []
+
+
+def test_conditions_and_data(board):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.cheer", minimum=100),
+        node("cmp", "data.compare", op=">=", value="500"),
+        node("if", "flow.if"),
+        node("big", "action.avatar_fire", param="big"),
+        node("small", "action.avatar_fire", param="small"),
+        node("role", "data.role", role="subs"),
+        node("if2", "flow.if"),
+        node("sub", "action.avatar_fire", param="sub"),
+    ], [link("t", "exec", "if"), {"from": ["t", "amount"], "to": ["cmp", "a"]},
+        {"from": ["cmp", "result"], "to": ["if", "condition"]}, link("if", "yes", "big"), link("if", "no", "small"),
+        link("big", "exec", "if2"), link("small", "exec", "if2"), {"from": ["t", "user"], "to": ["role", "user"]},
+        {"from": ["role", "result"], "to": ["if2", "condition"]}, link("if2", "yes", "sub")])
+    cheer = lambda bits, roles=(): make_event("twitch", "cheer", make_user("1", "rich", roles=roles), amount=bits)
+    engine.handle(cheer(50))
+    engine.handle(cheer(200))
+    engine.handle(cheer(1000, ("subs",)))
+    assert [c[1]["param"] for c in calls] == ["small", "big", "sub"]
+
+
+def test_variables_persist_per_user(board):
+    engine, calls = board
+    load(engine, [node("t", "trigger.chat_command", command="!hug"),
+                  node("v", "action.variable", name="hugs", mode="add", value=1, scope="user"),
+                  node("read", "data.variable", name="hugs", scope="user"),
+                  node("txt", "data.text", template="{name}: {a}"),
+                  node("m", "action.chat")],
+         [link("t", "exec", "v"), link("v", "exec", "m"), {"from": ["read", "value"], "to": ["txt", "a"]},
+          {"from": ["txt", "text"], "to": ["m", "text"]}])
+    for login in ("ann", "ann", "bob"):
+        engine.handle(say("!hug", login))
+    assert [c[1]["text"] for c in calls] == ["Ann: 1", "Ann: 2", "Bob: 1"]
+    engine._save_variables()
+    assert canvas.Engine().variable("hugs@ann") == 2
+
+
+def test_loops_stop_and_waits_run_later(board, monkeypatch):
+    engine, calls = board
+    load(engine, [node("t", "trigger.follow"), node("a", "action.avatar_fire", param="x")],
+         [link("t", "exec", "a"), link("a", "exec", "a")])
+    engine.handle(make_event("twitch", "follow"))
+    assert len(calls) == canvas.MAX_STEPS and engine.log[0]["error"] == "too many steps"
+    calls.clear()
+    load(engine, [node("t", "trigger.follow"), node("w", "flow.wait", seconds=0.1),
+                  node("a", "action.avatar_fire", param="later")], [link("t", "exec", "w"), link("w", "out", "a")])
+    engine.handle(make_event("twitch", "follow"))
+    assert calls == []
+    deadline = time.time() + 3
+    while not calls and time.time() < deadline:
+        time.sleep(0.05)
+    assert [c[1]["param"] for c in calls] == ["later"]
+
+
+def test_window_and_chance(board, monkeypatch):
+    engine, calls = board
+    load(engine, [node("t", "trigger.sub"), node("w", "flow.window", count=3, seconds=60),
+                  node("a", "action.avatar_fire", param="rain")], [link("t", "exec", "w"), link("w", "reached", "a")])
+    for _ in range(7):
+        engine.handle(make_event("twitch", "sub", amount=1))
+    assert len(calls) == 2
+
+
+def test_random_key_trigger(board):
+    engine, calls = board
+    doc = load(engine, [node("t", "trigger.key", mode="random", pool="custom", custom="Q W", change="press"),
+                        node("a", "action.avatar_fire", param="hit")], [link("t", "exec", "a")])
+    seen = []
+    bus.subscribe(seen.append, ["key.random"])
+    engine.tick(time.monotonic())
+    current = engine.state["keys"]["t"]["current"]
+    assert current in ("Q", "W")
+    other = "W" if current == "Q" else "Q"
+    engine.handle(make_event("keyboard", "key.down", data={"key": other}))
+    assert calls == []
+    engine.handle(make_event("keyboard", "key.down", data={"key": current}))
+    assert len(calls) == 1 and engine.state["keys"]["t"]["current"] == other, "a new key after each hit"
+    assert bus.drain() and seen and seen[-1]["data"]["key"] == other
+    assert doc["nodes"][0]["props"]["mode"] == "random"
+
+
+def test_timer_and_mic_triggers(board, monkeypatch):
+    from app.modules import slots
+
+    engine, calls = board
+    load(engine, [node("t", "trigger.timer", seconds=1), node("a", "action.avatar_fire", param="tick"),
+                  node("m", "trigger.mic", slot=1, when="start", level=30),
+                  node("b", "action.avatar_fire", param="talk")], [link("t", "exec", "a"), link("m", "exec", "b")])
+    level = [0.0]
+    monkeypatch.setattr(slots, "volume", lambda slot=1: level[0])
+    now = 100.0
+    engine.tick(now)
+    engine.tick(now + 0.5)
+    assert calls == []
+    engine.tick(now + 1.1)
+    assert [c[1]["param"] for c in calls] == ["tick"]
+    level[0] = 60
+    engine.tick(now + 1.2)
+    engine.tick(now + 1.3)
+    assert [c[1]["param"] for c in calls] == ["tick", "talk"], "one start per phrase"
+
+
+def test_test_button_and_unknown_nodes(board):
+    engine, calls = board
+    doc = load(engine, [node("t", "trigger.reward", reward="Hat"), node("a", "action.avatar_fire", param="hat"),
+                        node("p", "plugin.missing.thing")], [link("t", "exec", "a")])
+    run = engine.test("t")
+    assert run.event["test"] and [c[1]["param"] for c in calls] == ["hat"]
+    assert any(n["type"] == "plugin.missing.thing" for n in doc["nodes"]), "kept although unknown"
+    assert canvas.problems(doc) == {"p": ["unknown"]}
+    assert canvas.normalize({"nodes": [node("a", "trigger.follow")], "links": [link("a", "exec", "gone")]})["links"] == []
+
+
+def test_save_reloads_and_keeps_history(board):
+    engine, calls = board
+    doc = canvas.normalize({"nodes": [node("t", "trigger.follow"), node("a", "action.avatar_fire", param="x")],
+                            "links": [link("t", "exec", "a")]})
+    canvas.save(doc)
+    assert canvas.load() == doc and engine.by_id.keys() == {"t", "a"}
+    assert list((sm.paths.DATA_DIR / "events_history").glob("*.json"))
+
+
+def test_every_node_type_has_texts():
+    from app.ui import i18n
+
+    for kind, node_type in nodes.TYPES.items():
+        assert i18n.t(f"node.{kind}") != f"node.{kind}", kind
+        for name, _ in node_type.inputs + node_type.outputs:
+            assert i18n.t(f"port.{name}") != f"port.{name}", (kind, name)
+        for prop in node_type.props:
+            assert i18n.t(f"prop.{prop['id']}") != f"prop.{prop['id']}", (kind, prop["id"])
+            for choice in prop.get("choices") or ():
+                assert i18n.t(f"choice.{choice}") != f"choice.{choice}", (kind, choice)

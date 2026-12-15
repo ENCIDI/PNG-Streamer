@@ -16,6 +16,7 @@ from app.modules import (
     web_manager as wm,
 )
 from app.modules.events.bus import bus
+from app.modules.events.canvas import engine as event_canvas
 from app.modules.events.event import make_event
 from app.modules.twitch.account import account as twitch_account
 from app.modules import slots
@@ -109,6 +110,7 @@ class Application:
             self.window.show()
         if not settings.get("onboarding-done") and not self_test and not start_hidden:
             QTimer.singleShot(300, self.run_onboarding)
+        event_canvas.start()
         bus.publish(make_event("app", "app.start"))
         if not self_test:
             twitch_account.start()
@@ -188,6 +190,7 @@ class Application:
         _close_studio()
         chat.stop()
         twitch_account.stop()
+        event_canvas.stop()
         self.hotkeys.stop()
         bus.stop()
         stop_all_avatars()
@@ -233,7 +236,7 @@ def _self_test_studio(state: AppState) -> bool:
     try:
         from app.studio import convert
         from app.ui.studio import window as studio
-        from app.ui.studio.window import PAGES
+        from app.ui.studio.window import MODES, PAGES
 
         profile = next((p for p in sm.list_profiles() if p.get("images")), None)
         if profile is None:
@@ -244,6 +247,10 @@ def _self_test_studio(state: AppState) -> bool:
         for page in PAGES:
             window.show_page(page)
             QApplication.processEvents()
+        for mode in MODES:
+            window.show_mode(mode)
+            QApplication.processEvents()
+        window.show_mode("avatar")
         if i18n._TRANSLATIONS.get("de", {}).get("studio.layers") == i18n._TRANSLATIONS["en"].get("studio.layers"):
             logm.get_logger(__name__).error("Self-test: the Studio's translations are missing")
             return False

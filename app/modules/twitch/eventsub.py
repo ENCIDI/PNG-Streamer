@@ -8,7 +8,6 @@ message names a new address: connect there, then close the old socket."""
 import collections
 import json
 import threading
-import time
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 from app.modules import logging_manager as logm
