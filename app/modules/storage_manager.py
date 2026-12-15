@@ -43,6 +43,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "lan-token": "",
         "twitch-channel": "",
         "twitch-account": None,
+        "plugins": {},
         "tts-enabled": False,
         "tts-read-chat": False,
         "tts-command": "!tts",

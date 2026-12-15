@@ -1,0 +1,13 @@
+{
+ "id": "streamelements",
+ "name": {"ru": "StreamElements", "en": "StreamElements"},
+ "description": {"ru": "Донаты (tips) со StreamElements приходят событием «Донат». Токен JWT: панель StreamElements → аватар → Account → Channels → Show secrets.", "en": "StreamElements tips arrive as Donation events. JWT token: StreamElements dashboard → avatar → Account → Channels → Show secrets."},
+ "version": "1.0.0",
+ "api": 1,
+ "author": "PNG Streamer",
+ "run": {"python": "main.py"},
+ "permissions": ["network:astro.streamelements.com", "network:api.streamelements.com"],
+ "settings": [
+  {"id": "token", "type": "secret", "label": {"ru": "JWT-токен", "en": "JWT token"}}
+ ]
+}

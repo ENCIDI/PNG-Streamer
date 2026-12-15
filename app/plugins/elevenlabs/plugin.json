@@ -1,0 +1,14 @@
+{
+ "id": "elevenlabs",
+ "name": {"ru": "Голоса ElevenLabs", "en": "ElevenLabs voices"},
+ "description": {"ru": "Облачные нейросетевые голоса ElevenLabs для озвучки чата. Тексты сообщений уходят в ElevenLabs. Нужен ключ API (elevenlabs.io → Profile → API keys).", "en": "ElevenLabs cloud neural voices for the chat voice. Message texts are sent to ElevenLabs. Needs an API key (elevenlabs.io → Profile → API keys)."},
+ "version": "1.0.0",
+ "api": 1,
+ "author": "PNG Streamer",
+ "run": {"python": "main.py"},
+ "permissions": ["network:api.elevenlabs.io", "sends chat texts to ElevenLabs"],
+ "settings": [
+  {"id": "key", "type": "secret", "label": {"ru": "Ключ API", "en": "API key"}},
+  {"id": "model", "type": "text", "label": {"ru": "Модель", "en": "Model"}, "default": "eleven_multilingual_v2"}
+ ]
+}

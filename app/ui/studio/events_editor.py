@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from app.modules import logic_manager as lm, slots, storage_manager as sm
 from app.modules.events import canvas, keys, nodes
+from app.modules.plugins.host import localized, plugins
 from app.ui import i18n, icons, theme
 from app.ui.widgets import dialogs
 from app.ui.widgets.common import Combo, muted
@@ -65,6 +66,11 @@ def _summary(node: Dict[str, Any]) -> str:
                 return f"{float(value):g} %"
             return text
     return ""
+
+
+def _choice_text(choice: str) -> str:
+    text = i18n.t(f"choice.{choice}")
+    return choice if text == f"choice.{choice}" else text
 
 
 class BoardModel(QObject):
@@ -846,6 +852,7 @@ class Library(QTreeWidget):
     """Node types by category and the templates; drag onto the board or double click."""
 
     add_requested = Signal(str)
+    plugins_changed = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -853,9 +860,15 @@ class Library(QTreeWidget):
         self.setDragEnabled(True)
         self.setDragDropMode(QAbstractItemView.DragOnly)
         self.itemDoubleClicked.connect(self._double)
+        self._text = ""
+        self.plugins_changed.connect(lambda: self.fill(self._text))
+        listener = self.plugins_changed.emit
+        plugins.on_change(listener)
+        self.destroyed.connect(lambda *_, callback=listener: plugins.off_change(callback))
         self.fill("")
 
     def fill(self, text: str) -> None:
+        self._text = text
         self.clear()
         needle = text.strip().casefold()
         for category in nodes.CATEGORIES:
@@ -970,7 +983,8 @@ class Inspector(QWidget):
                 hint = i18n.t("events.current_key", key=current or "…")
         self.hint.setText(hint)
         for prop in node_type.props:
-            self.form.addRow(i18n.t(f"prop.{prop['id']}"), self._field(node, prop))
+            label = localized(prop.get("label")) if prop.get("label") else i18n.t(f"prop.{prop['id']}")
+            self.form.addRow(label, self._field(node, prop))
 
     def _group_fields(self, group: Dict[str, Any]) -> None:
         title = QLineEdit(group["title"])
@@ -1013,7 +1027,7 @@ class Inspector(QWidget):
             return spin
         if kind == "choice":
             combo = Combo()
-            combo.set_items([(i18n.t(f"choice.{c}"), c) for c in prop.get("choices") or ()], value)
+            combo.set_items([(_choice_text(c), c) for c in prop.get("choices") or ()], value)
             combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData()))
             return combo
         if kind == "widget":

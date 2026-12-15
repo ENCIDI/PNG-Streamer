@@ -1,0 +1,14 @@
+{
+ "id": "piper",
+ "name": {"ru": "Нейросетевые голоса Piper", "en": "Piper neural voices"},
+ "description": {"ru": "Голоса Piper работают на этом компьютере без интернета. Piper — отдельная программа (GPL-3), её нужно скачать с github.com/rhasspy/piper/releases и указать путь. Голоса скачиваются по названию; у голосов свои лицензии, многие только для некоммерческого использования — смотрите MODEL_CARD голоса.", "en": "Piper voices run on this computer without the internet. Piper is a separate program (GPL-3): download it from github.com/rhasspy/piper/releases and give its path. Voices download by name; each voice has its own license, many are non-commercial only (see the voice's MODEL_CARD)."},
+ "version": "1.0.0",
+ "api": 1,
+ "author": "PNG Streamer",
+ "run": {"python": "main.py"},
+ "permissions": ["runs the Piper program", "network:huggingface.co (voice downloads)"],
+ "settings": [
+  {"id": "executable", "type": "text", "label": {"ru": "Путь к piper (piper.exe)", "en": "Path to piper (piper.exe)"}, "default": ""},
+  {"id": "voices", "type": "text", "label": {"ru": "Голоса (через запятую)", "en": "Voices (comma separated)"}, "default": "ru_RU-ruslan-medium, en_US-amy-medium"}
+ ]
+}

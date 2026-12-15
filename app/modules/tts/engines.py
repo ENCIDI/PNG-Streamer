@@ -240,20 +240,21 @@ class Espeak(Engine):
 
 
 ENGINES: Dict[str, Engine] = {}
+_voices_cache: Dict[str, List[Dict[str, str]]] = {}
 
 
 def register(engine: Engine) -> None:
     ENGINES[engine.id] = engine
+    _voices_cache.pop(engine.id, None)
 
 
 def unregister(engine_id: str) -> None:
     ENGINES.pop(engine_id, None)
+    _voices_cache.pop(engine_id, None)
 
 
 for _engine in (OneCore(), Sapi(), Espeak()):
     register(_engine)
-
-_voices_cache: Dict[str, List[Dict[str, str]]] = {}
 
 
 def voices(refresh: bool = False) -> List[Dict[str, str]]:

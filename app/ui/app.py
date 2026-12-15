@@ -116,6 +116,9 @@ class Application:
         bus.publish(make_event("app", "app.start"))
         if not self_test:
             twitch_account.start()
+            from app.modules.plugins.host import plugins
+
+            plugins.start_all()
 
     def run_onboarding(self) -> None:
         self.show_window()
@@ -194,6 +197,9 @@ class Application:
         twitch_account.stop()
         event_canvas.stop()
         tts_speaker.stop()
+        from app.modules.plugins.host import plugins
+
+        plugins.stop_all()
         from app.modules.widgets.runtime import widgets
 
         widgets.stop()
@@ -229,6 +235,31 @@ def _self_test_capture() -> bool:
         logm.get_logger(__name__).error("Self-test: sound capture is missing from the build")
         return False
     return True
+
+
+def _self_test_plugins() -> bool:
+    """A plugin must start as a child process of the build (PNGStreamer --plugin-host)."""
+    import tempfile
+    import time
+    from pathlib import Path
+
+    from app.modules.plugins.host import Plugins, PluginProcess, read_manifest
+
+    folder = Path(tempfile.mkdtemp())
+    (folder / "plugin.json").write_text('{"id": "selftest", "name": "Self test", "run": {"python": "main.py"}}',
+                                        encoding="utf-8")
+    source = ["from pngstreamer import Plugin", "plugin = Plugin()", "plugin.event_type('ping')", "plugin.run()", ""]
+    (folder / "main.py").write_text(chr(10).join(source), encoding="utf-8")
+    process = PluginProcess(Plugins(), {**read_manifest(folder), "origin": "dev"})
+    process.start()
+    deadline = time.monotonic() + 20
+    while process.status != "running" and time.monotonic() < deadline:
+        time.sleep(0.1)
+    ok = process.status == "running"
+    process.stop()
+    if not ok:
+        logm.get_logger(__name__).error("Self-test: plugins do not start: %s", " | ".join(process.log[-10:]))
+    return ok
 
 
 def _self_test_voice() -> bool:
@@ -347,6 +378,7 @@ def run(argv: Optional[List[str]] = None) -> int:
                 application.window.show_page(index)
                 qt_app.processEvents()
             ok = (_self_test_server(application.state) and _self_test_tls() and _self_test_capture() and _self_test_voice()
+                  and _self_test_plugins()
                   and _self_test_studio(application.state))
             logger.info("Self-test %s", "passed" if ok else "FAILED")
             application.quit(confirm=False)

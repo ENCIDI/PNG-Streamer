@@ -1,0 +1,15 @@
+{
+ "id": "obs",
+ "name": {"ru": "OBS Studio", "en": "OBS Studio"},
+ "description": {"ru": "Сцены, источники, запись и стрим в OBS через obs-websocket (Инструменты → Настройки сервера WebSocket).", "en": "Scenes, sources, recording and streaming in OBS through obs-websocket (Tools → WebSocket Server Settings)."},
+ "version": "1.0.0",
+ "api": 1,
+ "author": "PNG Streamer",
+ "run": {"python": "main.py"},
+ "permissions": ["network:localhost"],
+ "settings": [
+  {"id": "host", "type": "text", "label": {"ru": "Адрес", "en": "Host"}, "default": "127.0.0.1"},
+  {"id": "port", "type": "number", "label": {"ru": "Порт", "en": "Port"}, "default": 4455},
+  {"id": "password", "type": "secret", "label": {"ru": "Пароль сервера WebSocket", "en": "WebSocket server password"}}
+ ]
+}

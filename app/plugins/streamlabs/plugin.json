@@ -1,0 +1,13 @@
+{
+ "id": "streamlabs",
+ "name": {"ru": "Streamlabs", "en": "Streamlabs"},
+ "description": {"ru": "Донаты со Streamlabs приходят событием «Донат». Socket API Token: streamlabs.com → Settings → API Settings → API Tokens.", "en": "Streamlabs donations arrive as Donation events. Socket API Token: streamlabs.com → Settings → API Settings → API Tokens."},
+ "version": "1.0.0",
+ "api": 1,
+ "author": "PNG Streamer",
+ "run": {"python": "main.py"},
+ "permissions": ["network:sockets.streamlabs.com"],
+ "settings": [
+  {"id": "token", "type": "secret", "label": {"ru": "Socket API Token", "en": "Socket API Token"}}
+ ]
+}

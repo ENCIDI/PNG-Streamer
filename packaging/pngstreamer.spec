@@ -10,6 +10,7 @@ datas = [
     (str(ROOT / "app" / "assets"), "app/assets"),
     (str(ROOT / "app" / "defaults"), "app/defaults"),
     (str(ROOT / "app" / "studio" / "locales"), "app/studio/locales"),
+    (str(ROOT / "app" / "plugins"), "app/plugins"),
     (str(ROOT / "licenses"), "licenses"),
     (str(ROOT / "LICENSE"), "licenses"),
 ]
@@ -45,6 +46,8 @@ excludes = [
     "PySide6.QtLabsStyleKit",
 ]
 
+PLUGIN_STDLIB = ["http.server", "http.client", "webbrowser", "wave", "hashlib", "hmac", "base64", "runpy", "csv",
+                 "uuid", "zipfile", "urllib.request", "urllib.parse", "xml.etree.ElementTree", "secrets"]
 studio_modules = collect_submodules("app.studio") + collect_submodules("app.ui.studio") + ["app.ui.i18n_studio"]
 if "app.studio.engine_marker" not in studio_modules or "app.ui.studio.window" not in studio_modules:
     raise SystemExit("The Studio modules were not found: run from the repository root")
@@ -55,7 +58,7 @@ a = Analysis(
     binaries=binaries,
     datas=datas,
     hiddenimports=collect_submodules("uvicorn") + collect_submodules("websockets")
-    + studio_modules,
+    + studio_modules + collect_submodules("app.modules.plugins") + PLUGIN_STDLIB,
     excludes=excludes,
     noarchive=False,
 )

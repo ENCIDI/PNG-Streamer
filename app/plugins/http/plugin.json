@@ -1,0 +1,13 @@
+{
+ "id": "http",
+ "name": {"ru": "HTTP-запрос", "en": "HTTP request"},
+ "description": {"ru": "Действие на холсте: отправить запрос на адрес (Home Assistant, Stream Deck, свой сервер). Только на адреса из списка разрешённых.", "en": "A canvas action that calls an address (Home Assistant, Stream Deck, your own server). Only addresses whose host is allowed."},
+ "version": "1.0.0",
+ "api": 1,
+ "author": "PNG Streamer",
+ "run": {"python": "main.py"},
+ "permissions": ["network:allowed hosts"],
+ "settings": [
+  {"id": "allowed", "type": "text", "label": {"ru": "Разрешённые адреса (хосты через запятую)", "en": "Allowed hosts (comma separated)"}, "default": "127.0.0.1, localhost"}
+ ]
+}
