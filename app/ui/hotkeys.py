@@ -14,6 +14,8 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QKeySequenceEdit, QLineEdit
 
 from app.modules import logging_manager as logm, logic_manager as lm
+from app.modules.events.bus import bus
+from app.modules.events.event import make_event
 
 _LOGGER = logm.get_logger(__name__)
 
@@ -24,6 +26,10 @@ Binding = str
 
 def shortcut_command(param_id: str, port: int) -> str:
     return f"curl -fsS -X POST http://127.0.0.1:{port}/api/param/{param_id}"
+
+
+def publish_hotkey(hotkey: str, param: str) -> None:
+    bus.publish(make_event("hotkey", "key.down", data={"hotkey": hotkey, "param": param}))
 
 
 def _active_params() -> List[Dict]:
@@ -128,17 +134,17 @@ class _WindowsHotkeyThread(threading.Thread):
         msg = wintypes.MSG()
         user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
         self._ready.set()
-        registered: Dict[int, Binding] = {}
+        registered: Dict[int, Tuple[str, Binding]] = {}
         self._register(user32, registered)
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             if msg.message == self._WM_HOTKEY and msg.wParam in registered:
-                self._on_hotkey(registered[msg.wParam])
+                self._on_hotkey(*registered[msg.wParam])
             elif msg.message == self._WM_APP_RELOAD:
                 self._register(user32, registered)
         for hotkey_id in registered:
             user32.UnregisterHotKey(None, hotkey_id)
 
-    def _register(self, user32, registered: Dict[int, Binding]) -> None:
+    def _register(self, user32, registered: Dict[int, Tuple[str, Binding]]) -> None:
         for hotkey_id in list(registered):
             user32.UnregisterHotKey(None, hotkey_id)
         registered.clear()
@@ -150,7 +156,7 @@ class _WindowsHotkeyThread(threading.Thread):
             if parsed is None or not user32.RegisterHotKey(None, index, parsed[0], parsed[1]):
                 failed.append(hotkey)
                 continue
-            registered[index] = binding
+            registered[index] = (hotkey, binding)
         _LOGGER.info("Hotkeys registered: %s, failed: %s", len(registered), failed)
         self._on_failed(failed)
 
@@ -177,10 +183,16 @@ class HotkeyManager(QObject):
         super().__init__()
         self.failed: List[str] = []
         self._thread: Optional[_WindowsHotkeyThread] = None
+        self._unsubscribe = bus.subscribe(self._on_event, ("key.down",))
         if SUPPORTED:
-            self._thread = _WindowsHotkeyThread(self.triggered.emit, self._set_failed)
+            self._thread = _WindowsHotkeyThread(publish_hotkey, self._set_failed)
             self._thread.start()
             self.reload()
+
+    def _on_event(self, event: Dict) -> None:
+        param = (event.get("data") or {}).get("param")
+        if event.get("source") == "hotkey" and param:
+            self.triggered.emit(param)
 
     def _set_failed(self, failed: List[str]) -> None:
         self.failed = failed
@@ -194,6 +206,7 @@ class HotkeyManager(QObject):
             service.set_held_keys(collect_held())
 
     def stop(self) -> None:
+        self._unsubscribe()
         if self._thread is not None:
             self._thread.stop()
 

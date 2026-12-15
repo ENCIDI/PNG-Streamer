@@ -15,6 +15,8 @@ from app.modules import (
     storage_manager as sm,
     web_manager as wm,
 )
+from app.modules.events.bus import bus
+from app.modules.events.event import make_event
 from app.modules.studio_bridge import service as avatar_service
 from app.ui import i18n, linux_setup, theme
 from app.ui.hotkeys import HotkeyManager
@@ -104,6 +106,7 @@ class Application:
             self.window.show()
         if not settings.get("onboarding-done") and not self_test and not start_hidden:
             QTimer.singleShot(300, self.run_onboarding)
+        bus.publish(make_event("app", "app.start"))
 
     def run_onboarding(self) -> None:
         self.show_window()
@@ -180,6 +183,7 @@ class Application:
         _close_studio()
         chat.stop()
         self.hotkeys.stop()
+        bus.stop()
         avatar_service.stop()
         wm.stop_server()
         am.stop_monitor()

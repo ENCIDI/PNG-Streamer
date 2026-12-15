@@ -1,14 +1,13 @@
 """Twitch chat as a trigger for scene inputs.
 
-Events come from the anonymous chat connection (twitch_chat): messages
-(commands like !tomato, cheers with bits) and USERNOTICEs (subs, resubs, gift
-subs, raids). Each input of the active profile whose binding source is "chat"
-says which events fire it, who may fire it, and how often:
+Twitch events arrive from the event bus (chat commands, cheers, subs, gifts,
+raids). Each input of the active profile whose binding source is "chat" says
+which events fire it, who may fire it, and how often (cooldowns in seconds):
 
     binding["chat"] = {"event": "command" | "bits" | "sub" | "gift" | "raid",
                        "command": "!tomato", "minimum": 0,
                        "who": "all" | "subs" | "vip" | "mods",
-                       "cooldown": 10, "user_cooldown": 30}   # seconds
+                       "cooldown": 10, "user_cooldown": 30}
 
 A trigger input fires; a toggle flips. Every fired event goes into a short
 log that the Chat screen shows."""
@@ -18,6 +17,7 @@ import time
 from typing import Any, Callable, Deque, Dict, List, Optional
 
 from app.modules import logging_manager as logm
+from app.modules.events.bus import bus
 
 _LOGGER = logm.get_logger(__name__)
 
@@ -45,49 +45,36 @@ def normalize_chat(stored: Any) -> Dict[str, Any]:
     return chat
 
 
-def _roles(tags: Dict[str, str]) -> set:
-    badges = {b.split("/", 1)[0] for b in (tags.get("badges") or "").split(",") if b}
-    roles = set()
-    if "broadcaster" in badges:
-        roles |= {"broadcaster", "mods", "vip", "subs"}
-    if tags.get("mod") == "1" or "moderator" in badges:
-        roles |= {"mods", "vip"}
-    if tags.get("vip") == "1" or "vip" in badges:
-        roles.add("vip")
-    if tags.get("subscriber") == "1" or "subscriber" in badges or "founder" in badges:
-        roles.add("subs")
-    return roles
+_LEGACY = {"chat.command": "command", "cheer": "bits", "sub": "sub", "resub": "sub", "gift": "gift", "raid": "raid"}
+BUS_TYPES = tuple(_LEGACY)
+
+
+def from_bus(event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """A bus event -> the shape the trigger rules below work with, or None."""
+    kind = _LEGACY.get(event.get("type", ""))
+    if kind is None:
+        return None
+    user = event.get("user") or {}
+    legacy = {"user": user.get("login", ""), "name": user.get("name") or user.get("login", ""),
+              "roles": set(user.get("roles") or ()), "time": event.get("time", time.time()), "event": kind}
+    if kind == "command":
+        data = event.get("data") or {}
+        return {**legacy, "command": data.get("command", ""), "argument": data.get("argument", ""),
+                "text": event.get("text") or ""}
+    legacy["amount"] = int(event.get("amount") or 0)
+    if kind == "bits":
+        legacy["text"] = event.get("text") or ""
+    return legacy
 
 
 def event_from(parsed: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """A chat line (see twitch_chat.parse_line) -> an event, or None."""
-    tags = parsed["tags"]
-    login = (tags.get("login") or parsed["prefix"].split("!", 1)[0] or "").lower()
-    name = tags.get("display-name") or login
-    base = {"user": login, "name": name, "roles": _roles(tags), "time": time.time()}
-    if parsed["command"] == "PRIVMSG":
-        text = parsed["trailing"]
-        if text.startswith("\x01ACTION ") and text.endswith("\x01"):
-            text = text[8:-1]
-        bits = int(tags.get("bits") or 0) if str(tags.get("bits") or "0").isdigit() else 0
-        if bits:
-            return {**base, "event": "bits", "amount": bits, "text": text}
-        words = text.strip().split(" ", 1)
-        if words and words[0].startswith("!") and len(words[0]) > 1:
-            return {**base, "event": "command", "command": words[0].lower(),
-                    "argument": words[1].strip() if len(words) > 1 else "", "text": text}
-        return None
-    if parsed["command"] == "USERNOTICE":
-        kind = tags.get("msg-id", "")
-        if kind in ("sub", "resub"):
-            return {**base, "event": "sub", "amount": int(tags.get("msg-param-cumulative-months") or 1)}
-        if kind in ("subgift", "submysterygift", "anonsubgift", "anonsubmysterygift"):
-            count = tags.get("msg-param-mass-gift-count") or "1"
-            return {**base, "event": "gift", "amount": int(count) if count.isdigit() else 1}
-        if kind == "raid":
-            viewers = tags.get("msg-param-viewerCount") or "0"
-            return {**base, "event": "raid", "name": tags.get("msg-param-displayName") or name,
-                    "amount": int(viewers) if viewers.isdigit() else 0}
+    """A chat line (see twitch_chat.parse_line) -> a trigger event, or None. Bits win over a command."""
+    from app.modules.events.twitch_irc import events_from
+
+    found = {e["type"]: e for e in events_from(parsed)}
+    for kind in ("cheer", "chat.command", "sub", "resub", "gift", "raid"):
+        if kind in found:
+            return from_bus(found[kind])
     return None
 
 
@@ -177,3 +164,17 @@ class ChatTriggers:
 
 
 triggers = ChatTriggers()
+
+
+
+def _on_bus(event: Dict[str, Any]) -> None:
+    if event.get("source") != "twitch" or event.get("test"):
+        return
+    if event.get("type") == "chat.command" and (event.get("data") or {}).get("bits"):
+        return
+    legacy = from_bus(event)
+    if legacy is not None:
+        triggers.handle(legacy)
+
+
+bus.subscribe(_on_bus, BUS_TYPES)

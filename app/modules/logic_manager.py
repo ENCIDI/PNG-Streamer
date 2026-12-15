@@ -83,8 +83,11 @@ def activate_image_profile(profile_id: int) -> bool:
     if sm.get_profile_by_id(profile_id) is None:
         return False
     with _STATE_LOCK:
+        previous = sm.load_settings()["settings"].get("active-image-profile-id")
         sm.update_settings({"active-image-profile-id": profile_id})
         _bump()
+    if previous != profile_id:
+        _publish_profile("image", profile_id)
     return True
 
 
@@ -133,10 +136,20 @@ def apply_sound_profile(profile: Dict[str, Any]) -> None:
 
 
 def activate_sound_profile(profile_id: int) -> None:
+    previous = sm.load_settings()["settings"].get("active-sound-profile-id")
     sm.update_settings({"active-sound-profile-id": profile_id})
     profile = sm.get_sound_profile_by_id(profile_id)
     if profile:
         apply_sound_profile(profile)
+    if previous != profile_id:
+        _publish_profile("sound", profile_id)
+
+
+def _publish_profile(kind: str, profile_id: int) -> None:
+    from app.modules.events.bus import bus
+    from app.modules.events.event import make_event
+
+    bus.publish(make_event("app", "profile.changed", data={"kind": kind, "profile": profile_id}))
 
 
 def resolve_image_path(image_value: str) -> Optional[Path]:

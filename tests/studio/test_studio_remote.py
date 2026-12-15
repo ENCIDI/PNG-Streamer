@@ -84,6 +84,9 @@ def test_chat_trigger_fires_the_avatar_from_a_chat_line(data, monkeypatch):
     monkeypatch.setattr(service, "fire", lambda key: fired.append(key) or True)
     chat = tc.TwitchChat()
     chat._handle(None, "@display-name=Ann :ann!a@a PRIVMSG #c :!wave hi")
+    from app.modules.events.bus import bus
+
+    assert bus.drain()
     assert fired == ["wave"]
     assert ct.triggers.log[0]["name"] == "Ann" and ct.triggers.log[0]["fired"]
     assert any(p["id"] == "wave" and p["manual"] for p in wm.panel_state()["params"]), "chat inputs can be pressed too"

@@ -13,6 +13,8 @@ import uvicorn
 
 from app import features, paths
 from app.modules import audio_manager as am, lan, logging_manager as logm, logic_manager as lm, panel_layout, storage_manager as sm
+from app.modules.events.bus import bus
+from app.modules.events.event import make_event
 from app.modules.twitch_chat import chat as twitch_chat
 from app.modules.output import normalize_output
 from app.modules.studio_bridge import service as avatar_service
@@ -457,6 +459,15 @@ def _brief(item: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return {"id": item.get("id"), "name": item.get("name")} if item else None
 
 
+def _announce(request: Request, kind: str, target: Any, value: Any = None) -> None:
+    """Remote presses go on the event bus too, so the event canvas can react to them."""
+    from_panel = request.headers.get("x-pngs-source") == "panel"
+    data = {"kind": kind, "target": str(target)}
+    if value is not None:
+        data["value"] = value
+    bus.publish(make_event("panel" if from_panel else "api", "panel.button" if from_panel else "api.call", data=data))
+
+
 @_APP.get("/api/status")
 def api_status() -> dict:
     profile = lm.get_active_image_profile()
@@ -495,14 +506,39 @@ async def api_param(key: str, request: Request):
     if lm.get_active_image_profile() is None or not lm.is_advanced(lm.get_active_image_profile()):
         return _error("the active profile is not a Studio avatar", 409)
     done = avatar_service.fire(key) if value is None else avatar_service.set_param(key, value)
+    if done:
+        _announce(request, "param", key, value)
     return _ok(param=key) if done else _error("parameter not found")
 
 
 @_APP.api_route("/api/sequence/{key}", methods=["GET", "POST"])
-def api_sequence(key: str):
+def api_sequence(key: str, request: Request):
     if not lm.is_advanced(lm.get_active_image_profile()):
         return _error("the active profile is not a Studio avatar", 409)
-    return _ok(sequence=key) if avatar_service.play_sequence(key) else _error("sequence not found")
+    if not avatar_service.play_sequence(key):
+        return _error("sequence not found")
+    _announce(request, "sequence", key)
+    return _ok(sequence=key)
+
+
+@_APP.api_route("/api/event/{name}", methods=["GET", "POST"])
+async def api_event(name: str, request: Request):
+    """Starts whatever the event canvas does on "API: <name>". Query and JSON body become its data."""
+    name = name.strip()
+    if not name or len(name) > 64:
+        return _error("bad event name", 400)
+    data: Dict[str, Any] = {k: v for k, v in request.query_params.items()}
+    if request.method == "POST":
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                data.update(body)
+        except Exception:
+            pass
+    data["name"] = name
+    if not bus.publish(make_event("api", "api.event", data=data)):
+        return _error("too many events", 429)
+    return _ok(event=name)
 
 
 @_APP.get("/api/state")
@@ -512,15 +548,16 @@ def api_state():
 
 
 @_APP.api_route("/api/profile/{key}", methods=["GET", "POST"])
-def api_set_profile(key: str):
+def api_set_profile(key: str, request: Request):
     profile = lm.find_image_profile(key)
     if profile is None or not lm.activate_image_profile(profile["id"]):
         return _error("profile not found")
+    _announce(request, "profile", profile["id"])
     return _ok(profile=_brief(profile))
 
 
 @_APP.api_route("/api/sound-profile/{key}", methods=["GET", "POST"])
-def api_set_sound_profile(key: str):
+def api_set_sound_profile(key: str, request: Request):
     text = key.strip()
     profiles = sm.list_sound_profiles()
     profile = next((p for p in profiles if str(p.get("id")) == text), None) or next(
@@ -530,6 +567,7 @@ def api_set_sound_profile(key: str):
         return _error("sound profile not found")
     lm.activate_sound_profile(profile["id"])
     lm.notify_changed()
+    _announce(request, "sound", profile["id"])
     return _ok(sound_profile=_brief(profile))
 
 

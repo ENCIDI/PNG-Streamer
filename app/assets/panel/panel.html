@@ -122,7 +122,7 @@ let state = null, renderedKey = "", page = Number(localStorage.getItem("pngs-pag
 
 function post(url) {
   navigator.vibrate && navigator.vibrate(12);
-  return fetch(url, { method: "POST", credentials: "same-origin" })
+  return fetch(url, { method: "POST", credentials: "same-origin", headers: { "X-PNGS-Source": "panel" } })
     .then((r) => r.json()).then((r) => { if (!r.ok) toast(r.error || T.failed); return r; })
     .catch(() => toast(T.offline));
 }

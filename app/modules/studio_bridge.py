@@ -47,6 +47,7 @@ class _NoStudio:
 
 
 if features.STUDIO:
+    from app.studio import chat_triggers
     from app.studio.service import service
 else:
     service = _NoStudio()

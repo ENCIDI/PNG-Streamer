@@ -11,8 +11,9 @@ import threading
 import time
 from typing import Any, Callable, Deque, Dict, List, Optional
 
-from app import features
 from app.modules import logging_manager as logm
+from app.modules.events.bus import bus
+from app.modules.events.twitch_irc import events_from
 from app.modules.chat_style import has_link
 from app.modules.seventv import apply as apply_7tv, seventv
 
@@ -192,18 +193,11 @@ class TwitchChat:
             self._changed()
 
     def _dispatch(self, parsed: Dict[str, Any]) -> None:
-        if parsed["command"] not in ("PRIVMSG", "USERNOTICE"):
-            return
-        if not features.STUDIO:
-            return
-        from app.studio.chat_triggers import event_from, triggers
-
-        event = event_from(parsed)
-        if event is not None:
-            try:
-                triggers.handle(event)
-            except Exception:
-                _LOGGER.exception("Chat trigger failed")
+        try:
+            for event in events_from(parsed):
+                bus.publish(event)
+        except Exception:
+            _LOGGER.exception("Chat event failed")
 
     def snapshot(self, limit: int = HISTORY) -> List[Dict[str, Any]]:
         with self._lock:
