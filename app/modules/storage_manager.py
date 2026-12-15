@@ -42,6 +42,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "lan-access": False,
         "lan-token": "",
         "twitch-channel": "",
+        "twitch-account": None,
         "chat-enabled": False,
         "chat-max": 12,
         "chat-fade-seconds": 45,

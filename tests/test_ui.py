@@ -434,3 +434,35 @@ def test_panel_widgets_follow_their_avatar(application, qt_app):
     assert widgets[0]["title"].endswith("· Friend")
     assert {s["id"]: s["profile"] for s in state["slots"]} == {1: 1, 2: fox["id"]}
     assert pl.normalize_item({"type": "avatar", "slot": "99"}, 4)["slot"] == pl.MAX_SLOT
+
+
+def test_twitch_cards_on_the_chat_screen(application, qt_app, monkeypatch):
+    from app.modules.twitch.account import account
+    from app.ui.screens.stream import ChatScreen
+
+    window = application.window
+    index = next(i for i, s in enumerate(window.screens) if isinstance(s, ChatScreen))
+    window.show_page(index)
+    screen = window.screens[index]
+    card = screen.twitch_card
+    assert card.button.text() == i18n.t("twitch.sign_in") and card.who.text() == i18n.t("twitch.not_signed_in")
+    assert not screen.rewards_card.form.isVisible()
+    monkeypatch.setattr(account, "begin_sign_in", lambda: None)
+    card._toggle()
+    assert card.error.isVisible() and card.error.text() == i18n.t("twitch.no_code")
+    monkeypatch.setattr(account, "user", lambda: {"id": "1", "login": "me", "name": "Me"})
+    monkeypatch.setattr(account, "signed_in", lambda: True)
+    monkeypatch.setattr(account, "rewards", lambda: [{"id": "r", "title": "Hat", "cost": 50, "manageable": True}])
+    account.eventsub.status = "connected"
+    card.refresh()
+    screen.rewards_card.refresh()
+    for _ in range(50):
+        qt_app.processEvents()
+        if screen.rewards_card.list.count():
+            break
+        import time
+
+        time.sleep(0.02)
+    assert card.who.text() == "Me" and card.button.text() == i18n.t("twitch.sign_out")
+    assert screen.rewards_card.form.isVisible() and screen.rewards_card.list.count() == 1
+    account.eventsub.status = "off"

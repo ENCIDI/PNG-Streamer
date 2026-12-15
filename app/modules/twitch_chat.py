@@ -193,9 +193,12 @@ class TwitchChat:
             self._changed()
 
     def _dispatch(self, parsed: Dict[str, Any]) -> None:
+        from app.modules.twitch.account import irc_duplicate
+
         try:
             for event in events_from(parsed):
-                bus.publish(event)
+                if not irc_duplicate(event):
+                    bus.publish(event)
         except Exception:
             _LOGGER.exception("Chat event failed")
 

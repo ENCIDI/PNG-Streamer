@@ -172,6 +172,8 @@ def _on_bus(event: Dict[str, Any]) -> None:
         return
     if event.get("type") == "chat.command" and (event.get("data") or {}).get("bits"):
         return
+    if event.get("type") == "sub" and (event.get("data") or {}).get("gifted"):
+        return
     legacy = from_bus(event)
     if legacy is not None:
         triggers.handle(legacy)

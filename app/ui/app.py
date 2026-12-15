@@ -17,6 +17,7 @@ from app.modules import (
 )
 from app.modules.events.bus import bus
 from app.modules.events.event import make_event
+from app.modules.twitch.account import account as twitch_account
 from app.modules import slots
 from app.modules.studio_bridge import service as avatar_service, stop_all as stop_all_avatars
 from app.ui import i18n, linux_setup, theme
@@ -109,6 +110,8 @@ class Application:
         if not settings.get("onboarding-done") and not self_test and not start_hidden:
             QTimer.singleShot(300, self.run_onboarding)
         bus.publish(make_event("app", "app.start"))
+        if not self_test:
+            twitch_account.start()
 
     def run_onboarding(self) -> None:
         self.show_window()
@@ -184,6 +187,7 @@ class Application:
 
         _close_studio()
         chat.stop()
+        twitch_account.stop()
         self.hotkeys.stop()
         bus.stop()
         stop_all_avatars()
