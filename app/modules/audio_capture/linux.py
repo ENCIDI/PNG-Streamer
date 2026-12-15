@@ -34,11 +34,42 @@ def _run(*command: str) -> str:
         return ""
 
 
-def _pw_nodes() -> List[Dict[str, Any]]:
+def _pw_objects() -> List[Dict[str, Any]]:
     try:
         objects = json.loads(_run("pw-dump") or "[]")
     except ValueError:
         return []
+    return objects if isinstance(objects, list) else []
+
+
+def _default_sink() -> str:
+    """node.name of the default playback device (pw-record cannot target the default monitor by alias)."""
+    objects = _pw_objects()
+    for item in objects:
+        if item.get("type") != "PipeWire:Interface:Metadata":
+            continue
+        for entry in item.get("metadata") or []:
+            if entry.get("key") == "default.audio.sink":
+                value = entry.get("value")
+                if isinstance(value, dict) and value.get("name"):
+                    return str(value["name"])
+    sinks = [n for n in _nodes(objects) if n.get("media.class") == "Audio/Sink"]
+    return str(sinks[0].get("node.name", "")) if sinks else ""
+
+
+def _sink_name(target: str) -> str:
+    """A device as the Sound screen stores it (its description) -> its node.name."""
+    for node in _pw_nodes():
+        if node.get("media.class") == "Audio/Sink" and target in (node.get("node.name"), node.get("node.description")):
+            return str(node.get("node.name"))
+    return target
+
+
+def _pw_nodes() -> List[Dict[str, Any]]:
+    return _nodes(_pw_objects())
+
+
+def _nodes(objects: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     nodes = []
     for item in objects:
         if item.get("type") != "PipeWire:Interface:Node":
@@ -92,6 +123,17 @@ class _Recorder:
     def _command(self) -> Optional[List[str]]:
         raise NotImplementedError
 
+    def _still_valid(self) -> bool:
+        return True
+
+    def _watch(self, process: subprocess.Popen) -> None:
+        """pw-record keeps running when its program goes away (and may get relinked to
+        something else): stop it, so the program is looked up again."""
+        while process.poll() is None and not self._stop.wait(3.0):
+            if not self._still_valid():
+                process.terminate()
+                return
+
     def _run(self) -> None:
         while not self._stop.is_set():
             command = self._command()
@@ -102,6 +144,7 @@ class _Recorder:
             self.waiting = False
             try:
                 self._process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                threading.Thread(target=self._watch, args=(self._process,), name="capture-watch", daemon=True).start()
                 while not self._stop.is_set():
                     chunk = self._process.stdout.read(_BLOCK)
                     if not chunk:
@@ -145,7 +188,8 @@ class SystemCapture(_Recorder):
 
     def _command(self) -> Optional[List[str]]:
         if _has("pw-record"):
-            return _pw_record(self.target, sink=True) if self.target else _pw_record("@DEFAULT_MONITOR@")
+            sink = _sink_name(self.target) if self.target else _default_sink()
+            return _pw_record(sink, sink=True) if sink else None
         device = (self.target + ".monitor") if self.target else "@DEFAULT_MONITOR@"
         return ["parec", "-d", device, "--format=float32le", f"--rate={_RATE}", f"--channels={_CHANNELS}", "--raw"]
 
@@ -155,10 +199,16 @@ class AppCapture(_Recorder):
         self.target = target
         super().__init__(feed, "capture-app")
 
-    def _command(self) -> Optional[List[str]]:
+    def _find(self) -> Optional[str]:
         wanted = self.target.casefold()
         for node in _pw_nodes():
             if node.get("media.class") == "Stream/Output/Audio" and _app_key(node).casefold() == wanted:
-                serial = node.get("object.serial") or node.get("id")
-                return _pw_record(str(serial))
+                return str(node.get("object.serial") or node.get("id"))
         return None
+
+    def _command(self) -> Optional[List[str]]:
+        self._serial = self._find()
+        return _pw_record(self._serial) if self._serial else None
+
+    def _still_valid(self) -> bool:
+        return self._find() == getattr(self, "_serial", None)
