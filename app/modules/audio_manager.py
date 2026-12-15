@@ -270,6 +270,7 @@ class AudioSource:
             self._volume = 0.0
             self._last_block = 0.0
         if self.kind == "tts":
+            _TTS_SOURCES.add(self)
             return
         if self.kind == "mic":
             legacy_output = _output_only(device)
@@ -321,6 +322,7 @@ class AudioSource:
         return self.error
 
     def stop(self) -> None:
+        _TTS_SOURCES.discard(self)
         capture, self._capture = self._capture, None
         if capture is not None:
             try:
@@ -345,7 +347,17 @@ def source_spec(profile: Dict[str, Any]) -> Tuple[str, Optional[int], str]:
     return kind, profile.get("microphone"), ""
 
 
+_TTS_SOURCES: set = set()
 main = AudioSource("main")
+tts = AudioSource("tts")
+tts.kind = "tts"
+_TTS_SOURCES.add(tts)
+
+
+def feed_tts(block) -> None:
+    """The voice reading chat aloud: every source of kind "tts" hears it."""
+    for source in list(_TTS_SOURCES):
+        source.feed(block)
 
 
 def get_current_volume() -> float:

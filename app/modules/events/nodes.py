@@ -469,6 +469,8 @@ action("action.chat", "chat.send", [("text", "text")], [_prop("text", "text", "{
 action("action.reward", "reward.settle", [], [_prop("result", "choice", "fulfill", choices=("fulfill", "refund"))])
 action("action.publish", "event.publish", [("data", "any")], [_prop("name", "text", "my-event")])
 action("action.log", "event.log", [("text", "text")], [_prop("text", "text", "{name}")])
+action("action.tts", "tts.say", [("text", "text")], [_prop("text", "text", "{name}: {text}"), _prop("voice", "voice", "")])
+action("action.tts_control", "tts.control", [], [_prop("do", "choice", "skip", choices=("skip", "clear", "pause"))])
 
 
 def _var_run(ctx, node, port):

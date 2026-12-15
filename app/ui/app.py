@@ -18,6 +18,7 @@ from app.modules import (
 from app.modules.events.bus import bus
 from app.modules.events.canvas import engine as event_canvas
 from app.modules.events.event import make_event
+from app.modules.tts.service import speaker as tts_speaker
 from app.modules.twitch.account import account as twitch_account
 from app.modules import slots
 from app.modules.studio_bridge import service as avatar_service, stop_all as stop_all_avatars
@@ -111,6 +112,7 @@ class Application:
         if not settings.get("onboarding-done") and not self_test and not start_hidden:
             QTimer.singleShot(300, self.run_onboarding)
         event_canvas.start()
+        tts_speaker.start()
         bus.publish(make_event("app", "app.start"))
         if not self_test:
             twitch_account.start()
@@ -191,6 +193,7 @@ class Application:
         chat.stop()
         twitch_account.stop()
         event_canvas.stop()
+        tts_speaker.stop()
         self.hotkeys.stop()
         bus.stop()
         stop_all_avatars()
@@ -222,6 +225,18 @@ def _self_test_capture() -> bool:
     if sys.platform == "win32" and paths.is_frozen() and not audio_capture.supported()["system"]:
         logm.get_logger(__name__).error("Self-test: sound capture is missing from the build")
         return False
+    return True
+
+
+def _self_test_voice() -> bool:
+    """A Windows build must be able to use the Windows voices (WinRT and SAPI bindings)."""
+    from app.modules.tts import engines
+
+    if sys.platform == "win32" and paths.is_frozen():
+        missing = [e for e in ("onecore", "sapi") if not engines.ENGINES[e].available()]
+        if missing:
+            logm.get_logger(__name__).error("Self-test: voices missing from the build: %s", missing)
+            return False
     return True
 
 
@@ -328,7 +343,7 @@ def run(argv: Optional[List[str]] = None) -> int:
             for index in range(len(application.window.screens)):
                 application.window.show_page(index)
                 qt_app.processEvents()
-            ok = (_self_test_server(application.state) and _self_test_tls() and _self_test_capture()
+            ok = (_self_test_server(application.state) and _self_test_tls() and _self_test_capture() and _self_test_voice()
                   and _self_test_studio(application.state))
             logger.info("Self-test %s", "passed" if ok else "FAILED")
             application.quit(confirm=False)

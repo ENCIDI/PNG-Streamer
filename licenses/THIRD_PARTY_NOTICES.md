@@ -22,6 +22,7 @@ Binary builds bundle the following components.
 | comtypes (Windows) | MIT | https://github.com/enthought/comtypes |
 | pycaw (Windows) | MIT | https://github.com/AndreMiras/pycaw |
 | psutil (Windows) | BSD-3-Clause | https://github.com/giampaolo/psutil |
+| PyWinRT (Windows) | MIT | https://github.com/pywinrt/pywinrt |
 
 ## Qt under the LGPL
 

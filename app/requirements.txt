@@ -9,3 +9,8 @@ PySide6-Essentials==6.12.0
 comtypes; sys_platform == "win32"
 pycaw; sys_platform == "win32"
 psutil; sys_platform == "win32"
+winrt-runtime; sys_platform == "win32"
+winrt-Windows.Media.SpeechSynthesis; sys_platform == "win32"
+winrt-Windows.Storage.Streams; sys_platform == "win32"
+winrt-Windows.Foundation; sys_platform == "win32"
+winrt-Windows.Foundation.Collections; sys_platform == "win32"

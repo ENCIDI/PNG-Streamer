@@ -2,7 +2,7 @@
 from typing import Callable, Dict
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 
 from app.ui import theme
 
@@ -160,6 +160,13 @@ def _close(p: QPainter) -> None:
 def _refresh(p: QPainter) -> None:
     p.drawArc(QRectF(4, 4, 12, 12), 60 * 16, 290 * 16)
     p.drawPolyline([QPointF(13.2, 2.8), QPointF(13.6, 5.6), QPointF(10.8, 6.2)])
+
+
+def _speak(p: QPainter) -> None:
+    p.drawPolygon([QPointF(3.5, 8), QPointF(6.5, 8), QPointF(10.5, 4.5), QPointF(10.5, 15.5), QPointF(6.5, 12),
+                   QPointF(3.5, 12)])
+    p.drawArc(QRectF(9, 6.5, 6, 7), -60 * 16, 120 * 16)
+    p.drawArc(QRectF(9, 4, 9, 12), -60 * 16, 120 * 16)
 
 
 def _more(p: QPainter) -> None:
@@ -352,6 +359,7 @@ _DRAWERS: Dict[str, Callable[[QPainter], None]] = {
     "plus": _plus,
     "refresh": _refresh,
     "more": _more,
+    "speak": _speak,
     "trash": _trash,
     "check": _check,
     "check_circle": _check_circle,

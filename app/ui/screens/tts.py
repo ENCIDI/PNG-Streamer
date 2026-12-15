@@ -1,0 +1,356 @@
+"""Reading chat aloud: what is read, the voice, who may, filters, the queue and output."""
+import threading
+from typing import Any, Callable, Dict, List
+
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import (
+    QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+)
+
+from app.modules.tts import engines
+from app.modules.tts.service import BROWSER, output_devices, settings, speaker
+from app.ui import i18n, icons, theme
+from app.ui.screens.base import Screen
+from app.ui.state import AppState
+from app.ui.widgets.common import Card, Combo, LabeledSlider, SwitchRow, muted, number_field
+
+
+class _Relay(QObject):
+    changed = Signal()
+    voices = Signal(list)
+
+
+def _row(label: QLabel, widget: QWidget) -> QVBoxLayout:
+    column = QVBoxLayout()
+    column.setSpacing(4)
+    column.addWidget(label)
+    column.addWidget(widget)
+    return column
+
+
+class TtsScreen(Screen):
+    def __init__(self, state: AppState):
+        super().__init__(state)
+        self.relay = _Relay()
+        self.relay.changed.connect(self._refresh_status)
+        self.relay.voices.connect(self._fill_voices)
+        speaker.on_change(self.relay.changed.emit)
+        self._loading = True
+        self._binders: List[Callable[[Dict[str, Any]], None]] = []
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        host = QWidget()
+        self.grid = QGridLayout(host)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(16)
+        scroll.setWidget(host)
+        self.root.addWidget(scroll, 1)
+
+        self.main_card = Card()
+        self.enabled = self._switch("tts-enabled")
+        self.main_card.body.addWidget(self.enabled)
+        status_row = QHBoxLayout()
+        self.status = muted("", "muted", wrap=True)
+        status_row.addWidget(self.status, 1)
+        self.skip = self._button("tts.skip", "stop", speaker.skip)
+        self.clear = self._button("tts.clear", "trash", speaker.clear)
+        self.pause = self._button("tts.pause", "pause", speaker.pause)
+        for button in (self.skip, self.clear, self.pause):
+            status_row.addWidget(button)
+        self.main_card.body.addLayout(status_row)
+
+        self.what_card = Card()
+        self.read_chat = self._switch("tts-read-chat")
+        self.what_card.body.addWidget(self.read_chat)
+        self.command_label, self.command = muted(), self._line("tts-command")
+        self.reward_label, self.reward = muted(), self._line("tts-reward")
+        self.bits_label, self.bits = muted(), self._number("tts-bits", 0, 1_000_000)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        row.addLayout(_row(self.command_label, self.command), 1)
+        row.addLayout(_row(self.bits_label, self.bits))
+        self.what_card.body.addLayout(row)
+        self.what_card.body.addLayout(_row(self.reward_label, self.reward))
+        self.subs = self._switch("tts-subs")
+        self.donations = self._switch("tts-donations")
+        self.what_card.body.addWidget(self.subs)
+        self.what_card.body.addWidget(self.donations)
+
+        self.voice_card = Card()
+        self.voice_label = muted()
+        self.voice = Combo()
+        self.voice.currentIndexChanged.connect(lambda _: self._save("tts-voice", self.voice.currentData() or ""))
+        self.voice_card.body.addLayout(_row(self.voice_label, self.voice))
+        self.rate = self._slider("tts-rate", 50, 300, lambda v: f"{v}%", scale=100)
+        self.pitch = self._slider("tts-pitch", 0, 200, lambda v: f"{v}%", scale=100)
+        self.volume = self._slider("tts-volume", 0, 100, lambda v: f"{v}%")
+        for slider in (self.rate, self.pitch, self.volume):
+            self.voice_card.body.addWidget(slider)
+        test_row = QHBoxLayout()
+        self.test_text = QLineEdit()
+        self.test_button = self._button("tts.listen", "play", self._listen, text=True)
+        test_row.addWidget(self.test_text, 1)
+        test_row.addWidget(self.test_button)
+        self.voice_card.body.addLayout(test_row)
+        self.voices_hint = muted("", "faint", wrap=True)
+        self.voice_card.body.addWidget(self.voices_hint)
+
+        self.who_card = Card()
+        self.who_label, self.who = muted(), Combo()
+        self.who.currentIndexChanged.connect(lambda _: self._save("tts-who", self.who.currentData()))
+        self.who_card.body.addLayout(_row(self.who_label, self.who))
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        self.cooldown_label, self.cooldown = muted(), self._number("tts-cooldown", 0, 3600)
+        self.user_cooldown_label, self.user_cooldown = muted(), self._number("tts-user-cooldown", 0, 3600)
+        row.addLayout(_row(self.cooldown_label, self.cooldown))
+        row.addLayout(_row(self.user_cooldown_label, self.user_cooldown))
+        row.addStretch()
+        self.who_card.body.addLayout(row)
+        self.read_names = self._switch("tts-read-names")
+        self.who_card.body.addWidget(self.read_names)
+        self.template_label, self.template = muted(), self._line("tts-name-template")
+        self.who_card.body.addLayout(_row(self.template_label, self.template))
+        self.mod_skip = self._switch("tts-mod-skip")
+        self.who_card.body.addWidget(self.mod_skip)
+
+        self.filter_card = Card()
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        self.length_label, self.length = muted(), self._number("tts-max-length", 20, 1000)
+        self.too_long_label, self.too_long = muted(), Combo()
+        self.too_long.currentIndexChanged.connect(lambda _: self._save("tts-too-long", self.too_long.currentData()))
+        row.addLayout(_row(self.length_label, self.length))
+        row.addLayout(_row(self.too_long_label, self.too_long), 1)
+        self.filter_card.body.addLayout(row)
+        self.link_label, self.link = muted(), self._line("tts-link-word")
+        self.filter_card.body.addLayout(_row(self.link_label, self.link))
+        self.emotes = self._switch("tts-skip-emotes")
+        self.hidden = self._switch("tts-skip-hidden")
+        self.filter_card.body.addWidget(self.emotes)
+        self.filter_card.body.addWidget(self.hidden)
+        self.banned_label = muted()
+        self.banned = QPlainTextEdit()
+        self.banned.setFixedHeight(70)
+        self.banned.focusOutEvent = self._banned_left
+        self.filter_card.body.addLayout(_row(self.banned_label, self.banned))
+        self.banned_mode_label, self.banned_mode = muted(), Combo()
+        self.banned_mode.currentIndexChanged.connect(lambda _: self._save("tts-banned-mode", self.banned_mode.currentData()))
+        self.filter_card.body.addLayout(_row(self.banned_mode_label, self.banned_mode))
+
+        self.output_card = Card()
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        self.delay_label, self.delay = muted(), self._number("tts-delay", 0, 30)
+        self.queue_label, self.queue = muted(), self._number("tts-queue", 1, 200)
+        row.addLayout(_row(self.delay_label, self.delay))
+        row.addLayout(_row(self.queue_label, self.queue))
+        row.addStretch()
+        self.output_card.body.addLayout(row)
+        self.delay_hint = muted("", "faint", wrap=True)
+        self.output_card.body.addWidget(self.delay_hint)
+        self.output_label, self.output = muted(), Combo()
+        self.output.currentIndexChanged.connect(self._on_output)
+        self.output_card.body.addLayout(_row(self.output_label, self.output))
+        url_row = QHBoxLayout()
+        self.url = QLineEdit()
+        self.url.setReadOnly(True)
+        self.url.setObjectName("url")
+        self.url.setFont(theme.mono_font(8.5))
+        self.copy = self._button("panel_ui.copy", "copy", lambda: QGuiApplication.clipboard().setText(self.url.text()),
+                                 text=True)
+        url_row.addWidget(self.url, 1)
+        url_row.addWidget(self.copy)
+        self.url_box = QWidget()
+        self.url_box.setLayout(url_row)
+        url_row.setContentsMargins(0, 0, 0, 0)
+        self.output_card.body.addWidget(self.url_box)
+        self.output_hint = muted("", "faint", wrap=True)
+        self.output_card.body.addWidget(self.output_hint)
+
+        for column, cards in enumerate(((self.main_card, self.voice_card, self.filter_card),
+                                        (self.what_card, self.who_card, self.output_card))):
+            stack = QVBoxLayout()
+            stack.setSpacing(16)
+            for card in cards:
+                stack.addWidget(card)
+            stack.addStretch()
+            self.grid.addLayout(stack, 0, column)
+        self.grid.setColumnStretch(0, 1)
+        self.grid.setColumnStretch(1, 1)
+
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._refresh_status)
+        self._voices_loaded = False
+        state.server_changed.connect(self._refresh_url)
+        self.retranslate()
+
+    def _switch(self, key: str) -> SwitchRow:
+        row = SwitchRow()
+        row.toggled.connect(lambda on: self._save(key, on))
+        self._binders.append(lambda cfg: row.setChecked(bool(cfg[key])))
+        return row
+
+    def _line(self, key: str) -> QLineEdit:
+        line = QLineEdit()
+        line.editingFinished.connect(lambda: self._save(key, line.text().strip()))
+        self._binders.append(lambda cfg: line.hasFocus() or line.setText(str(cfg[key] or "")))
+        return line
+
+    def _number(self, key: str, low: int, high: int):
+        field = number_field(low, high)
+        field.setFixedWidth(110)
+        field.valueChanged.connect(lambda value: self._save(key, value))
+        self._binders.append(lambda cfg: field.setValue(int(float(cfg[key] or 0))))
+        return field
+
+    def _slider(self, key: str, low: int, high: int, fmt, scale: int = 1) -> LabeledSlider:
+        slider = LabeledSlider(low, high, fmt)
+        slider.valueChanged.connect(lambda value: self._save(key, value / scale if scale != 1 else value))
+        self._binders.append(lambda cfg: slider.setValue(float(cfg[key] or 0) * scale))
+        return slider
+
+    def _button(self, key: str, icon: str, slot, text: bool = False) -> QPushButton:
+        button = QPushButton()
+        button.setIcon(icons.icon(icon, theme.TEXT))
+        button.setProperty("key", key)
+        button.setProperty("text_button", text)
+        button.setCursor(Qt.PointingHandCursor)
+        button.clicked.connect(slot)
+        return button
+
+    def _save(self, key: str, value: Any) -> None:
+        if not self._loading:
+            self.state.update_settings(**{key.replace("-", "_"): value})
+            if key == "tts-enabled":
+                self._refresh_status()
+
+    def _banned_left(self, event) -> None:
+        QPlainTextEdit.focusOutEvent(self.banned, event)
+        self._save("tts-banned", self.banned.toPlainText())
+
+    def _on_output(self, _index: int) -> None:
+        self._save("tts-output", self.output.currentData() or "")
+        self._refresh_url()
+
+    def _listen(self) -> None:
+        text = self.test_text.text().strip() or i18n.t("tts.sample")
+        speaker.say(text, kind="manual")
+
+    def _load_voices(self) -> None:
+        threading.Thread(target=lambda: self.relay.voices.emit(engines.voices(refresh=True)), name="tts-voices",
+                         daemon=True).start()
+
+    def _fill_voices(self, voices: List[Dict[str, str]]) -> None:
+        loading, self._loading = self._loading, True
+        current = settings()["tts-voice"]
+        self.voice.set_items([(i18n.t("tts.voice_default"), "")] +
+                             [(f"{v['name']} · {v['engine']}", v["id"]) for v in voices], current)
+        self._loading = loading
+        self.voices_hint.setText(i18n.t("tts.voices_hint") if voices else i18n.t("tts.no_voices"))
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._timer.start(500)
+        self._load_all()
+        if not self._voices_loaded:
+            self._voices_loaded = True
+            self._load_voices()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self._timer.stop()
+
+    def _load_all(self) -> None:
+        self._loading = True
+        config = settings()
+        for bind in self._binders:
+            bind(config)
+        if not self.banned.hasFocus():
+            self.banned.setPlainText(config["tts-banned"])
+        self.who.set_items([(i18n.t(f"choice.{w}"), w) for w in ("all", "subs", "vip", "mods")], config["tts-who"])
+        self.too_long.set_items([(i18n.t("tts.too_long_cut"), "cut"), (i18n.t("tts.too_long_skip"), "skip")],
+                                config["tts-too-long"])
+        self.banned_mode.set_items([(i18n.t("tts.banned_skip"), "skip"), (i18n.t("tts.banned_remove"), "remove")],
+                                   config["tts-banned-mode"])
+        devices = output_devices()
+        current = config["tts-output"]
+        items = [(i18n.t("tts.output_default"), "")] + [(d, d) for d in devices] + [(i18n.t("tts.output_browser"), BROWSER)]
+        if current and current != BROWSER and current not in devices:
+            items.insert(1, (current, current))
+        self.output.set_items(items, current)
+        self._loading = False
+        self._refresh_url()
+        self._refresh_status()
+
+    def _refresh_url(self) -> None:
+        browser = self.output.currentData() == BROWSER
+        self.url_box.setVisible(browser)
+        self.url.setText(f"http://127.0.0.1:{self.state.port()}/tts")
+        self.output_hint.setText(i18n.t("tts.output_browser_hint" if browser else "tts.output_hint"))
+
+    def _refresh_status(self) -> None:
+        status = speaker.status()
+        if not settings()["tts-enabled"]:
+            text = i18n.t("tts.status_off")
+        elif status["speaking"]:
+            text = i18n.t("tts.status_speaking", text=status["text"][:120])
+        else:
+            text = i18n.t("tts.status_idle")
+        if status["queue"]:
+            text += "  ·  " + i18n.t("tts.status_queue", count=status["queue"])
+        if status["paused"]:
+            text += "  ·  " + i18n.t("tts.status_paused")
+        self.status.setText(text)
+        self.pause.setText(" " + i18n.t("tts.resume" if status["paused"] else "tts.pause"))
+
+    def retranslate(self) -> None:
+        self.header.set_text(i18n.t("tts.title"), i18n.t("tts.subtitle"))
+        self.main_card.set_title(i18n.t("tts.card_main"))
+        self.what_card.set_title(i18n.t("tts.card_what"))
+        self.voice_card.set_title(i18n.t("tts.card_voice"))
+        self.who_card.set_title(i18n.t("tts.card_who"))
+        self.filter_card.set_title(i18n.t("tts.card_filters"))
+        self.output_card.set_title(i18n.t("tts.card_output"))
+        self.enabled.set_text(i18n.t("tts.enabled"), i18n.t("tts.enabled_hint"))
+        self.read_chat.set_text(i18n.t("tts.read_chat"), i18n.t("tts.read_chat_hint"))
+        self.command_label.setText(i18n.t("tts.command"))
+        self.command.setPlaceholderText(i18n.t("tts.command_off"))
+        self.bits_label.setText(i18n.t("tts.bits"))
+        self.reward_label.setText(i18n.t("tts.reward"))
+        self.reward.setPlaceholderText(i18n.t("tts.reward_hint"))
+        self.subs.set_text(i18n.t("tts.subs"))
+        self.donations.set_text(i18n.t("tts.donations"))
+        self.voice_label.setText(i18n.t("tts.voice"))
+        self.rate.set_label(i18n.t("tts.rate"))
+        self.pitch.set_label(i18n.t("tts.pitch"))
+        self.volume.set_label(i18n.t("tts.volume"))
+        self.test_text.setPlaceholderText(i18n.t("tts.sample"))
+        self.who_label.setText(i18n.t("tts.who"))
+        self.cooldown_label.setText(i18n.t("tts.cooldown"))
+        self.user_cooldown_label.setText(i18n.t("tts.user_cooldown"))
+        self.read_names.set_text(i18n.t("tts.read_names"))
+        self.template_label.setText(i18n.t("tts.template"))
+        self.mod_skip.set_text(i18n.t("tts.mod_skip"), i18n.t("tts.mod_skip_hint"))
+        self.length_label.setText(i18n.t("tts.max_length"))
+        self.too_long_label.setText(i18n.t("tts.too_long"))
+        self.link_label.setText(i18n.t("tts.link_word"))
+        self.link.setPlaceholderText(i18n.t("tts.link_word_hint"))
+        self.emotes.set_text(i18n.t("tts.skip_emotes"))
+        self.hidden.set_text(i18n.t("tts.skip_hidden"), i18n.t("tts.skip_hidden_hint"))
+        self.banned_label.setText(i18n.t("tts.banned"))
+        self.banned_mode_label.setText(i18n.t("tts.banned_mode"))
+        self.delay_label.setText(i18n.t("tts.delay"))
+        self.delay_hint.setText(i18n.t("tts.delay_hint"))
+        self.queue_label.setText(i18n.t("tts.queue"))
+        self.output_label.setText(i18n.t("tts.output"))
+        for button in (self.skip, self.clear, self.pause, self.test_button, self.copy):
+            button.setText(" " + i18n.t(button.property("key")))
+            button.setToolTip(i18n.t(button.property("key")))
+        self._load_all()
+        if self._voices_loaded:
+            self._load_voices()

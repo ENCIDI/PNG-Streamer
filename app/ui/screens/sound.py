@@ -239,7 +239,15 @@ class SoundScreen(ProfileScreen):
         kind = self.source_switch.value() or "mic"
         support = audio_capture.supported()
         self.mic_box.setVisible(kind == "mic")
-        self.target_box.setVisible(kind in ("system", "app"))
+        self.target_box.setVisible(kind in ("system", "app", "tts"))
+        if kind == "tts":
+            self.target_combo.hide()
+            self.refresh_button.hide()
+            self.target_label.setText(i18n.t("source.tts"))
+            self.target_hint.setText(i18n.t("source.hint_tts"))
+            return
+        self.target_combo.show()
+        self.refresh_button.show()
         if kind not in ("system", "app"):
             return
         saved = self._targets.get(kind, "")
@@ -328,7 +336,8 @@ class SoundScreen(ProfileScreen):
         self.header.set_text(i18n.t("sound.title"), i18n.t("sound.subtitle"))
         loading, self._loading = self._loading, True
         self.source_switch.set_options(
-            [(i18n.t("source.mic"), "mic"), (i18n.t("source.system"), "system"), (i18n.t("source.app_short"), "app")],
+            [(i18n.t("source.mic"), "mic"), (i18n.t("source.system"), "system"), (i18n.t("source.app_short"), "app"),
+             (i18n.t("source.tts"), "tts")],
             self.source_switch.value() or "mic")
         if self.target_combo.count():
             self._refresh_targets()

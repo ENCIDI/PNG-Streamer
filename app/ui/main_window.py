@@ -22,6 +22,7 @@ from app.ui.screens.launch import LaunchScreen
 from app.ui.screens.settings import SettingsScreen
 from app.ui.screens.sound import SoundScreen
 from app.ui.screens.stream import ChatScreen, PanelScreen
+from app.ui.screens.tts import TtsScreen
 from app.ui.state import AppState
 from app.ui.updater import Updater
 from app.ui.widgets.toast import Toast
@@ -29,7 +30,7 @@ from app.version import __version__
 
 _FRAME_MS = 16
 _NAV = (("launch", "nav.launch"), ("mic", "nav.sound"), ("image", "nav.images"), ("chat", "nav.chat"),
-        ("grid", "nav.panel"), ("settings", "nav.settings"))
+        ("speak", "nav.tts"), ("grid", "nav.panel"), ("settings", "nav.settings"))
 
 
 def app_icon() -> QIcon:
@@ -158,6 +159,7 @@ class MainWindow(QMainWindow):
             SoundScreen(state),
             ImagesScreen(state, hotkey_manager),
             ChatScreen(state),
+            TtsScreen(state),
             PanelScreen(state),
             SettingsScreen(state, updater),
         ]

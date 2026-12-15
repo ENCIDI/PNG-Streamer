@@ -244,8 +244,8 @@ def test_widget_socket_on_live_server(application):
 def test_panel_layout_editor(application, qt_app):
     from app.modules import panel_layout as pl
 
-    screen = application.window.screens[4]
-    application.window.show_page(4)
+    screen = application.window.screens[5]
+    application.window.show_page(5)
     screen.show_tab(0)
     model = screen.editor.model
     assert model.auto and sm.load_settings()["settings"]["panel-layout"] is None
@@ -284,8 +284,8 @@ def test_grid_canvas_mouse_move_and_resize(application, qt_app):
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
 
-    screen = application.window.screens[4]
-    application.window.show_page(4)
+    screen = application.window.screens[5]
+    application.window.show_page(5)
     screen.show_tab(0)
     application.window.resize(1280, 800)
     application.window.show()

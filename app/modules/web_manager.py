@@ -570,6 +570,95 @@ def api_sequence(key: str, request: Request):
     return _ok(sequence=key)
 
 
+@_APP.api_route("/api/tts/{command}", methods=["GET", "POST"])
+async def api_tts(command: str, request: Request):
+    """say?text=…, skip, clear, pause."""
+    from app.modules.tts.service import speaker
+
+    if command == "say":
+        text = request.query_params.get("text")
+        if text is None and request.method == "POST":
+            try:
+                body = await request.json()
+                text = body.get("text") if isinstance(body, dict) else None
+            except Exception:
+                text = None
+        if not text:
+            return _error("text is missing", 400)
+        return _ok(queued=speaker.say(str(text)[:1000]))
+    if command == "skip":
+        speaker.skip()
+    elif command == "clear":
+        speaker.clear()
+    elif command == "pause":
+        speaker.pause()
+    else:
+        return _error("unknown command")
+    return _ok(**speaker.status())
+
+
+@_APP.get("/tts", response_class=HTMLResponse)
+def tts_page() -> str:
+    return _TTS_HTML
+
+
+@_APP.websocket("/tts/ws")
+async def tts_socket(websocket: WebSocket) -> None:
+    """The voice for an OBS browser source, when the voice output is set to the browser."""
+    from app.modules.tts.service import speaker
+
+    if not _socket_allowed(websocket):
+        await websocket.close(code=4403)
+        return
+    await websocket.accept()
+    loop = asyncio.get_running_loop()
+    queue: "asyncio.Queue[Dict[str, Any]]" = asyncio.Queue(maxsize=200)
+
+    def push(message: Dict[str, Any]) -> None:
+        loop.call_soon_threadsafe(lambda: queue.full() or queue.put_nowait(message))
+
+    speaker.browsers.add(push)
+    try:
+        while True:
+            try:
+                message = await asyncio.wait_for(queue.get(), timeout=20)
+            except asyncio.TimeoutError:
+                message = {"type": "ping"}
+            await websocket.send_text(json.dumps(message))
+    except _FEED_ERRORS:
+        pass
+    except Exception:
+        pass
+    finally:
+        speaker.browsers.discard(push)
+
+
+_TTS_HTML = """<!doctype html>
+<html><head><meta charset="utf-8"><title>PNG Streamer voice</title>
+<style>html,body{margin:0;background:transparent;font:600 28px Inter,Segoe UI,sans-serif;color:#fff;
+text-shadow:0 2px 6px #000}#t{padding:12px;display:none}</style></head>
+<body><div id="t"></div><script>
+const show = new URLSearchParams(location.search).has("text");
+let ctx = null, at = 0;
+function play(m) {
+  ctx = ctx || new AudioContext();
+  const raw = atob(m.pcm), n = raw.length / 2, buf = ctx.createBuffer(1, n, m.rate), ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) { let v = raw.charCodeAt(2 * i) | (raw.charCodeAt(2 * i + 1) << 8); if (v > 32767) v -= 65536; ch[i] = v / 32768; }
+  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+  at = Math.max(at, ctx.currentTime); src.start(at); at += buf.duration;
+  if (show) { const t = document.getElementById("t"); t.textContent = m.text; t.style.display = "block";
+    clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", (at - ctx.currentTime) * 1000 + 800); }
+}
+function connect() {
+  const ws = new WebSocket(`ws://${location.host}/tts/ws`);
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === "audio") play(m); };
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+connect();
+</script></body></html>
+"""
+
+
 @_APP.api_route("/api/event/{name}", methods=["GET", "POST"])
 async def api_event(name: str, request: Request):
     """Starts whatever the event canvas does on "API: <name>". Query and JSON body become its data."""

@@ -1016,6 +1016,14 @@ class Inspector(QWidget):
             combo.set_items([(i18n.t(f"choice.{c}"), c) for c in prop.get("choices") or ()], value)
             combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData()))
             return combo
+        if kind == "voice":
+            from app.modules.tts import engines
+
+            combo = Combo()
+            combo.set_items([(i18n.t("tts.voice_default"), "")] + [(f"{v['name']} · {v['engine']}", v["id"])
+                                                                  for v in engines.voices()], value or "")
+            combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData()))
+            return combo
         if kind in ("param", "image_profile", "sound_profile"):
             combo = Combo()
             combo.setEditable(kind == "param")
