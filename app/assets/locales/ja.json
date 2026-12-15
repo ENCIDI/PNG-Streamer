@@ -857,5 +857,8 @@
  "plugins.status_running": "実行中",
  "plugins.status_restarting": "再起動中",
  "plugins.status_crashed": "オフ：クラッシュが多すぎます",
- "plugins.status_error": "エラー"
+ "plugins.status_error": "エラー",
+ "avatar.mode": "アバター",
+ "avatar.mode_hint": "アバター編集: メディア、リグ、アニメーション、ロジック、テスト",
+ "plugins.action_failed": "プラグインが応答しませんでした。有効になっているか、ログを確認してください。"
 }

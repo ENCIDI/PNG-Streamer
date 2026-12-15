@@ -334,6 +334,19 @@ def _self_test_server(state: AppState) -> bool:
         state.stop_server()
 
 
+def _capture_qt_messages() -> None:
+    """Qt's own warnings and errors go to app.log, so a crash has the lines that led to it."""
+    import logging
+
+    from PySide6.QtCore import qInstallMessageHandler
+
+    def handle(mode, context, message):
+        level = logging.ERROR if ("ritical" in str(mode) or "atal" in str(mode)) else logging.WARNING
+        logging.getLogger("app.qt").log(level, "%s (%s:%s)", message, context.file, context.line)
+
+    qInstallMessageHandler(handle)
+
+
 def run(argv: Optional[List[str]] = None) -> int:
     argv = list(sys.argv if argv is None else argv)
     self_test = SELF_TEST_ARG in argv
@@ -347,6 +360,7 @@ def run(argv: Optional[List[str]] = None) -> int:
     qt_app.setQuitOnLastWindowClosed(False)
     qt_app.setWindowIcon(app_icon())
     theme.apply(qt_app)
+    _capture_qt_messages()
 
     if not self_test and linux_setup.needed() and linux_setup.run():
         return 0

@@ -116,13 +116,20 @@ def session(token: str) -> None:
                     sock.send(json.dumps({"method": 7, "id": secrets.randbelow(10**6)}))
 
 
+def _sign_in_in_background(client_id: str) -> None:
+    plugin.status("running", "waiting for sign-in in the browser")
+    token = sign_in(client_id)
+    plugin.status("running" if token else "error", "" if token else "sign-in was not finished")
+
+
 @plugin.action("sign_in", title={"ru": "DonationAlerts: войти", "en": "DonationAlerts: sign in"})
 def sign_in_action(props, event):
     client_id = (plugin.settings.get("client_id") or "").strip()
     if not client_id:
         plugin.status("error", "no application id")
         return False
-    return bool(sign_in(client_id))
+    threading.Thread(target=_sign_in_in_background, args=(client_id,), daemon=True).start()
+    return True
 
 
 @plugin.on_start

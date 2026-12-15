@@ -857,5 +857,8 @@
  "plugins.status_running": "attivo",
  "plugins.status_restarting": "riavvio",
  "plugins.status_crashed": "spento: troppi arresti anomali",
- "plugins.status_error": "errore"
+ "plugins.status_error": "errore",
+ "avatar.mode": "Avatar",
+ "avatar.mode_hint": "Modifica dell'avatar: media, rig, animazione, logica e prova",
+ "plugins.action_failed": "Il plugin non ha risposto. Verifica che sia attivo e leggi il suo registro."
 }

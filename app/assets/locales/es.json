@@ -857,5 +857,8 @@
  "plugins.status_running": "en marcha",
  "plugins.status_restarting": "reiniciando",
  "plugins.status_crashed": "apagado: falló demasiadas veces",
- "plugins.status_error": "error"
+ "plugins.status_error": "error",
+ "avatar.mode": "Avatar",
+ "avatar.mode_hint": "Edición del avatar: medios, rig, animación, lógica y prueba",
+ "plugins.action_failed": "El plugin no respondió. Compruebe que está activado y revise su registro."
 }

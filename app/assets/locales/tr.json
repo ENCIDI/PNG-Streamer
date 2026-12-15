@@ -857,5 +857,8 @@
  "plugins.status_running": "çalışıyor",
  "plugins.status_restarting": "yeniden başlatılıyor",
  "plugins.status_crashed": "kapalı: çok sık çöktü",
- "plugins.status_error": "hata"
+ "plugins.status_error": "hata",
+ "avatar.mode": "Avatar",
+ "avatar.mode_hint": "Avatar düzenleme: medya, rig, animasyon, mantık ve test",
+ "plugins.action_failed": "Eklenti yanıt vermedi. Açık olduğunu ve günlüğüne baktığınızı kontrol edin."
 }

@@ -538,3 +538,31 @@ def test_widgets_mode_builds_a_widget(application, qt_app):
     window.show_mode("avatar")
     assert window.mode == "avatar"
     window.close()
+
+
+def test_modes_are_separate_programs(application, qt_app):
+    from app.modules import storage_manager as sm
+    from app.ui import i18n
+    from app.ui.studio import window as studio
+
+    window = _studio(application, qt_app, "bouncy")
+    window.show_page("rig")
+    qt_app.processEvents()
+    assert not window.page_bar.isHidden() and window.file_menu.menuAction().isVisible()
+    assert window._menu_right.isAncestorOf(window.mode_strip)
+    assert window.mode_buttons["avatar"].isChecked()
+    assert window.actions_["mode_events"].shortcut().toString() == "Alt+2"
+    window.show_mode("events")
+    qt_app.processEvents()
+    assert window.page_bar.isHidden()
+    assert not any(getattr(window, name).menuAction().isVisible() for name in studio.AVATAR_MENUS)
+    assert window.status_cursor.isHidden() and window.zoom_box.isHidden()
+    assert i18n.t("events.mode") in window.windowTitle()
+    assert window.mode_buttons["events"].isChecked() and not window.mode_buttons["avatar"].isChecked()
+    assert sm.load_settings()["settings"]["studio_mode"] == "events"
+    window.show_mode("avatar")
+    qt_app.processEvents()
+    assert not window.page_bar.isHidden() and window.file_menu.menuAction().isVisible()
+    assert not window.status_cursor.isHidden()
+    assert i18n.t("events.mode") not in window.windowTitle()
+    window.close()

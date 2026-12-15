@@ -857,5 +857,8 @@
  "plugins.status_running": "실행 중",
  "plugins.status_restarting": "다시 시작 중",
  "plugins.status_crashed": "꺼짐: 너무 자주 멈춤",
- "plugins.status_error": "오류"
+ "plugins.status_error": "오류",
+ "avatar.mode": "아바타",
+ "avatar.mode_hint": "아바타 편집: 미디어, 리그, 애니메이션, 로직, 테스트",
+ "plugins.action_failed": "플러그인이 응답하지 않았습니다. 켜져 있는지 확인하고 로그를 보세요."
 }

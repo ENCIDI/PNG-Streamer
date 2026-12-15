@@ -857,5 +857,8 @@
  "plugins.status_running": "працює",
  "plugins.status_restarting": "перезапускається",
  "plugins.status_crashed": "вимкнено: падав надто часто",
- "plugins.status_error": "помилка"
+ "plugins.status_error": "помилка",
+ "avatar.mode": "Аватар",
+ "avatar.mode_hint": "Редагування аватара: медіа, риг, анімація, логіка та перевірка",
+ "plugins.action_failed": "Плагін не відповів. Перевірте, чи він увімкнений, і подивіться його журнал."
 }

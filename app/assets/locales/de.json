@@ -857,5 +857,8 @@
  "plugins.status_running": "läuft",
  "plugins.status_restarting": "startet neu",
  "plugins.status_crashed": "aus: zu oft abgestürzt",
- "plugins.status_error": "Fehler"
+ "plugins.status_error": "Fehler",
+ "avatar.mode": "Avatar",
+ "avatar.mode_hint": "Avatar bearbeiten: Medien, Rig, Animation, Logik und Test",
+ "plugins.action_failed": "Das Plugin hat nicht geantwortet. Prüfen Sie, ob es eingeschaltet ist, und sehen Sie sich sein Protokoll an."
 }

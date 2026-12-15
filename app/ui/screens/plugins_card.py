@@ -2,7 +2,7 @@
 from pathlib import Path
 from typing import Any, Dict
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
@@ -20,9 +20,10 @@ class _Relay(QObject):
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, parent: QWidget, manifest: Dict[str, Any]) -> None:
+    def __init__(self, parent: QWidget, manifest: Dict[str, Any], on_action) -> None:
         super().__init__(parent)
         self.manifest = manifest
+        self.on_action = on_action
         self.setWindowTitle(localized(manifest["name"]) or manifest["id"])
         self.setMinimumWidth(460)
         layout = QVBoxLayout(self)
@@ -56,6 +57,10 @@ class SettingsDialog(QDialog):
             self.fields[item["id"]] = (item, field)
             form.addRow(localized(item["label"]) or item["id"], field)
         layout.addLayout(form)
+        for spec in manifest["buttons"]:
+            button = QPushButton(localized(spec.get("label")) or spec["action"])
+            button.clicked.connect(lambda _=False, action=spec["action"]: self.on_action(manifest["id"], action))
+            layout.addWidget(button, 0, Qt.AlignLeft)
         permissions = manifest["permissions"]
         if permissions:
             layout.addWidget(muted(i18n.t("plugins.permissions", list=", ".join(permissions)), "faint", wrap=True))
@@ -88,15 +93,32 @@ class SettingsDialog(QDialog):
 class LogDialog(QDialog):
     def __init__(self, parent: QWidget, plugin_id: str) -> None:
         super().__init__(parent)
+        self.plugin_id = plugin_id
+        self.shown = None
         self.setWindowTitle(i18n.t("plugins.log"))
         self.resize(640, 400)
         layout = QVBoxLayout(self)
-        text = QPlainTextEdit()
-        text.setReadOnly(True)
-        text.setFont(theme.mono_font(8.5))
-        process = plugins.running.get(plugin_id)
-        text.setPlainText("\n".join(process.log) if process and process.log else i18n.t("plugins.log_empty"))
-        layout.addWidget(text)
+        self.text = QPlainTextEdit()
+        self.text.setReadOnly(True)
+        self.text.setFont(theme.mono_font(8.5))
+        layout.addWidget(self.text)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._refresh)
+        self.timer.start(1000)
+        self._refresh()
+
+    def _refresh(self) -> None:
+        process = plugins.running.get(self.plugin_id)
+        lines = list(process.log) if process else []
+        content = "\n".join(lines) if lines else i18n.t("plugins.log_empty")
+        if content == self.shown:
+            return
+        self.shown = content
+        bar = self.text.verticalScrollBar()
+        at_end = bar.value() >= bar.maximum() - 4
+        self.text.setPlainText(content)
+        if at_end:
+            bar.setValue(bar.maximum())
 
 
 class PluginsCard(Card):
@@ -183,8 +205,12 @@ class PluginsCard(Card):
         plugins.set_enabled(manifest["id"], on)
 
     def _settings(self, manifest: Dict[str, Any]) -> None:
-        SettingsDialog(self.window(), manifest).exec()
+        SettingsDialog(self.window(), manifest, self._run_action).exec()
         self.refresh()
+
+    def _run_action(self, plugin_id: str, action_id: str) -> None:
+        if not plugins.run_action(plugin_id, action_id):
+            self.state.notify.emit(i18n.t("plugins.action_failed"), "error")
 
     def _remove(self, manifest: Dict[str, Any]) -> None:
         if dialogs.confirm(self.window(), i18n.t("plugins.remove_title", name=localized(manifest["name"]) or manifest["id"]),

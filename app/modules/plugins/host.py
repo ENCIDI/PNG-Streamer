@@ -67,6 +67,7 @@ def read_manifest(folder: Path) -> Optional[Dict[str, Any]]:
                              "choices": list(item.get("choices") or [])})
     return {"id": raw["id"], "name": raw.get("name") or {}, "description": raw.get("description") or {},
             "version": str(raw.get("version") or "0"), "api": int(raw.get("api") or 1),
+            "buttons": [b for b in raw.get("buttons") or [] if isinstance(b, dict) and b.get("action")],
             "author": str(raw.get("author") or ""), "homepage": str(raw.get("homepage") or ""),
             "permissions": [str(p) for p in raw.get("permissions") or []], "run": run, "settings": settings,
             "folder": str(folder)}
@@ -393,8 +394,12 @@ class Plugins:
         if enabled:
             self._start(plugin_id)
         else:
-            self._stop(plugin_id)
+            self._in_background(self._stop, plugin_id)
         self.changed()
+
+    def _in_background(self, function, *args) -> None:
+        """Stopping waits for the plugin to exit, which can take seconds; the window must not wait for it."""
+        threading.Thread(target=function, args=args, name="plugin-stop", daemon=True).start()
 
     def _start(self, plugin_id: str) -> None:
         manifest = self.manifest(plugin_id)
@@ -412,10 +417,19 @@ class Plugins:
         if process is not None:
             process.stop()
 
+    def run_action(self, plugin_id: str, action_id: str) -> bool:
+        process = self.running.get(plugin_id)
+        if process is None:
+            return False
+        result = process.call({"type": "action", "id": action_id, "props": {}, "event": None})
+        return bool(result and result.get("ok"))
+
     def restart(self, plugin_id: str) -> None:
-        self._stop(plugin_id)
-        if self.enabled(plugin_id):
-            self._start(plugin_id)
+        def again():
+            self._stop(plugin_id)
+            if self.enabled(plugin_id):
+                self._start(plugin_id)
+        self._in_background(again)
 
     def start_all(self) -> None:
         for manifest in self.available():

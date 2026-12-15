@@ -32,7 +32,7 @@ HEAD_H = 26
 ROW_H = 20
 PORT_R = 5.5
 MIME = "application/x-pngstreamer-node"
-CATEGORY_COLORS = {"trigger": "#C8F65A", "flow": "#5AC8FA", "data": "#B58CFF", "action": "#FFB547"}
+CATEGORY_COLORS = {"trigger": "#C8F65A", "flow": "#5AC8FA", "data": "#B58CFF", "action": "#FFB547", "missing": "#6B7080"}
 TYPE_COLORS = {"exec": "#E8EAF0", "text": "#FF7AC6", "number": "#5AC8FA", "bool": "#FF6B6B", "user": "#FFB547",
                "any": "#8A90A0"}
 GROUP_COLORS = ("#5AC8FA", "#C8F65A", "#FF6B6B", "#FFB547", "#B58CFF", "#FF7AC6")
@@ -260,7 +260,7 @@ class NodeItem(QGraphicsObject):
         p.setRenderHint(QPainter.Antialiasing)
         disabled = not canvas.active(self.board.model.doc, self.node)
         p.setOpacity(0.4 if disabled else 1.0)
-        category = self.node_type.category if self.node_type else "data"
+        category = self.node_type.category if self.node_type else "missing"
         color = theme.color(CATEGORY_COLORS[category])
         rect = QRectF(0, 0, NODE_W, self.height)
         border = theme.ACCENT if self.isSelected() else (theme.DANGER if self.problem else theme.BORDER_STRONG)
@@ -694,7 +694,7 @@ class BoardView(QGraphicsView):
         menu = QMenu(self)
         for category in nodes.CATEGORIES:
             sub = menu.addMenu(i18n.t(f"events.category_{category}"))
-            for kind in sorted((k for k, t in nodes.TYPES.items() if t.category == category), key=node_title):
+            for kind in sorted((k for k, t in list(nodes.TYPES.items()) if t.category == category), key=node_title):
                 sub.addAction(node_title(kind), lambda k=kind: self._add_at(k, point))
         menu.exec(self.mapToGlobal(self.mapFromScene(point)))
 
@@ -723,7 +723,7 @@ class BoardView(QGraphicsView):
             menu.addAction(i18n.t("events.add_note"), lambda: self.add_note(point))
             for category in nodes.CATEGORIES:
                 sub = menu.addMenu(i18n.t(f"events.category_{category}"))
-                for kind in sorted((k for k, t in nodes.TYPES.items() if t.category == category), key=node_title):
+                for kind in sorted((k for k, t in list(nodes.TYPES.items()) if t.category == category), key=node_title):
                     sub.addAction(node_title(kind), lambda k=kind: self._add_at(k, point))
         menu.exec(event.globalPos())
 
@@ -872,7 +872,7 @@ class Library(QTreeWidget):
         self.clear()
         needle = text.strip().casefold()
         for category in nodes.CATEGORIES:
-            kinds = [k for k, t in nodes.TYPES.items() if t.category == category
+            kinds = [k for k, t in list(nodes.TYPES.items()) if t.category == category
                      and (not needle or needle in node_title(k).casefold())]
             if not kinds:
                 continue

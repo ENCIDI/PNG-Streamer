@@ -205,3 +205,28 @@ def test_piper_voice_address():
     piper = _load("piper")
     assert piper.voice_url("ru_RU-ruslan-medium", ".onnx") == \
         "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx"
+
+
+def test_library_refills_on_the_gui_thread():
+    import threading
+
+    from PySide6.QtWidgets import QApplication
+
+    from app.ui.studio.events_editor import Library
+
+    app = QApplication.instance() or QApplication([])
+    library = Library()
+    ran_on_gui = []
+    original = library.fill
+
+    def fill(text):
+        ran_on_gui.append(threading.current_thread() is threading.main_thread())
+        original(text)
+
+    library.fill = fill
+    worker = threading.Thread(target=host.plugins.changed)
+    worker.start()
+    worker.join()
+    assert wait(lambda: app.processEvents() or ran_on_gui)
+    assert ran_on_gui == [True]
+    library.deleteLater()

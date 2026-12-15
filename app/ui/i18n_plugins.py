@@ -29,6 +29,7 @@ RU = {
     "plugins.status_restarting": "перезапускается",
     "plugins.status_crashed": "отключён: падал много раз",
     "plugins.status_error": "ошибка",
+    "plugins.action_failed": "Плагин не ответил. Проверьте, что он включён, и посмотрите его журнал.",
 }
 
 EN = {
@@ -60,4 +61,5 @@ EN = {
     "plugins.status_restarting": "restarting",
     "plugins.status_crashed": "off: crashed too often",
     "plugins.status_error": "error",
+    "plugins.action_failed": "The plugin did not answer. Check that it is on and read its log.",
 }

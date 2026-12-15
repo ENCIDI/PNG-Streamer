@@ -64,7 +64,9 @@ from app.ui.widgets.common import BadgeButton, ElidedLabel, muted
 
 PAGES = ("media", "rig", "animate", "logic", "test")
 MODES = ("events", "widgets")
-MODE_ICONS = {"events": "launch", "widgets": "image"}
+ALL_MODES = ("avatar",) + MODES
+MODE_ICONS = {"avatar": "image", "events": "points", "widgets": "grid"}
+AVATAR_MENUS = ("file_menu", "edit_menu", "layer_menu", "animation_menu", "view_menu")
 
 
 def _events_editor() -> QWidget:
@@ -149,7 +151,12 @@ def open_studio(avatar_id: Optional[str] = None, state=None, hotkey_manager=None
     window = _WINDOW
     if avatar_id and avatar_id != window.scene_id:
         window.open_scene(avatar_id)
+        window.show_mode("avatar")
         window.show_page("rig")
+    elif avatar_id is None and window.mode == "avatar":
+        last = sm.load_settings()["settings"].get("studio_mode")
+        if last in MODES:
+            window.show_mode(last)
     window.show()
     window.setWindowState(window.windowState() & ~Qt.WindowMinimized)
     window.raise_()
@@ -414,6 +421,7 @@ class StudioWindow(QMainWindow):
         self.docks["scene_info"].set_content(self.scene_info)
         self._build_window_menu()
         self._build_workspace_bar()
+        self._build_mode_switch()
         self._build_status_bar()
 
         self._refresh_timer = QTimer(self)
@@ -527,8 +535,8 @@ class StudioWindow(QMainWindow):
         self.actions_["tool_select"].setChecked(True)
         for index, page in enumerate(PAGES):
             a(f"page_{page}", f"studio.page_{page}", lambda p=page: self.show_page(p), f"Shift+{index + 1}", icon=PAGE_ICONS[page])
-        for index, mode in enumerate(MODES):
-            a(f"mode_{mode}", f"{mode}.mode", lambda m=mode: self.show_mode(m), f"Shift+{len(PAGES) + index + 1}",
+        for index, mode in enumerate(ALL_MODES):
+            a(f"mode_{mode}", f"{mode}.mode", lambda m=mode: self.show_mode(m), f"Alt+{index + 1}",
               icon=MODE_ICONS[mode])
 
     def _build_menus(self) -> None:
@@ -778,27 +786,38 @@ class StudioWindow(QMainWindow):
             group.addButton(button)
             bar.addWidget(button)
             self.page_buttons[page] = button
-        separator = QFrame()
-        separator.setObjectName("toolSeparator")
-        separator.setFixedSize(1, 18)
-        bar.addWidget(separator)
-        self.mode_buttons: Dict[str, QPushButton] = {}
-        for index, mode in enumerate(MODES):
-            button = QPushButton(i18n.t(f"{mode}.mode"))
-            button.setObjectName("pageButton")
-            button.setCheckable(True)
-            button.setIcon(icons.icon(MODE_ICONS[mode], theme.MUTED, theme.ACCENT))
-            button.setIconSize(QSize(16, 16))
-            button.setToolTip(f"{i18n.t(f'{mode}.mode_hint')}  (Shift+{len(PAGES) + index + 1})")
-            button.setStatusTip(i18n.t(f"{mode}.mode_hint"))
-            button.clicked.connect(lambda _=False, m=mode: self.show_mode(m))
-            group.addButton(button)
-            bar.addWidget(button)
-            self.mode_buttons[mode] = button
         right = QWidget()
         right.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         bar.addWidget(right)
         self.addToolBar(Qt.BottomToolBarArea, bar)
+
+    def _build_mode_switch(self) -> None:
+        """Which program the Studio is: the avatar, the events board or the widget editor. It sits in the
+        top-right corner, apart from the workspaces of the avatar, and each mode has its own shortcut."""
+        strip = QWidget(self._menu_right)
+        strip.setObjectName("modeSwitch")
+        self.mode_strip = strip
+        row = QHBoxLayout(strip)
+        row.setContentsMargins(0, 0, 10, 0)
+        row.setSpacing(2)
+        group = QButtonGroup(self)
+        self.mode_buttons: Dict[str, QToolButton] = {}
+        for index, mode in enumerate(ALL_MODES):
+            button = QToolButton()
+            button.setObjectName("modeButton")
+            button.setCheckable(True)
+            button.setAutoRaise(True)
+            button.setIcon(icons.icon(MODE_ICONS[mode], theme.MUTED, theme.ACCENT))
+            button.setIconSize(QSize(18, 18))
+            button.setFixedSize(30, 28)
+            button.setToolTip(f"{i18n.t(f'{mode}.mode')} — {i18n.t(f'{mode}.mode_hint')}  (Alt+{index + 1})")
+            button.setStatusTip(i18n.t(f"{mode}.mode_hint"))
+            button.clicked.connect(lambda _=False, m=mode: self.show_mode(m))
+            group.addButton(button)
+            row.addWidget(button)
+            self.mode_buttons[mode] = button
+        self.mode_buttons["avatar"].setChecked(True)
+        self._menu_right.layout().insertWidget(0, strip)
 
     def _build_status_bar(self) -> None:
         status = QStatusBar(self)
@@ -967,7 +986,7 @@ class StudioWindow(QMainWindow):
         for dock in self.docks.values():
             dock.hide()
         if self.mode == "avatar":
-            keep = {f"page_{p}" for p in PAGES} | {f"mode_{m}" for m in MODES} | {"tour", "shortcuts", "about"}
+            keep = {f"page_{p}" for p in PAGES} | {f"mode_{m}" for m in ALL_MODES} | {"tour", "shortcuts", "about"}
             self._mode_disabled = [action for name, action in self.actions_.items()
                                    if name not in keep and action.isEnabled()]
             for action in self._mode_disabled:
@@ -978,11 +997,22 @@ class StudioWindow(QMainWindow):
             self.mode_stack.addWidget(editor)
         self.mode_stack.setCurrentWidget(editor)
         self.mode = mode
-        for button in self.page_buttons.values():
-            button.setChecked(False)
+        self._show_avatar_chrome(False)
         for name, button in self.mode_buttons.items():
             button.setChecked(name == mode)
+        self._update_title()
         self.statusBar().showMessage(i18n.t(f"{mode}.mode_hint"), 3000)
+        from app.modules import storage_manager as sm
+
+        sm.update_settings({"studio_mode": mode})
+
+    def _show_avatar_chrome(self, shown: bool) -> None:
+        """The workspaces, the avatar menus and the avatar's status cells belong to the avatar mode only."""
+        self.page_bar.setVisible(shown)
+        for name in AVATAR_MENUS:
+            getattr(self, name).menuAction().setVisible(shown)
+        for widget in (self.status_cursor, self.status_selection, self.zoom_box):
+            widget.setVisible(shown)
 
     def _leave_mode(self) -> None:
         if self.mode == "avatar":
@@ -995,8 +1025,10 @@ class StudioWindow(QMainWindow):
             action.setEnabled(True)
         self._mode_disabled = []
         self.mode_stack.setCurrentIndex(0)
-        for button in self.mode_buttons.values():
-            button.setChecked(False)
+        self._show_avatar_chrome(True)
+        for name, button in self.mode_buttons.items():
+            button.setChecked(name == "avatar")
+        self._update_title()
         if self._mode_state is None or not self.restoreState(self._mode_state, LAYOUT_VERSION):
             self._default_workspace(self.page)
         page, self.page = self.page, ""
@@ -1691,7 +1723,8 @@ class StudioWindow(QMainWindow):
     def _update_title(self) -> None:
         name = (self.document.doc.get("name") if self.document else None) or i18n.t("studio.no_scene_title")
         dirty = bool(self.document and self.document.dirty)
-        self.setWindowTitle(f"{name}{' •' if dirty else ''} — {i18n.t('studio.title')} ({i18n.t('beta.badge')}) · PNG Streamer")
+        where = "" if self.mode == "avatar" else f" — {i18n.t(f'{self.mode}.mode')}"
+        self.setWindowTitle(f"{name}{' •' if dirty else ''}{where} — {i18n.t('studio.title')} ({i18n.t('beta.badge')}) · PNG Streamer")
         self.scene_button.setText(f"{name}  ▾")
         self.save_state.setText("" if self.document is None else
                                 (i18n.t("studio.unsaved") if dirty else i18n.t("studio.saved")))

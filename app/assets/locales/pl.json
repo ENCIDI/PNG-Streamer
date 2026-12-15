@@ -857,5 +857,8 @@
  "plugins.status_running": "działa",
  "plugins.status_restarting": "uruchamia się ponownie",
  "plugins.status_crashed": "wyłączona: zbyt często się zawieszała",
- "plugins.status_error": "błąd"
+ "plugins.status_error": "błąd",
+ "avatar.mode": "Awatar",
+ "avatar.mode_hint": "Edycja awatara: media, rig, animacja, logika i test",
+ "plugins.action_failed": "Wtyczka nie odpowiedziała. Sprawdź, czy jest włączona, i zajrzyj do jej dziennika."
 }

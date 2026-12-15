@@ -857,5 +857,8 @@
  "plugins.status_running": "运行中",
  "plugins.status_restarting": "正在重启",
  "plugins.status_crashed": "已关闭：崩溃次数过多",
- "plugins.status_error": "错误"
+ "plugins.status_error": "错误",
+ "avatar.mode": "头像",
+ "avatar.mode_hint": "编辑头像：媒体、骨骼、动画、逻辑和测试",
+ "plugins.action_failed": "插件没有响应。请检查它是否已开启，并查看其日志。"
 }
