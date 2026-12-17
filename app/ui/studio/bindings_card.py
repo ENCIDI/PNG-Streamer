@@ -79,71 +79,6 @@ class _BindingRow(QFrame):
         box.addWidget(field)
         self.details.addLayout(box)
 
-    def _chat_details(self) -> None:
-        from app.studio.chat_triggers import EVENTS, WHO
-
-        chat = dict(self.binding["chat"])
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(4)
-
-        def set_chat(key, value):
-            current = dict(self.binding["chat"])
-            current[key] = value
-            self._set("chat", current)
-
-        event = Combo()
-        event.set_items([(i18n.t(f"trig.event_{e}"), e) for e in EVENTS], chat["event"])
-        grid.addWidget(muted(i18n.t("trig.event")), 0, 0)
-        grid.addWidget(event, 1, 0)
-        command = QLineEdit(chat["command"])
-        command.setPlaceholderText("!tomato")
-        command.editingFinished.connect(lambda: set_chat("command", command.text()))
-        minimum = number_field(0, 1000000)
-        minimum.setValue(chat["minimum"])
-        minimum.valueChanged.connect(lambda v: set_chat("minimum", v))
-        detail_label = muted()
-        grid.addWidget(detail_label, 0, 1)
-        grid.addWidget(command, 1, 1)
-        grid.addWidget(minimum, 1, 1)
-        who = Combo()
-        who.set_items([(i18n.t(f"trig.who_{w}"), w) for w in WHO], chat["who"])
-        who.currentIndexChanged.connect(lambda _: set_chat("who", who.currentData()))
-        grid.addWidget(muted(i18n.t("trig.who")), 0, 2)
-        grid.addWidget(who, 1, 2)
-        cooldown = number_field(0, 3600)
-        cooldown.setSuffix(" s")
-        cooldown.setValue(chat["cooldown"])
-        cooldown.setToolTip(i18n.t("trig.cooldown_tip"))
-        cooldown.valueChanged.connect(lambda v: set_chat("cooldown", v))
-        grid.addWidget(muted(i18n.t("trig.cooldown")), 0, 3)
-        grid.addWidget(cooldown, 1, 3)
-        per_user = number_field(0, 3600)
-        per_user.setSuffix(" s")
-        per_user.setValue(chat["user_cooldown"])
-        per_user.setToolTip(i18n.t("trig.user_cooldown_tip"))
-        per_user.valueChanged.connect(lambda v: set_chat("user_cooldown", v))
-        grid.addWidget(muted(i18n.t("trig.user_cooldown")), 0, 4)
-        grid.addWidget(per_user, 1, 4)
-
-        def show_event(_=None):
-            kind = event.currentData()
-            command.setVisible(kind == "command")
-            minimum.setVisible(kind in ("bits", "gift", "raid", "sub"))
-            who.setEnabled(kind == "command" or kind == "bits")
-            detail_label.setText(i18n.t(f"trig.detail_{kind}"))
-
-        def on_event(_):
-            set_chat("event", event.currentData())
-            show_event()
-
-        event.currentIndexChanged.connect(on_event)
-        show_event()
-        holder = QWidget()
-        holder.setLayout(grid)
-        grid.setContentsMargins(0, 0, 0, 0)
-        self.details.addWidget(holder, 1)
-
     SHAPES = {"linear": 0.5, "soft": 0.72, "strong": 0.28}
 
     @staticmethod
@@ -213,8 +148,6 @@ class _BindingRow(QFrame):
             self._ms("blink", "min_ms", i18n.t("images.blink_min"), 60000)
             self._ms("blink", "max_ms", i18n.t("images.blink_max"), 60000)
             self.details.addStretch()
-        elif source == "chat":
-            self._chat_details()
         elif source == "none" and kind in ("trigger", "bool"):
             if hotkeys.SUPPORTED:
                 box = QVBoxLayout()

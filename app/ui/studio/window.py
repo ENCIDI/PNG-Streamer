@@ -1047,6 +1047,8 @@ class StudioWindow(QMainWindow):
         self._shown_once = True
         changed = page != self.page or first
         self.page = page
+        if changed and not first:
+            sm.update_settings({"studio-page": page})
         for name, button in self.page_buttons.items():
             button.setChecked(name == page)
             button.setEnabled(name == "media" or self.scene_id is not None)

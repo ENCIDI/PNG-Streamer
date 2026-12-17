@@ -212,3 +212,19 @@ def test_locked_file_is_not_treated_as_broken(env, monkeypatch):
     assert path.exists()
     assert not list(path.parent.glob("settings.json.broken-*"))
 
+
+
+def test_data_folder_of_a_build_inside_a_checkout_is_the_checkouts(tmp_path, monkeypatch):
+    from app import paths
+
+    monkeypatch.delenv("PNGSTREAMER_DATA", raising=False)
+    checkout = tmp_path / "repo"
+    build = checkout / "dist" / "PNGStreamer"
+    build.mkdir(parents=True)
+    (checkout / "app").mkdir()
+    (checkout / "main.py").write_text("")
+    assert paths.data_root(build, frozen=True) == checkout / "data"
+    assert paths.data_root(build, frozen=False) == build / "data"
+    assert paths.data_root(tmp_path / "installed", frozen=True) == tmp_path / "installed" / "data"
+    monkeypatch.setenv("PNGSTREAMER_DATA", str(tmp_path / "elsewhere"))
+    assert paths.data_root(build, frozen=True) == (tmp_path / "elsewhere").resolve()

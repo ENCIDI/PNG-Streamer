@@ -24,7 +24,6 @@ BINDING_DEFAULTS: Dict[str, Any] = {
     "hotkey": "",
     "hotkey_mode": "toggle",
     "show_in_launch": False,
-    "chat": {"event": "command", "command": "", "minimum": 0, "who": "all", "cooldown": 10, "user_cooldown": 30},
 }
 BINDING_KEYS = tuple(BINDING_DEFAULTS)
 HOTKEY_MODES = ("toggle", "hold")
@@ -40,9 +39,6 @@ def normalize_binding(stored: Any, param: Optional[Dict[str, Any]] = None) -> Di
     binding["threshold"] = _num(binding["threshold"], 0.1, 0.0, 1.0)
     binding["hotkey"] = str(binding["hotkey"] or "")
     binding["show_in_launch"] = bool(binding["show_in_launch"])
-    from app.studio.chat_triggers import normalize_chat
-
-    binding["chat"] = normalize_chat(binding.get("chat"))
     if not isinstance(binding["curve"], list) or not binding["curve"]:
         binding["curve"] = copy.deepcopy(BINDING_DEFAULTS["curve"])
     return binding
@@ -76,8 +72,8 @@ def bind(doc: Dict[str, Any], profile: Optional[Dict[str, Any]]) -> Dict[str, An
 
 
 def is_manual(binding: Dict[str, Any]) -> bool:
-    """Inputs people press (hotkey, panel, API) — chat-driven ones too."""
-    return binding.get("source", "none") in ("none", "chat")
+    """Inputs people press (hotkey, panel, API)."""
+    return binding.get("source", "none") == "none"
 
 
 def extract_legacy(params: Iterable[Any]) -> Dict[str, Dict[str, Any]]:
@@ -114,6 +110,6 @@ def sequence_names(profile: Optional[Dict[str, Any]]) -> list:
 
 SOURCES_FOR_TYPE = {
     "number": ("none", "mic.volume", "mouse.x", "mouse.y", "time", "keyboard"),
-    "bool": ("none", "chat", "mic.speaking", "keyboard"),
-    "trigger": ("none", "chat", "mic.start", "mic.end", "blink", "keyboard.press", "keyboard"),
+    "bool": ("none", "mic.speaking", "keyboard"),
+    "trigger": ("none", "mic.start", "mic.end", "blink", "keyboard.press", "keyboard"),
 }

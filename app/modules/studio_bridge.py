@@ -47,7 +47,6 @@ class _NoStudio:
 
 
 if features.STUDIO:
-    from app.studio import chat_triggers
     from app.studio.service import service, service_for, stop_all, sync_slots
 else:
     service = _NoStudio()
@@ -80,4 +79,4 @@ def sequence_names(profile: Optional[Dict[str, Any]]) -> list:
 
 
 def is_manual(binding: Dict[str, Any]) -> bool:
-    return binding.get("source", "none") in ("none", "chat")
+    return binding.get("source", "none") == "none"

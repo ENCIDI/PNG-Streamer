@@ -198,7 +198,7 @@ def panel_state() -> Dict[str, Any]:
                 "max": p.get("max", 1),
                 "value": p.get("value"),
                 "hotkey": p.get("hotkey", ""),
-                "manual": p.get("source", "none") in ("none", "chat"),
+                "manual": p.get("source", "none") == "none",
             }
             for p in avatar_service.params()
         ],

@@ -38,7 +38,6 @@ PARAM_SOURCES = (
     "keyboard.press",
     "mouse.x",
     "mouse.y",
-    "chat",
 )
 BLEND_MODES = ("normal", "add", "multiply", "screen")
 LOOP_MODES = ("once", "loop", "pingpong")

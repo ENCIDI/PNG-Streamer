@@ -94,7 +94,7 @@ class _ParamRow(QFrame):
             self.panel.controller.document.set(("params", self.param["id"], "name"), name, text="rename")
 
     def show_value(self, value, live: bool, source: str) -> None:
-        manual = source in ("none", "chat")
+        manual = source == "none"
         if source != self._source:
             self._source = source
             kind = i18n.t(f"studio.type_{self.param['type']}")

@@ -917,3 +917,13 @@ def test_group_resizes_by_dragging_its_edges(application, qt_app):
     assert drag((-40, -30), (20, 20)) == [-20, -10, 480, 360]
     assert drag((-20, 350), (500, 0))[2] == 120
     editor.close()
+
+
+def test_old_chat_binding_source_is_gone_and_stored_ones_become_manual(application):
+    from app.studio import bindings, project as pj
+
+    assert "chat" not in pj.PARAM_SOURCES
+    assert all("chat" not in sources for sources in bindings.SOURCES_FOR_TYPE.values())
+    stored = bindings.normalize_binding({"source": "chat", "chat": {"event": "command", "command": "!x"}})
+    assert stored["source"] == "none" and "chat" not in stored
+    assert bindings.is_manual(stored)

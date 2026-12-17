@@ -3,7 +3,6 @@ and the web panel (connecting a phone or tablet, the grid layout editor)."""
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 
-from app import features
 from app.modules.seventv import seventv
 from app.modules.twitch_chat import chat as twitch_chat
 from app.ui import i18n
@@ -71,13 +70,7 @@ class ChatScreen(Screen):
         self.chat_card = ChatCard(state)
         self.look_card = ChatLookCard(state)
         self.messages_card = ChatMessagesCard(state)
-        self.trigger_card = None
         left = [self.chat_card, self.messages_card]
-        if features.STUDIO:
-            from app.ui.studio.trigger_card import TriggerCard
-
-            self.trigger_card = TriggerCard(state)
-            left.append(self.trigger_card)
         settings_scroll = QScrollArea()
         settings_scroll.setWidgetResizable(True)
         settings_scroll.setFrameShape(QFrame.NoFrame)
@@ -144,8 +137,6 @@ class ChatScreen(Screen):
         self.chat_card.retranslate()
         self.look_card.retranslate()
         self.messages_card.retranslate()
-        if self.trigger_card is not None:
-            self.trigger_card.retranslate()
         self._fit_settings()
 
     def _fit_settings(self) -> None:
