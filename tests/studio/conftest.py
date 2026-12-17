@@ -51,7 +51,7 @@ def open_scene(application, qt_app, template="bouncy", scene=None):
     from app.studio import convert
     from app.ui.studio import window as studio
 
-    sm.update_settings({"studio-tour-done": True})
+    sm.update_settings({"studio-tour-done": True, "studio-tour-events-done": True, "studio-tour-widgets-done": True})
     avatar = scene or convert.create_from_simple(sm.get_profile_by_id(1), template)
     window = studio.open_studio(avatar, application.state)
     window.open_scene(avatar)

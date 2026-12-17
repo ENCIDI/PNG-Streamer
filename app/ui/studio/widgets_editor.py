@@ -573,6 +573,7 @@ class WidgetsEditor(QWidget):
         middle_layout.setSpacing(0)
         tools = QFrame()
         tools.setObjectName("optionsBar")
+        self.toolbar = tools
         tools_layout = QHBoxLayout(tools)
         tools_layout.setContentsMargins(8, 3, 8, 3)
         tools_layout.setSpacing(4)
@@ -614,6 +615,7 @@ class WidgetsEditor(QWidget):
         scroll.setWidget(self.properties)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setMinimumWidth(260)
+        self.side = scroll
         splitter.addWidget(scroll)
         splitter.setSizes([220, 900, 300])
         splitter.setStretchFactor(1, 1)
@@ -630,6 +632,10 @@ class WidgetsEditor(QWidget):
         if self.list.count():
             self.list.setCurrentRow(0)
         self._refresh_side()
+
+    def tour_targets(self, name: str) -> List[QWidget]:
+        return {"list": [self.list], "tools": [self.toolbar], "view": [self.view, self.empty], "props": [self.side],
+                "url": [self.url, self.copy, self.preview]}.get(name, [])
 
     def _tool(self, icon: str, tip: str, slot) -> QPushButton:
         button = QPushButton()

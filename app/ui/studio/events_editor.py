@@ -1417,6 +1417,7 @@ class EventsEditor(QWidget):
 
         left = QFrame()
         left.setObjectName("panelBody")
+        self.palette = left
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(8, 8, 8, 8)
         left_layout.setSpacing(6)
@@ -1443,6 +1444,7 @@ class EventsEditor(QWidget):
         middle_layout.setSpacing(0)
         bar = QFrame()
         bar.setObjectName("optionsBar")
+        self.toolbar = bar
         bar_layout = QHBoxLayout(bar)
         bar_layout.setContentsMargins(8, 3, 8, 3)
         bar_layout.setSpacing(4)
@@ -1465,6 +1467,7 @@ class EventsEditor(QWidget):
         vertical.setChildrenCollapsible(False)
         vertical.addWidget(self.board)
         log_box = QWidget()
+        self.log_box = log_box
         log_layout = QVBoxLayout(log_box)
         log_layout.setContentsMargins(8, 6, 8, 6)
         log_layout.setSpacing(4)
@@ -1483,6 +1486,7 @@ class EventsEditor(QWidget):
         scroll.setWidget(self.inspector)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setMinimumWidth(240)
+        self.side = scroll
         splitter.addWidget(scroll)
         splitter.setSizes([230, 900, 280])
         splitter.setStretchFactor(1, 1)
@@ -1493,6 +1497,10 @@ class EventsEditor(QWidget):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(250)
+
+    def tour_targets(self, name: str) -> List[QWidget]:
+        return {"palette": [self.palette], "board": [self.board], "toolbar": [self.toolbar], "inspector": [self.side],
+                "groups": [self.groups], "log": [self.log_box]}.get(name, [])
 
     def _actions(self) -> None:
         for keys_, slot in ((QKeySequence.Undo, self.model.undo), (QKeySequence.Redo, self.model.redo),

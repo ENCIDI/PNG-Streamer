@@ -103,6 +103,73 @@ def _shape_keyed(r) -> bool:
     return bool(clip and any(t["prop"].startswith(pj.SHAPE_PREFIX) and len(t["keys"]) >= 2 for t in clip["tracks"]))
 
 
+def _events(r):
+    return r.window.mode_editors["events"]
+
+
+def _widgets(r):
+    return r.window.mode_editors["widgets"]
+
+
+def _new_node(category: str) -> Check:
+    def check(r) -> bool:
+        from app.modules.events import nodes
+
+        known = r.baseline.get("node_ids", set())
+        return any(n["id"] not in known and nodes.TYPES[n["type"]].category == category
+                   for n in _events(r).model.doc["nodes"] if n["type"] in nodes.TYPES)
+    return check
+
+
+def _new_link(r) -> bool:
+    return len(_events(r).model.doc["links"]) > r.baseline.get("links", 0)
+
+
+def _node_edited(r) -> bool:
+    import json
+
+    before = r.baseline.get("props", {})
+    return any(json.dumps(n["props"], sort_keys=True) != before.get(n["id"], json.dumps(n["props"], sort_keys=True))
+               for n in _events(r).model.doc["nodes"])
+
+
+def _tested(r) -> bool:
+    from app.modules.events import canvas
+
+    return sum(1 for e in canvas.engine.log if e["test"]) > r.baseline.get("tests", 0)
+
+
+def _new_group(r) -> bool:
+    return len(_events(r).model.doc["groups"]) > r.baseline.get("groups", 0)
+
+
+def _new_widget(r) -> bool:
+    from app.modules.widgets import store
+
+    return len(store.list_widgets()) > r.baseline.get("widgets", 0)
+
+
+def _new_element(r) -> bool:
+    widget = _widgets(r).model.widget
+    return bool(widget and len(widget["elements"]) > r.baseline.get("elements", 0))
+
+
+def _element_edited(r) -> bool:
+    import json
+
+    widget = _widgets(r).model.widget
+    return bool(widget and json.dumps(widget["elements"], sort_keys=True) != r.baseline.get("elements_json"))
+
+
+def _address_copied(r) -> bool:
+    from PySide6.QtGui import QGuiApplication
+
+    return QGuiApplication.clipboard().text().startswith("http")
+
+
+LESSON_MODES = {"graph": "events", "widget": "widgets"}
+REMEMBER_AT = ("bounce_2", "mesh_5", "graph_4", "widget_2", "widget_3")
+
 LESSONS: Dict[str, List[Tuple[Optional[str], Optional[str], str, Optional[Check]]]] = {
     "bounce": [
         ("rig", "viewer", "bounce_1", _layer_moved),
@@ -128,6 +195,22 @@ LESSONS: Dict[str, List[Tuple[Optional[str], Optional[str], str, Optional[Check]
         ("rig", "viewer_tools", "mesh_4", _shape_pulled),
         ("animate", "inspector", "mesh_5", _shape_keyed),
         (None, None, "mesh_done", None),
+    ],
+    "graph": [
+        (None, "palette", "graph_1", _new_node("trigger")),
+        (None, "palette", "graph_2", _new_node("action")),
+        (None, "board", "graph_3", _new_link),
+        (None, "inspector", "graph_4", _node_edited),
+        (None, "inspector", "graph_5", _tested),
+        (None, "toolbar", "graph_6", _new_group),
+        (None, None, "graph_done", None),
+    ],
+    "widget": [
+        (None, "list", "widget_1", _new_widget),
+        (None, "tools", "widget_2", _new_element),
+        (None, "props", "widget_3", _element_edited),
+        (None, "url", "widget_4", _address_copied),
+        (None, None, "widget_done", None),
     ],
 }
 
@@ -156,6 +239,7 @@ class LessonRunner(QObject):
         super().__init__(window)
         self.window = window
         self.lesson = lesson
+        self.mode = LESSON_MODES.get(lesson, "avatar")
         self.steps = LESSONS[lesson]
         self.index = 0
         self.baseline: Dict[str, Any] = {}
@@ -214,7 +298,28 @@ class LessonRunner(QObject):
         self.go(0)
         self._timer.start(250)
 
+    def _remember_mode(self) -> None:
+        import json
+
+        from app.modules.events import canvas
+        from app.modules.widgets import store
+
+        if self.mode == "events":
+            doc = _events(self).model.doc
+            self.baseline.update(
+                node_ids={n["id"] for n in doc["nodes"]}, links=len(doc["links"]), groups=len(doc["groups"]),
+                props={n["id"]: json.dumps(n["props"], sort_keys=True) for n in doc["nodes"]},
+                tests=sum(1 for e in canvas.engine.log if e["test"]))
+        else:
+            widget = _widgets(self).model.widget
+            elements = widget["elements"] if widget else []
+            self.baseline.update(widgets=len(store.list_widgets()), elements=len(elements),
+                                 elements_json=json.dumps(elements, sort_keys=True))
+
     def _remember(self) -> None:
+        if self.mode != "avatar":
+            self._remember_mode()
+            return
         doc = self.window.document.doc
         self.baseline = {
             "nodes": len(doc["nodes"]), "clips": len(doc["clips"]), "params": len(doc["params"]),
@@ -231,7 +336,7 @@ class LessonRunner(QObject):
         page, target, key, check = self.steps[index]
         if page is not None and page != self.window.page:
             self.window.show_page(page)
-        if key == "bounce_2" or key.startswith("mesh_5"):
+        if key in REMEMBER_AT:
             self._remember()
         self.counter.setText(i18n.t("lesson.step", index=index + 1, total=len(self.steps)) if check else "✓")
         self.title.setText(i18n.t(f"lesson.{key}_title"))
@@ -291,7 +396,18 @@ class LessonRunner(QObject):
 
 
 def start_lesson(window, lesson: str) -> Optional[LessonRunner]:
-    """Run a lesson on a copy of the open scene (or a fresh tutorial scene)."""
+    """Run a lesson on a copy of the open scene (or a fresh tutorial scene); the lessons of the Events and Widgets
+    modes work in that mode on what is there."""
+    mode = LESSON_MODES.get(lesson)
+    if mode is not None:
+        previous = getattr(window, "lesson_runner", None)
+        if previous is not None:
+            previous.stop()
+        window.show_mode(mode)
+        runner = LessonRunner(window, lesson)
+        window.lesson_runner = runner
+        runner.start()
+        return runner
     if window.document is None:
         window._tutorial_scene()
     if window.document is None:

@@ -33,6 +33,28 @@ STEPS: List[Tuple[Optional[str], Optional[str], str]] = [
 ]
 
 
+EVENTS_STEPS: List[Tuple[Optional[str], Optional[str], str]] = [
+    (None, None, "ev_welcome"),
+    (None, "palette", "ev_palette"),
+    (None, "board", "ev_board"),
+    (None, "toolbar", "ev_toolbar"),
+    (None, "inspector", "ev_inspector"),
+    (None, "groups", "ev_groups"),
+    (None, "log", "ev_log"),
+    (None, None, "ev_done"),
+]
+WIDGETS_STEPS: List[Tuple[Optional[str], Optional[str], str]] = [
+    (None, None, "wd_welcome"),
+    (None, "list", "wd_list"),
+    (None, "tools", "wd_tools"),
+    (None, "view", "wd_view"),
+    (None, "props", "wd_props"),
+    (None, "url", "wd_url"),
+    (None, None, "wd_done"),
+]
+MODE_STEPS = {"events": EVENTS_STEPS, "widgets": WIDGETS_STEPS}
+
+
 def target_rect(window, name: Optional[str]) -> Optional[QRect]:
     """Where the named part of the window is, in the window's coordinates (also for a
     floating panel), cut to the window."""
@@ -229,8 +251,8 @@ class TourOverlay(QWidget):
             super().keyPressEvent(event)
 
 
-def start_tour(window, on_finished: Optional[Callable[[], None]] = None) -> TourOverlay:
-    overlay = TourOverlay(window)
+def start_tour(window, on_finished: Optional[Callable[[], None]] = None, steps=None) -> TourOverlay:
+    overlay = TourOverlay(window, steps if steps is not None else STEPS)
     if on_finished is not None:
         overlay.finished.connect(on_finished)
     overlay.start()

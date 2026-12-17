@@ -121,7 +121,7 @@ def test_studio_tour_walks_every_page(application, qt_app):
 
     from app.ui.studio import tour, window as studio
 
-    sm.update_settings({"studio-tour-done": True})
+    sm.update_settings({"studio-tour-done": True, "studio-tour-events-done": True, "studio-tour-widgets-done": True})
     window = studio.open_studio(None, application.state)
     qt_app.processEvents()
     window.start_tour()
@@ -175,7 +175,7 @@ def _studio(application, qt_app, template="bouncy"):
     from app.studio import convert
     from app.ui.studio import window as studio
 
-    sm.update_settings({"studio-tour-done": True})
+    sm.update_settings({"studio-tour-done": True, "studio-tour-events-done": True, "studio-tour-widgets-done": True})
     avatar = convert.create_from_simple(sm.get_profile_by_id(1), template)
     window = studio.open_studio(avatar, application.state)
     window.resize(1500, 900)
@@ -927,3 +927,127 @@ def test_old_chat_binding_source_is_gone_and_stored_ones_become_manual(applicati
     stored = bindings.normalize_binding({"source": "chat", "chat": {"event": "command", "command": "!x"}})
     assert stored["source"] == "none" and "chat" not in stored
     assert bindings.is_manual(stored)
+
+
+def test_mode_tours_highlight_every_part_and_are_translated(application, qt_app):
+    import json
+    from pathlib import Path
+
+    from PySide6.QtCore import QRectF
+
+    from app.ui import i18n_studio
+    from app.ui.studio import tour, window as studio
+
+    sm.update_settings({"studio-tour-events-done": False, "studio-tour-widgets-done": False})
+    window = studio.open_studio(None, application.state)
+    for mode, steps in tour.MODE_STEPS.items():
+        window.show_mode(mode)
+        qt_app.processEvents()
+        window.start_tour()
+        overlay = next(o for o in window.findChildren(tour.TourOverlay) if o.isVisible())
+        assert overlay.steps == steps
+        for index, (_, target, key) in enumerate(steps):
+            overlay.go(index)
+            qt_app.processEvents()
+            for table in (i18n_studio.RU, i18n_studio.EN):
+                assert f"tour.{key}_title" in table and f"tour.{key}_text" in table, key
+            if target:
+                assert overlay.hole is not None, f"{mode}: step {key} highlights {target}"
+                assert QRectF(window.rect()).contains(overlay.hole)
+                if target not in ("board", "view"):
+                    assert not overlay.hole.intersects(QRectF(overlay.card.geometry())), f"{mode}: card over {target}"
+        overlay.go(len(steps))
+        qt_app.processEvents()
+        assert sm.load_settings()["settings"][f"studio-tour-{mode}-done"] is True
+    needed = [k for k in i18n_studio.EN if k.startswith(("tour.ev_", "tour.wd_", "lesson.graph", "lesson.widget"))]
+    for file in Path("app/studio/locales").glob("*.json"):
+        table = json.loads(file.read_text(encoding="utf-8"))
+        assert all(table.get(k) for k in needed), file.stem
+    window.close()
+
+
+def test_events_and_widgets_lessons_complete_by_doing(application, qt_app):
+    import json
+
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QGuiApplication
+
+    from app.ui.studio import window as studio
+    from app.ui.studio.lessons import LESSON_MODES, LESSONS, start_lesson
+
+    window = studio.open_studio(None, application.state)
+    window.show_mode("events")
+    window._fill_lessons_menu()
+    assert [a.text() for a in window.lessons_menu.actions()] == [i18n_events_name("graph")]
+    editor = window.mode_editors["events"]
+    runner = start_lesson(window, "graph")
+    assert window.mode == "events" and window.lesson_runner is runner and runner.mode == LESSON_MODES["graph"]
+
+    def settle(step):
+        for _ in range(3):
+            runner._poll()
+            qt_app.processEvents()
+        assert runner.steps[runner.index][2] == f"graph_{step}", (runner.index, step)
+
+    def advance(step):
+        runner.go(step)
+
+    settle(1)
+    model = editor.model
+    trigger = model.add_node("trigger.chat_command", QPointF(0, 0))
+    runner._poll()
+    runner.go(runner.index + 1)
+    action = model.add_node("action.chat", QPointF(300, 0))
+    runner._poll()
+    runner.go(runner.index + 1)
+    assert runner.steps[runner.index][2] == "graph_3" and not runner.steps[runner.index][3](runner)
+    model.connect_ports(trigger, "exec", action, "exec")
+    assert runner.steps[runner.index][3](runner)
+    runner.go(3)
+    assert not runner.steps[3][3](runner)
+    model.edit(lambda doc: model.node(trigger)["props"].update(command="!lesson"))
+    assert runner.steps[3][3](runner)
+    runner.go(4)
+    assert not runner.steps[4][3](runner)
+    model.select([("node", trigger)])
+    qt_app.processEvents()
+    editor.inspector.test.click()
+    assert runner.steps[4][3](runner)
+    runner.go(5)
+    assert not runner.steps[5][3](runner)
+    model.select([("node", trigger), ("node", action)])
+    editor.board.group_selection()
+    assert runner.steps[5][3](runner)
+    runner.stop()
+
+    window.show_mode("widgets")
+    window._fill_lessons_menu()
+    assert len(window.lessons_menu.actions()) == 1
+    widgets = window.mode_editors["widgets"]
+    runner = start_lesson(window, "widget")
+    assert not runner.steps[0][3](runner)
+    widgets._new("alert")
+    assert runner.steps[0][3](runner)
+    runner.go(1)
+    assert not runner.steps[1][3](runner)
+    widgets.model.add_element("text")
+    assert runner.steps[1][3](runner)
+    runner.go(2)
+    assert not runner.steps[2][3](runner)
+    element = widgets.model.selected
+    widgets.model.edit(lambda w: next(e for e in w["elements"] if e["id"] == element).update(template="hello"))
+    assert runner.steps[2][3](runner)
+    runner.go(3)
+    assert not runner.steps[3][3](runner)
+    QGuiApplication.clipboard().setText("http://127.0.0.1:8642/w/x")
+    assert runner.steps[3][3](runner)
+    window.show_mode("events")
+    assert getattr(window, "lesson_runner", None) is None, "leaving the mode ends its lesson"
+    assert "graph" in LESSONS and json.dumps(1)
+    window.close()
+
+
+def i18n_events_name(name):
+    from app.ui import i18n
+
+    return i18n.t(f"lesson.{name}_name")

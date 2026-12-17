@@ -997,6 +997,7 @@ class StudioWindow(QMainWindow):
             self.mode_stack.addWidget(editor)
         self.mode_stack.setCurrentWidget(editor)
         self.mode = mode
+        self._stop_foreign_lesson()
         self._show_avatar_chrome(False)
         for name, button in self.mode_buttons.items():
             button.setChecked(name == mode)
@@ -1005,6 +1006,15 @@ class StudioWindow(QMainWindow):
         from app.modules import storage_manager as sm
 
         sm.update_settings({"studio_mode": mode})
+        settings = sm.load_settings()["settings"]
+        if settings.get("studio-tour-done") and not settings.get(f"studio-tour-{mode}-done"):
+            QTimer.singleShot(600, lambda m=mode: self._offer_mode_tour(m))
+
+    def _offer_mode_tour(self, mode: str) -> None:
+        from app.ui.studio.tour import TourOverlay
+
+        if self.mode == mode and self.isVisible() and not any(o.isVisible() for o in self.findChildren(TourOverlay)):
+            self.start_tour()
 
     def _show_avatar_chrome(self, shown: bool) -> None:
         """The workspaces, the avatar menus and the avatar's status cells belong to the avatar mode only."""
@@ -1013,6 +1023,11 @@ class StudioWindow(QMainWindow):
             getattr(self, name).menuAction().setVisible(shown)
         for widget in (self.status_cursor, self.status_selection, self.zoom_box):
             widget.setVisible(shown)
+
+    def _stop_foreign_lesson(self) -> None:
+        runner = getattr(self, "lesson_runner", None)
+        if runner is not None and runner.mode != self.mode:
+            runner.stop()
 
     def _leave_mode(self) -> None:
         if self.mode == "avatar":
@@ -1024,6 +1039,7 @@ class StudioWindow(QMainWindow):
         for action in getattr(self, "_mode_disabled", []):
             action.setEnabled(True)
         self._mode_disabled = []
+        self._stop_foreign_lesson()
         self.mode_stack.setCurrentIndex(0)
         self._show_avatar_chrome(True)
         for name, button in self.mode_buttons.items():
@@ -1293,11 +1309,12 @@ class StudioWindow(QMainWindow):
             menu.addAction(i18n.t("menu.no_images")).setEnabled(False)
 
     def _fill_lessons_menu(self) -> None:
-        from app.ui.studio.lessons import LESSONS, start_lesson
+        from app.ui.studio.lessons import LESSON_MODES, LESSONS, start_lesson
 
         self.lessons_menu.clear()
         for name in LESSONS:
-            self.lessons_menu.addAction(i18n.t(f"lesson.{name}_name"), lambda n=name: start_lesson(self, n))
+            if LESSON_MODES.get(name, "avatar") == self.mode:
+                self.lessons_menu.addAction(i18n.t(f"lesson.{name}_name"), lambda n=name: start_lesson(self, n))
 
     def _restore(self, path) -> None:
         import json
@@ -1762,6 +1779,9 @@ class StudioWindow(QMainWindow):
         dialogs.confirm(self, i18n.t("studio.title"), i18n.t("menu.about_text"), "OK")
 
     def tour_targets(self, name: str) -> List[QWidget]:
+        if self.mode != "avatar":
+            editor = self.mode_editors.get(self.mode)
+            return list(editor.tour_targets(name)) if hasattr(editor, "tour_targets") else []
         if name in self.docks:
             dock = self.docks[name]
             return [dock] if dock.isVisible() else []
@@ -1785,6 +1805,12 @@ class StudioWindow(QMainWindow):
         runner = getattr(self, "lesson_runner", None)
         if runner is not None:
             runner.stop()
+        from app.ui.studio.tour import MODE_STEPS
+
+        if self.mode != "avatar":
+            mode = self.mode
+            start_tour(self, lambda: sm.update_settings({f"studio-tour-{mode}-done": True}), MODE_STEPS[mode])
+            return
         if self.scene_id is None:
             self._tutorial_scene()
         page = self.page
