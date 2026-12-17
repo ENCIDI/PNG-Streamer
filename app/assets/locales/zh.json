@@ -167,7 +167,7 @@
  "mic.error_fallback": "所选麦克风不可用，正在使用默认麦克风",
  "mic.error_unavailable": "音频子系统不可用",
  "mode.simple": "简单",
- "mode.simple_hint": "按音量切换帧、眨眼和抖动 — 与以前一样。",
+ "mode.simple_hint": "按音量切换图片、眨眼、抖动。",
  "nav.chat": "聊天",
  "nav.images": "图片",
  "nav.launch": "启动",
@@ -573,7 +573,7 @@
  "events.category_action": "执行",
  "events.search": "搜索节点…",
  "events.groups": "分组",
- "events.no_groups": "选中节点后点击“分组”，即可一起开启和关闭它们。",
+ "events.no_groups": "选中节点并按 Ctrl+G——分组可整体开关。",
  "events.add_group": "将所选项分组",
  "events.add_note": "注释",
  "events.fit": "显示全部",
@@ -809,8 +809,8 @@
  "choice.bool": "是/否",
  "nav.rewards": "奖励",
  "rewards.title": "频道积分奖励",
- "rewards.subtitle": "频道的所有奖励及其完整设置；图中有“Reward redeemed”触发器",
- "rewards.signed_out": "请在设置中登录 Twitch，以查看并设置奖励。",
+ "rewards.subtitle": "频道奖励及其设置",
+ "rewards.signed_out": "奖励需要先登录 Twitch。",
  "rewards.new": "新建奖励",
  "rewards.pick": "在左侧选择一个奖励，或新建一个。",
  "rewards.read_only": "此奖励不是由本应用创建的。Twitch 只允许应用修改或删除自己创建的奖励，因此这个只能查看。",
@@ -897,5 +897,7 @@
  "events.group_radius": "圆角半径",
  "events.group_bounds": "范围",
  "events.group_fit": "适应内容",
- "events.group_fit_hint": "按内部节点调整边框大小"
+ "events.group_fit_hint": "按内部节点调整边框大小",
+ "rewards.go_settings": "在设置中登录",
+ "events.pick_empty": "没有可选项——请输入名称"
 }

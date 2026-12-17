@@ -594,6 +594,13 @@ class BoardView(QGraphicsView):
         view = model.doc["view"]
         self.scale(view["zoom"], view["zoom"])
         self.centerOn(view["x"], view["y"])
+        self._fit_on_show = bool(model.doc["nodes"]) and (view["x"], view["y"], view["zoom"]) == (0, 0, 1.0)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._fit_on_show:
+            self._fit_on_show = False
+            QTimer.singleShot(0, self.fit)
 
     def drawBackground(self, p: QPainter, rect: QRectF) -> None:
         p.fillRect(rect, theme.color("#0F1115"))
@@ -1278,6 +1285,8 @@ class Inspector(QWidget):
             combo = Combo()
             combo.setEditable(kind in EDITABLE)
             combo.set_items(self._choices(node, kind), value)
+            if kind in EDITABLE and not combo.count():
+                combo.lineEdit().setPlaceholderText(i18n.t("events.pick_empty"))
             if kind in EDITABLE and value and combo.findData(value) < 0:
                 combo.setEditText(str(value))
             combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData() or combo.currentText()))

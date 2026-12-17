@@ -167,7 +167,7 @@
  "mic.error_fallback": "O microfone selecionado está indisponível, usando o padrão",
  "mic.error_unavailable": "Sistema de áudio indisponível",
  "mode.simple": "Simples",
- "mode.simple_hint": "Quadros por volume, piscar e tremor — como antes.",
+ "mode.simple_hint": "Imagens por volume, piscar e tremor.",
  "nav.chat": "Chat",
  "nav.images": "Imagens",
  "nav.launch": "Início",
@@ -573,7 +573,7 @@
  "events.category_action": "Fazer",
  "events.search": "Buscar nós…",
  "events.groups": "Grupos",
- "events.no_groups": "Selecione nós e clique em Agrupar para ligá-los e desligá-los juntos.",
+ "events.no_groups": "Selecione nós e pressione Ctrl+G: um grupo liga e desliga por inteiro.",
  "events.add_group": "Agrupar seleção",
  "events.add_note": "Nota",
  "events.fit": "Mostrar tudo",
@@ -809,8 +809,8 @@
  "choice.bool": "sim/não",
  "nav.rewards": "Recompensas",
  "rewards.title": "Recompensas de pontos do canal",
- "rewards.subtitle": "Todas as recompensas do canal com todas as configurações; o grafo tem o gatilho «Reward redeemed»",
- "rewards.signed_out": "Entre no Twitch nas Configurações para ver e configurar as recompensas.",
+ "rewards.subtitle": "Recompensas do canal e seus ajustes",
+ "rewards.signed_out": "As recompensas exigem login na Twitch.",
  "rewards.new": "Nova recompensa",
  "rewards.pick": "Escolha uma recompensa à esquerda ou crie uma nova.",
  "rewards.read_only": "Esta recompensa não foi criada pelo app. O Twitch só deixa um app alterar ou excluir as recompensas que ele mesmo criou, então esta só pode ser vista.",
@@ -897,5 +897,7 @@
  "events.group_radius": "Raio dos cantos",
  "events.group_bounds": "Limites",
  "events.group_fit": "Ajustar ao conteúdo",
- "events.group_fit_hint": "Ajustar o quadro aos nós dentro dele"
+ "events.group_fit_hint": "Ajustar o quadro aos nós dentro dele",
+ "rewards.go_settings": "Entrar nas Configurações",
+ "events.pick_empty": "Nada a escolher: digite um nome"
 }

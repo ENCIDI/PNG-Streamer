@@ -173,6 +173,7 @@ class MainWindow(QMainWindow):
 
         self.toast = Toast(root)
         state.notify.connect(self.toast.show_message)
+        state.page_requested.connect(self._open_page)
         state.language_changed.connect(self.retranslate)
 
         self._frame_timer = QTimer(self)
@@ -229,6 +230,11 @@ class MainWindow(QMainWindow):
 
     def current_screen(self) -> Screen:
         return self.screens[self.pages.currentIndex()]
+
+    def _open_page(self, name: str) -> None:
+        keys = [icon for icon, _ in _NAV]
+        if name in keys:
+            self.show_page(keys.index(name))
 
     def show_page(self, index: int) -> None:
         if index != self.pages.currentIndex() and not self.current_screen().can_leave():

@@ -167,7 +167,7 @@
  "mic.error_fallback": "選択したマイクを使用できないため、デフォルトのマイクを使用しています",
  "mic.error_unavailable": "オーディオシステムを使用できません",
  "mode.simple": "シンプル",
- "mode.simple_hint": "音量によるフレーム切り替え、まばたき、揺れ。従来どおりの動作です。",
+ "mode.simple_hint": "音量ごとの画像、まばたき、揺れ。",
  "nav.chat": "チャット",
  "nav.images": "画像",
  "nav.launch": "起動",
@@ -573,7 +573,7 @@
  "events.category_action": "アクション",
  "events.search": "ノードを検索…",
  "events.groups": "グループ",
- "events.no_groups": "ノードを選択して「グループ化」を押すと、まとめてオン・オフできます。",
+ "events.no_groups": "ノードを選んでCtrl+G。グループはまとめてオン・オフできます。",
  "events.add_group": "選択をグループ化",
  "events.add_note": "メモ",
  "events.fit": "全体を表示",
@@ -809,8 +809,8 @@
  "choice.bool": "はい/いいえ",
  "nav.rewards": "報酬",
  "rewards.title": "チャンネルポイント報酬",
- "rewards.subtitle": "チャンネルのすべての報酬と各設定。グラフには「Reward redeemed」トリガーがあります",
- "rewards.signed_out": "報酬を表示・設定するには、設定で Twitch にサインインしてください。",
+ "rewards.subtitle": "チャンネルの報酬と設定",
+ "rewards.signed_out": "報酬の利用にはTwitchへのログインが必要です。",
  "rewards.new": "新しい報酬",
  "rewards.pick": "左から報酬を選ぶか、新しく作成してください。",
  "rewards.read_only": "この報酬はアプリが作成したものではありません。Twitch では、アプリは自分で作成した報酬しか変更・削除できないため、閲覧のみ可能です。",
@@ -897,5 +897,7 @@
  "events.group_radius": "角の丸み",
  "events.group_bounds": "範囲",
  "events.group_fit": "内容に合わせる",
- "events.group_fit_hint": "枠を内側のノードに合わせて調整"
+ "events.group_fit_hint": "枠を内側のノードに合わせて調整",
+ "rewards.go_settings": "設定でログイン",
+ "events.pick_empty": "選択肢なし — 名前を入力"
 }

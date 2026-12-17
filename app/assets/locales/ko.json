@@ -167,7 +167,7 @@
  "mic.error_fallback": "선택한 마이크를 사용할 수 없어 기본 마이크를 사용합니다",
  "mic.error_unavailable": "오디오 시스템을 사용할 수 없음",
  "mode.simple": "단순",
- "mode.simple_hint": "볼륨에 따른 프레임, 깜빡임, 흔들림 — 기존 방식.",
+ "mode.simple_hint": "음량별 이미지, 깜박임, 흔들림.",
  "nav.chat": "채팅",
  "nav.images": "이미지",
  "nav.launch": "실행",
@@ -573,7 +573,7 @@
  "events.category_action": "실행",
  "events.search": "노드 검색…",
  "events.groups": "그룹",
- "events.no_groups": "노드를 선택하고 '그룹'을 누르면 함께 켜고 끌 수 있습니다.",
+ "events.no_groups": "노드를 선택하고 Ctrl+G를 누르세요. 그룹은 통째로 켜고 끌 수 있습니다.",
  "events.add_group": "선택 항목 그룹화",
  "events.add_note": "메모",
  "events.fit": "전체 보기",
@@ -809,8 +809,8 @@
  "choice.bool": "예/아니요",
  "nav.rewards": "보상",
  "rewards.title": "채널 포인트 보상",
- "rewards.subtitle": "채널의 모든 보상과 세부 설정입니다. 그래프에는 'Reward redeemed' 트리거가 있습니다",
- "rewards.signed_out": "보상을 보고 설정하려면 설정에서 Twitch에 로그인하세요.",
+ "rewards.subtitle": "채널 보상과 설정",
+ "rewards.signed_out": "보상은 Twitch 로그인이 필요합니다.",
  "rewards.new": "새 보상",
  "rewards.pick": "왼쪽에서 보상을 고르거나 새로 만드세요.",
  "rewards.read_only": "이 보상은 앱이 만든 것이 아닙니다. Twitch는 앱이 직접 만든 보상만 수정하거나 삭제하도록 허용하므로 이 보상은 보기만 할 수 있습니다.",
@@ -897,5 +897,7 @@
  "events.group_radius": "모서리 반경",
  "events.group_bounds": "범위",
  "events.group_fit": "내용에 맞추기",
- "events.group_fit_hint": "프레임을 안의 노드에 맞게 조절"
+ "events.group_fit_hint": "프레임을 안의 노드에 맞게 조절",
+ "rewards.go_settings": "설정에서 로그인",
+ "events.pick_empty": "선택지 없음 — 이름 입력"
 }

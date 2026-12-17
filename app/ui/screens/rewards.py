@@ -5,7 +5,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox, QColorDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QPlainTextEdit, QPushButton, QScrollArea, QWidget,
+    QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from app.modules.twitch.account import account
@@ -79,8 +79,19 @@ class RewardsScreen(Screen):
         self.header.actions.addWidget(self.reload)
         self.header.actions.addWidget(self.add)
 
-        self.signed_out = muted("", "faint", wrap=True)
-        self.root.addWidget(self.signed_out)
+        self.signed_out = QWidget()
+        gate = QVBoxLayout(self.signed_out)
+        gate.setContentsMargins(0, 0, 0, 0)
+        gate_card = Card()
+        self.signed_out_text = muted("", wrap=True)
+        gate_card.body.addWidget(self.signed_out_text)
+        self.sign_in = QPushButton()
+        self.sign_in.setObjectName("primary")
+        self.sign_in.clicked.connect(lambda: state.page_requested.emit("settings"))
+        gate_card.body.addWidget(self.sign_in, 0, Qt.AlignLeft)
+        gate.addWidget(gate_card)
+        gate.addStretch()
+        self.root.addWidget(self.signed_out, 1)
         self.body = QWidget()
         body = QHBoxLayout(self.body)
         body.setContentsMargins(0, 0, 0, 0)
@@ -301,7 +312,8 @@ class RewardsScreen(Screen):
         self.message.setText("")
         self._update_note()
         self.add.setText(" " + i18n.t("rewards.new"))
-        self.signed_out.setText(i18n.t("rewards.signed_out"))
+        self.signed_out_text.setText(i18n.t("rewards.signed_out"))
+        self.sign_in.setText(i18n.t("rewards.go_settings"))
         for key, label in self.row_labels.items():
             label.setText(i18n.t("rewards.title_field" if key == "title" else f"rewards.{key}"))
         self.enabled.setText(i18n.t("rewards.enabled_hint"))

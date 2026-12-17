@@ -167,7 +167,7 @@
  "mic.error_fallback": "Wybrany mikrofon jest niedostępny, używany jest domyślny",
  "mic.error_unavailable": "Podsystem audio niedostępny",
  "mode.simple": "Prosty",
- "mode.simple_hint": "Klatki według głośności, mruganie i drżenie — jak dotychczas.",
+ "mode.simple_hint": "Obrazy wg głośności, mruganie, drżenie.",
  "nav.chat": "Czat",
  "nav.images": "Obrazy",
  "nav.launch": "Start",
@@ -573,7 +573,7 @@
  "events.category_action": "Zrób",
  "events.search": "Szukaj węzłów…",
  "events.groups": "Grupy",
- "events.no_groups": "Zaznacz węzły i naciśnij „Grupuj”, aby włączać i wyłączać je razem.",
+ "events.no_groups": "Zaznacz węzły i naciśnij Ctrl+G — grupę włącza się i wyłącza w całości.",
  "events.add_group": "Grupuj zaznaczenie",
  "events.add_note": "Notatka",
  "events.fit": "Pokaż wszystko",
@@ -809,8 +809,8 @@
  "choice.bool": "tak/nie",
  "nav.rewards": "Nagrody",
  "rewards.title": "Nagrody za punkty kanału",
- "rewards.subtitle": "Wszystkie nagrody kanału z pełnymi ustawieniami; graf ma wyzwalacz „Reward redeemed”",
- "rewards.signed_out": "Zaloguj się do Twitcha w Ustawieniach, aby widzieć i konfigurować nagrody.",
+ "rewards.subtitle": "Nagrody kanału i ich ustawienia",
+ "rewards.signed_out": "Nagrody wymagają zalogowania do Twitcha.",
  "rewards.new": "Nowa nagroda",
  "rewards.pick": "Wybierz nagrodę po lewej albo utwórz nową.",
  "rewards.read_only": "Tej nagrody nie utworzyła aplikacja. Twitch pozwala aplikacji zmieniać i usuwać tylko nagrody, które sama utworzyła, więc tę można tylko obejrzeć.",
@@ -897,5 +897,7 @@
  "events.group_radius": "Promień rogów",
  "events.group_bounds": "Granice",
  "events.group_fit": "Dopasuj do zawartości",
- "events.group_fit_hint": "Dopasuj ramkę do węzłów w środku"
+ "events.group_fit_hint": "Dopasuj ramkę do węzłów w środku",
+ "rewards.go_settings": "Zaloguj się w Ustawieniach",
+ "events.pick_empty": "Brak opcji — wpisz nazwę"
 }

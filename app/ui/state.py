@@ -43,6 +43,7 @@ class AppState(QObject):
     avatar_changed = Signal()
     update_available = Signal(object)
     notify = Signal(str, str)
+    page_requested = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()

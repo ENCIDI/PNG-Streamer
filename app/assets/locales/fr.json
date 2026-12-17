@@ -167,7 +167,7 @@
  "mic.error_fallback": "Le micro sélectionné est indisponible, utilisation du micro par défaut",
  "mic.error_unavailable": "Système audio indisponible",
  "mode.simple": "Simple",
- "mode.simple_hint": "Images selon le volume, clignement et tremblement — comme avant.",
+ "mode.simple_hint": "Images selon le volume, clignement, tremblement.",
  "nav.chat": "Chat",
  "nav.images": "Images",
  "nav.launch": "Lancement",
@@ -573,7 +573,7 @@
  "events.category_action": "Faire",
  "events.search": "Rechercher des nœuds…",
  "events.groups": "Groupes",
- "events.no_groups": "Sélectionnez des nœuds et cliquez sur « Grouper » pour les activer et les désactiver ensemble.",
+ "events.no_groups": "Sélectionnez des nœuds et appuyez sur Ctrl+G : un groupe s'active et se désactive d'un bloc.",
  "events.add_group": "Grouper la sélection",
  "events.add_note": "Note",
  "events.fit": "Tout afficher",
@@ -809,8 +809,8 @@
  "choice.bool": "oui/non",
  "nav.rewards": "Récompenses",
  "rewards.title": "Récompenses de points de chaîne",
- "rewards.subtitle": "Toutes les récompenses de la chaîne avec tous leurs réglages ; le graphe a le déclencheur « Reward redeemed »",
- "rewards.signed_out": "Connectez-vous à Twitch dans les Réglages pour voir et configurer les récompenses.",
+ "rewards.subtitle": "Récompenses de la chaîne et leurs réglages",
+ "rewards.signed_out": "Les récompenses demandent une connexion Twitch.",
  "rewards.new": "Nouvelle récompense",
  "rewards.pick": "Choisissez une récompense à gauche ou créez-en une.",
  "rewards.read_only": "Cette récompense n'a pas été créée par l'appli. Twitch ne laisse une appli modifier ou supprimer que les récompenses qu'elle a créées ; celle-ci est en lecture seule.",
@@ -897,5 +897,7 @@
  "events.group_radius": "Rayon des coins",
  "events.group_bounds": "Limites",
  "events.group_fit": "Ajuster au contenu",
- "events.group_fit_hint": "Ajuster le cadre aux nœuds qu'il contient"
+ "events.group_fit_hint": "Ajuster le cadre aux nœuds qu'il contient",
+ "rewards.go_settings": "Se connecter dans les Réglages",
+ "events.pick_empty": "Rien à choisir : saisissez un nom"
 }

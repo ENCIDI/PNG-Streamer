@@ -167,7 +167,7 @@
  "mic.error_fallback": "Il microfono selezionato non è disponibile, uso quello predefinito",
  "mic.error_unavailable": "Sistema audio non disponibile",
  "mode.simple": "Semplice",
- "mode.simple_hint": "Fotogrammi in base al volume, battito di ciglia e vibrazione, come prima.",
+ "mode.simple_hint": "Immagini per volume, ammiccamento, tremolio.",
  "nav.chat": "Chat",
  "nav.images": "Immagini",
  "nav.launch": "Avvio",
@@ -573,7 +573,7 @@
  "events.category_action": "Fai",
  "events.search": "Cerca nodi…",
  "events.groups": "Gruppi",
- "events.no_groups": "Seleziona dei nodi e premi «Raggruppa» per attivarli e disattivarli insieme.",
+ "events.no_groups": "Seleziona i nodi e premi Ctrl+G: un gruppo si accende e si spegne per intero.",
  "events.add_group": "Raggruppa selezione",
  "events.add_note": "Nota",
  "events.fit": "Mostra tutto",
@@ -809,8 +809,8 @@
  "choice.bool": "sì/no",
  "nav.rewards": "Premi",
  "rewards.title": "Premi punti del canale",
- "rewards.subtitle": "Tutti i premi del canale con tutte le impostazioni; il grafo ha il trigger «Reward redeemed»",
- "rewards.signed_out": "Accedi a Twitch nelle Impostazioni per vedere e configurare i premi.",
+ "rewards.subtitle": "Ricompense del canale e relative impostazioni",
+ "rewards.signed_out": "Le ricompense richiedono l'accesso a Twitch.",
  "rewards.new": "Nuovo premio",
  "rewards.pick": "Scegli un premio a sinistra o creane uno nuovo.",
  "rewards.read_only": "Questo premio non è stato creato dall'app. Twitch permette a un'app di modificare o eliminare solo i premi creati da essa, quindi questo si può solo guardare.",
@@ -897,5 +897,7 @@
  "events.group_radius": "Raggio angoli",
  "events.group_bounds": "Limiti",
  "events.group_fit": "Adatta al contenuto",
- "events.group_fit_hint": "Adatta il riquadro ai nodi al suo interno"
+ "events.group_fit_hint": "Adatta il riquadro ai nodi al suo interno",
+ "rewards.go_settings": "Accedi nelle Impostazioni",
+ "events.pick_empty": "Niente da scegliere: scrivi un nome"
 }

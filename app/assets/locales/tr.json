@@ -167,7 +167,7 @@
  "mic.error_fallback": "Seçili mikrofon kullanılamıyor, varsayılan kullanılıyor",
  "mic.error_unavailable": "Ses alt sistemi kullanılamıyor",
  "mode.simple": "Basit",
- "mode.simple_hint": "Sese göre kareler, göz kırpma ve sallanma — eskisi gibi.",
+ "mode.simple_hint": "Ses düzeyine göre kareler, göz kırpma, titreme.",
  "nav.chat": "Sohbet",
  "nav.images": "Görseller",
  "nav.launch": "Başlat",
@@ -573,7 +573,7 @@
  "events.category_action": "Yap",
  "events.search": "Düğüm ara…",
  "events.groups": "Gruplar",
- "events.no_groups": "Düğümleri seçip birlikte açıp kapatmak için Grupla'ya basın.",
+ "events.no_groups": "Düğümleri seçip Ctrl+G'ye basın — grup bütün olarak açılıp kapanır.",
  "events.add_group": "Seçimi grupla",
  "events.add_note": "Not",
  "events.fit": "Tümünü göster",
@@ -809,8 +809,8 @@
  "choice.bool": "evet/hayır",
  "nav.rewards": "Ödüller",
  "rewards.title": "Kanal puanı ödülleri",
- "rewards.subtitle": "Kanalın tüm ödülleri ve ayrıntılı ayarları; grafikte «Reward redeemed» tetikleyicisi var",
- "rewards.signed_out": "Ödülleri görmek ve ayarlamak için Ayarlar'dan Twitch'e giriş yapın.",
+ "rewards.subtitle": "Kanal ödülleri ve ayarları",
+ "rewards.signed_out": "Ödüller için Twitch girişi gerekir.",
  "rewards.new": "Yeni ödül",
  "rewards.pick": "Soldan bir ödül seçin ya da yenisini oluşturun.",
  "rewards.read_only": "Bu ödülü uygulama oluşturmadı. Twitch, bir uygulamanın yalnızca kendi oluşturduğu ödülleri değiştirmesine veya silmesine izin verir; bu yüzden bunu yalnızca görüntüleyebilirsiniz.",
@@ -897,5 +897,7 @@
  "events.group_radius": "Köşe yarıçapı",
  "events.group_bounds": "Sınırlar",
  "events.group_fit": "İçeriğe sığdır",
- "events.group_fit_hint": "Çerçeveyi içindeki düğümlere göre ayarla"
+ "events.group_fit_hint": "Çerçeveyi içindeki düğümlere göre ayarla",
+ "rewards.go_settings": "Ayarlar'da giriş yap",
+ "events.pick_empty": "Seçenek yok — bir ad yazın"
 }

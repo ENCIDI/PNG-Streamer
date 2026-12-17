@@ -167,7 +167,7 @@
  "mic.error_fallback": "Das gewählte Mikrofon ist nicht verfügbar, das Standardmikrofon wird verwendet",
  "mic.error_unavailable": "Audiosystem nicht verfügbar",
  "mode.simple": "Einfach",
- "mode.simple_hint": "Bilder nach Lautstärke, Blinzeln und Wackeln – wie bisher.",
+ "mode.simple_hint": "Bilder nach Lautstärke, Blinzeln, Wackeln.",
  "nav.chat": "Chat",
  "nav.images": "Bilder",
  "nav.launch": "Start",
@@ -573,7 +573,7 @@
  "events.category_action": "Tun",
  "events.search": "Knoten suchen…",
  "events.groups": "Gruppen",
- "events.no_groups": "Wähle Knoten aus und klicke auf „Gruppieren“, um sie gemeinsam ein- und auszuschalten.",
+ "events.no_groups": "Knoten markieren und Strg+G drücken — eine Gruppe lässt sich als Ganzes ein- und ausschalten.",
  "events.add_group": "Auswahl gruppieren",
  "events.add_note": "Notiz",
  "events.fit": "Alles anzeigen",
@@ -809,8 +809,8 @@
  "choice.bool": "Ja/Nein",
  "nav.rewards": "Belohnungen",
  "rewards.title": "Kanalpunkte-Belohnungen",
- "rewards.subtitle": "Alle Belohnungen des Kanals mit allen Einstellungen; im Graphen gibt es den Trigger „Reward redeemed“",
- "rewards.signed_out": "Melde dich in den Einstellungen bei Twitch an, um Belohnungen zu sehen und einzurichten.",
+ "rewards.subtitle": "Kanalbelohnungen und ihre Einstellungen",
+ "rewards.signed_out": "Belohnungen brauchen eine Twitch-Anmeldung.",
  "rewards.new": "Neue Belohnung",
  "rewards.pick": "Wähle links eine Belohnung oder lege eine neue an.",
  "rewards.read_only": "Diese Belohnung stammt nicht von der App. Twitch erlaubt einer App nur, selbst erstellte Belohnungen zu ändern oder zu löschen; diese hier kann man nur ansehen.",
@@ -897,5 +897,7 @@
  "events.group_radius": "Eckenradius",
  "events.group_bounds": "Grenzen",
  "events.group_fit": "An Inhalt anpassen",
- "events.group_fit_hint": "Rahmen an die enthaltenen Knoten anpassen"
+ "events.group_fit_hint": "Rahmen an die enthaltenen Knoten anpassen",
+ "rewards.go_settings": "In den Einstellungen anmelden",
+ "events.pick_empty": "Keine Auswahl — Namen eintippen"
 }

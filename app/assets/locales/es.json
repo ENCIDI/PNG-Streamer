@@ -167,7 +167,7 @@
  "mic.error_fallback": "El micrófono seleccionado no está disponible; se usa el predeterminado",
  "mic.error_unavailable": "Sistema de audio no disponible",
  "mode.simple": "Simple",
- "mode.simple_hint": "Fotogramas según el volumen, parpadeo y temblor, como antes.",
+ "mode.simple_hint": "Imágenes por volumen, parpadeo y temblor.",
  "nav.chat": "Chat",
  "nav.images": "Imágenes",
  "nav.launch": "Inicio",
@@ -573,7 +573,7 @@
  "events.category_action": "Hacer",
  "events.search": "Buscar nodos…",
  "events.groups": "Grupos",
- "events.no_groups": "Selecciona nodos y pulsa «Agrupar» para activarlos y desactivarlos juntos.",
+ "events.no_groups": "Selecciona nodos y pulsa Ctrl+G: un grupo se activa y desactiva entero.",
  "events.add_group": "Agrupar la selección",
  "events.add_note": "Nota",
  "events.fit": "Mostrar todo",
@@ -809,8 +809,8 @@
  "choice.bool": "sí/no",
  "nav.rewards": "Recompensas",
  "rewards.title": "Recompensas de puntos del canal",
- "rewards.subtitle": "Todas las recompensas del canal con todos sus ajustes; el grafo tiene el disparador «Reward redeemed»",
- "rewards.signed_out": "Inicia sesión en Twitch en Ajustes para ver y configurar las recompensas.",
+ "rewards.subtitle": "Recompensas del canal y sus ajustes",
+ "rewards.signed_out": "Las recompensas necesitan iniciar sesión en Twitch.",
  "rewards.new": "Nueva recompensa",
  "rewards.pick": "Elige una recompensa a la izquierda o crea una nueva.",
  "rewards.read_only": "Esta recompensa no la creó la app. Twitch solo permite que una app cambie o elimine las recompensas que creó ella misma, así que esta solo se puede ver.",
@@ -897,5 +897,7 @@
  "events.group_radius": "Radio de esquina",
  "events.group_bounds": "Límites",
  "events.group_fit": "Ajustar al contenido",
- "events.group_fit_hint": "Ajustar el marco a los nodos de dentro"
+ "events.group_fit_hint": "Ajustar el marco a los nodos de dentro",
+ "rewards.go_settings": "Iniciar sesión en Ajustes",
+ "events.pick_empty": "Nada que elegir: escribe un nombre"
 }
