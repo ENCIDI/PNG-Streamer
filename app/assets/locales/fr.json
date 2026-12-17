@@ -890,5 +890,12 @@
  "keycap.clear": "Retirer toutes les touches",
  "keycap.empty": "Aucune touche choisie (toutes les lettres)",
  "events.insert_field": "Insérer un champ…",
- "prop.combos": "Inclure les combinaisons avec Ctrl et Alt"
+ "prop.combos": "Inclure les combinaisons avec Ctrl et Alt",
+ "events.group_color": "Couleur",
+ "events.group_fill": "Remplissage, %",
+ "events.group_border": "Épaisseur du bord",
+ "events.group_radius": "Rayon des coins",
+ "events.group_bounds": "Limites",
+ "events.group_fit": "Ajuster au contenu",
+ "events.group_fit_hint": "Ajuster le cadre aux nœuds qu'il contient"
 }

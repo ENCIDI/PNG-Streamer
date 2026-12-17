@@ -890,5 +890,12 @@
  "keycap.clear": "Alle Tasten entfernen",
  "keycap.empty": "Keine Tasten gewählt (alle Buchstaben)",
  "events.insert_field": "Feld einfügen …",
- "prop.combos": "Kombinationen mit Strg und Alt einbeziehen"
+ "prop.combos": "Kombinationen mit Strg und Alt einbeziehen",
+ "events.group_color": "Farbe",
+ "events.group_fill": "Füllung, %",
+ "events.group_border": "Rahmenstärke",
+ "events.group_radius": "Eckenradius",
+ "events.group_bounds": "Grenzen",
+ "events.group_fit": "An Inhalt anpassen",
+ "events.group_fit_hint": "Rahmen an die enthaltenen Knoten anpassen"
 }

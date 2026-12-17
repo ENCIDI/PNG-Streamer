@@ -890,5 +890,12 @@
  "keycap.clear": "Usuń wszystkie klawisze",
  "keycap.empty": "Nie wybrano klawiszy (wszystkie litery)",
  "events.insert_field": "Wstaw pole…",
- "prop.combos": "Uwzględnij kombinacje z Ctrl i Alt"
+ "prop.combos": "Uwzględnij kombinacje z Ctrl i Alt",
+ "events.group_color": "Kolor",
+ "events.group_fill": "Wypełnienie, %",
+ "events.group_border": "Grubość ramki",
+ "events.group_radius": "Promień rogów",
+ "events.group_bounds": "Granice",
+ "events.group_fit": "Dopasuj do zawartości",
+ "events.group_fit_hint": "Dopasuj ramkę do węzłów w środku"
 }

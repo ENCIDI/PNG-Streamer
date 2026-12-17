@@ -890,5 +890,12 @@
  "keycap.clear": "Rimuovi tutti i tasti",
  "keycap.empty": "Nessun tasto scelto (tutte le lettere)",
  "events.insert_field": "Inserisci un campo…",
- "prop.combos": "Includi le combinazioni con Ctrl e Alt"
+ "prop.combos": "Includi le combinazioni con Ctrl e Alt",
+ "events.group_color": "Colore",
+ "events.group_fill": "Riempimento, %",
+ "events.group_border": "Spessore bordo",
+ "events.group_radius": "Raggio angoli",
+ "events.group_bounds": "Limiti",
+ "events.group_fit": "Adatta al contenuto",
+ "events.group_fit_hint": "Adatta il riquadro ai nodi al suo interno"
 }

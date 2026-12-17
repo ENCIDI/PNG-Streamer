@@ -820,3 +820,65 @@ def test_key_capture_takes_ctrl_and_alt_combinations(application, qt_app):
     capture.click()
     QTest.keyClick(capture, Qt.Key_Escape, Qt.ControlModifier)
     assert capture.key() == "Alt+X"
+
+
+def test_group_has_full_visual_settings(application, qt_app):
+    from PySide6.QtCore import QPointF
+    from PySide6.QtWidgets import QDoubleSpinBox, QPushButton
+
+    from app.ui import i18n
+    from app.ui.studio.events_editor import EventsEditor
+
+    editor = EventsEditor()
+    editor.resize(1100, 700)
+    editor.show()
+    model, inspector = editor.model, editor.inspector
+    node_id = model.add_node("action.chat", QPointF(60, 80))
+    model.edit(lambda doc: doc["groups"].append({"id": "g1", "title": "G", "color": "#5AC8FA", "enabled": True,
+                                                  "rect": [0.0, 0.0, 400.0, 300.0]}))
+    model.select([("groups", "g1")])
+    qt_app.processEvents()
+    group = model.item("groups", "g1")
+    assert (group["fill"], group["border"], group["radius"]) == (8, 1, 12)
+
+    def spins():
+        return inspector.form_host.findChildren(QDoubleSpinBox)
+
+    values = [s.value() for s in spins()]
+    assert values[:3] == [8, 1, 12] and values[3:] == [0, 0, 400, 300]
+    fill = spins()[0]
+    fill.setValue(40)
+    fill.editingFinished.emit()
+    qt_app.processEvents()
+    assert model.item("groups", "g1")["fill"] == 40
+    assert editor.board.frames["g1"].data["fill"] == 40
+    width = [s for s in spins() if s.prefix().startswith("W")][0]
+    width.setValue(700)
+    width.editingFinished.emit()
+    qt_app.processEvents()
+    assert model.item("groups", "g1")["rect"][2] == 700
+    assert editor.board.frames["g1"].size[0] == 700
+    left = [s for s in spins() if s.prefix().startswith("X")][0]
+    left.setValue(100)
+    left.editingFinished.emit()
+    qt_app.processEvents()
+    assert model.item("groups", "g1")["rect"][0] == 100 and model.node(node_id)["x"] == 160
+    fit = [b for b in inspector.form_host.findChildren(QPushButton) if b.text() == i18n.t("events.group_fit")][0]
+    fit.click()
+    qt_app.processEvents()
+    x, y, w, h = model.item("groups", "g1")["rect"]
+    assert x <= model.node(node_id)["x"] <= x + w and y < model.node(node_id)["y"] and w < 700
+    from app.ui.widgets.common import ColorButton
+
+    picker = inspector.form_host.findChild(ColorButton)
+    assert picker.color() == "#5AC8FA"
+    picker.set_color("#FF6B6B")
+    picker.colorChanged.emit(picker.color())
+    qt_app.processEvents()
+    assert model.item("groups", "g1")["color"] == "#FF6B6B"
+    model.edit(lambda doc: model.item("groups", "g1").update(fill=999, border="x", radius=-5))
+    from app.modules.events import canvas
+
+    cleaned = canvas.normalize(model.doc)["groups"][0]
+    assert (cleaned["fill"], cleaned["border"], cleaned["radius"]) == (60, 1, 0)
+    editor.close()

@@ -890,5 +890,12 @@
  "keycap.clear": "すべてのキーを削除",
  "keycap.empty": "キーが未選択です（すべての文字を使用）",
  "events.insert_field": "フィールドを挿入…",
- "prop.combos": "Ctrl と Alt の組み合わせを含める"
+ "prop.combos": "Ctrl と Alt の組み合わせを含める",
+ "events.group_color": "色",
+ "events.group_fill": "塗りつぶし %",
+ "events.group_border": "枠の太さ",
+ "events.group_radius": "角の丸み",
+ "events.group_bounds": "範囲",
+ "events.group_fit": "内容に合わせる",
+ "events.group_fit_hint": "枠を内側のノードに合わせて調整"
 }

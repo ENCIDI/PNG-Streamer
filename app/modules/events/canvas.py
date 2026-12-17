@@ -89,11 +89,20 @@ def normalize(doc: Any) -> Dict[str, Any]:
             item = {"id": str(raw["id"]), "rect": [float(v) for v in rect]}
             if key == "groups":
                 item.update(title=str(raw.get("title") or ""), color=str(raw.get("color") or "#5AC8FA"),
-                            enabled=bool(raw.get("enabled", True)))
+                            enabled=bool(raw.get("enabled", True)),
+                            fill=_clamp(raw.get("fill"), 0, 60, 8), border=_clamp(raw.get("border"), 0, 6, 1),
+                            radius=_clamp(raw.get("radius"), 0, 40, 12))
             else:
                 item["text"] = str(raw.get("text") or "")
             result[key].append(item)
     return result
+
+
+def _clamp(value: Any, low: int, high: int, default: int) -> int:
+    try:
+        return max(low, min(high, int(round(float(value)))))
+    except (TypeError, ValueError):
+        return default
 
 
 def load() -> Dict[str, Any]:

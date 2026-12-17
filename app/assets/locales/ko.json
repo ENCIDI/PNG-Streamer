@@ -890,5 +890,12 @@
  "keycap.clear": "모든 키 제거",
  "keycap.empty": "선택한 키 없음(모든 문자 사용)",
  "events.insert_field": "필드 삽입…",
- "prop.combos": "Ctrl, Alt 조합 포함"
+ "prop.combos": "Ctrl, Alt 조합 포함",
+ "events.group_color": "색상",
+ "events.group_fill": "채우기 %",
+ "events.group_border": "테두리 두께",
+ "events.group_radius": "모서리 반경",
+ "events.group_bounds": "범위",
+ "events.group_fit": "내용에 맞추기",
+ "events.group_fit_hint": "프레임을 안의 노드에 맞게 조절"
 }

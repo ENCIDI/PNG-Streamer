@@ -15,7 +15,7 @@ from PySide6.QtGui import QAction, QBrush, QColor, QDrag, QFont, QFontMetricsF, 
     QPen, QPolygonF
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QDoubleSpinBox, QFormLayout, QFrame, QGraphicsItem, QGraphicsObject,
-    QGraphicsPathItem, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QGraphicsPathItem, QGraphicsScene, QGraphicsView, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSplitter, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
@@ -27,7 +27,7 @@ from app.modules.twitch.account import account
 from app.ui import i18n, icons, theme
 from app.ui.widgets import dialogs
 from app.ui.widgets.key_capture import KeyCapture, KeyList
-from app.ui.widgets.common import Combo, muted
+from app.ui.widgets.common import Combo, ColorButton, muted
 
 NODE_W = 210
 HEAD_H = 26
@@ -417,11 +417,18 @@ class FrameItem(QGraphicsObject):
         if self.kind == "group":
             color = theme.color(self.data["color"])
             fill = QColor(color)
-            fill.setAlpha(20 if self.data["enabled"] else 8)
-            p.setPen(QPen(theme.color(theme.ACCENT) if self.isSelected() else color, 1.6 if self.isSelected() else 1,
-                          Qt.SolidLine if self.data["enabled"] else Qt.DashLine))
+            alpha = round(255 * self.data.get("fill", 8) / 100)
+            fill.setAlpha(alpha if self.data["enabled"] else round(alpha * 0.4))
+            line = self.data.get("border", 1)
+            if self.isSelected():
+                p.setPen(QPen(theme.color(theme.ACCENT), max(1.6, line)))
+            elif line:
+                p.setPen(QPen(color, line, Qt.SolidLine if self.data["enabled"] else Qt.DashLine))
+            else:
+                p.setPen(Qt.NoPen)
             p.setBrush(fill)
-            p.drawRoundedRect(QRectF(0, 0, w, h), 12, 12)
+            radius = self.data.get("radius", 12)
+            p.drawRoundedRect(QRectF(0, 0, w, h), radius, radius)
             p.setPen(color)
             p.setFont(theme.font(9, QFont.DemiBold))
             p.drawText(QRectF(12, 4, max(10.0, self._toggle_rect().left() - 18), 20), Qt.AlignVCenter | Qt.AlignLeft,
@@ -1077,11 +1084,78 @@ class Inspector(QWidget):
         enabled.toggled.connect(lambda on: self.model.edit(lambda doc: self.model.item("groups", group["id"]).update(
             enabled=on)))
         self.form.addRow("", enabled)
-        colors = Combo()
-        colors.set_items([(c, c) for c in GROUP_COLORS], group["color"])
-        colors.currentIndexChanged.connect(lambda _: self.model.edit(
-            lambda doc: self.model.item("groups", group["id"]).update(color=colors.currentData())))
-        self.form.addRow("", colors)
+        self.form.addRow(i18n.t("events.group_color"), self._swatches(group))
+        for label, key, low, high in (("events.group_fill", "fill", 0, 60), ("events.group_border", "border", 0, 6),
+                                      ("events.group_radius", "radius", 0, 40)):
+            self.form.addRow(i18n.t(label), self._group_spin(group, key, low, high))
+        grid = QWidget()
+        cells = QGridLayout(grid)
+        cells.setContentsMargins(0, 0, 0, 0)
+        cells.setSpacing(6)
+        for index, (label, number) in enumerate((("X", 0), ("Y", 1), ("W", 2), ("H", 3))):
+            spin = QDoubleSpinBox()
+            spin.setDecimals(0)
+            low = -100000 if number < 2 else (120 if number == 2 else 60)
+            spin.setRange(low, 100000)
+            spin.setValue(group["rect"][number])
+            spin.setPrefix(label + "  ")
+            spin.editingFinished.connect(lambda n=number, s=spin: self._group_rect(group["id"], n, s.value()))
+            cells.addWidget(spin, index // 2, index % 2)
+        self.form.addRow(i18n.t("events.group_bounds"), grid)
+        fit = QPushButton(i18n.t("events.group_fit"))
+        fit.setToolTip(i18n.t("events.group_fit_hint"))
+        fit.clicked.connect(lambda: self._group_fit(group["id"]))
+        self.form.addRow("", fit)
+
+    def _swatches(self, group: Dict[str, Any]) -> QWidget:
+        button = ColorButton(group["color"])
+        button.set_title(i18n.t("events.group_color"))
+        button.colorChanged.connect(lambda color: self.model.edit(
+            lambda doc: self.model.item("groups", group["id"]).update(color=color)))
+        return button
+
+    def _group_spin(self, group: Dict[str, Any], key: str, low: int, high: int) -> QWidget:
+        spin = QDoubleSpinBox()
+        spin.setDecimals(0)
+        spin.setRange(low, high)
+        spin.setValue(group.get(key, 0))
+        spin.editingFinished.connect(lambda: self.model.edit(
+            lambda doc: self.model.item("groups", group["id"]).update({key: int(spin.value())}),
+            merge=f"{group['id']}:{key}"))
+        return spin
+
+    def _group_rect(self, group_id: str, index: int, value: float) -> None:
+        group = self.model.item("groups", group_id)
+        if group is None or group["rect"][index] == value:
+            return
+        old = list(group["rect"])
+
+        def change(doc):
+            target = self.model.item("groups", group_id)
+            target["rect"][index] = value
+            if index < 2:
+                shift = value - old[index]
+                for node in doc["nodes"]:
+                    if old[0] <= node["x"] <= old[0] + old[2] and old[1] <= node["y"] <= old[1] + old[3]:
+                        node["x" if index == 0 else "y"] += shift
+
+        self.model.edit(change)
+
+    def _group_fit(self, group_id: str) -> None:
+        group = self.model.item("groups", group_id)
+        if group is None:
+            return
+        x, y, w, h = group["rect"]
+        inside = [n for n in self.model.doc["nodes"] if x <= n["x"] <= x + w and y <= n["y"] <= y + h]
+        if not inside:
+            return
+        area = QRectF()
+        for node in inside:
+            item = self.board.node_items.get(node["id"])
+            size = item.boundingRect() if item is not None else QRectF(0, 0, 200, 80)
+            area = area.united(size.translated(node["x"], node["y"]))
+        rect = [round(area.left() - 20), round(area.top() - 40), round(area.width() + 40), round(area.height() + 60)]
+        self.model.edit(lambda doc: self.model.item("groups", group_id).update(rect=rect))
 
     def _set(self, node_id: str, key: str, value: Any) -> None:
         node = self.model.node(node_id)

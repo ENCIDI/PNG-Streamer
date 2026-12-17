@@ -890,5 +890,12 @@
  "keycap.clear": "Tüm tuşları kaldır",
  "keycap.empty": "Tuş seçilmedi (tüm harfler kullanılır)",
  "events.insert_field": "Alan ekle…",
- "prop.combos": "Ctrl ve Alt kombinasyonlarını dahil et"
+ "prop.combos": "Ctrl ve Alt kombinasyonlarını dahil et",
+ "events.group_color": "Renk",
+ "events.group_fill": "Dolgu, %",
+ "events.group_border": "Kenarlık kalınlığı",
+ "events.group_radius": "Köşe yarıçapı",
+ "events.group_bounds": "Sınırlar",
+ "events.group_fit": "İçeriğe sığdır",
+ "events.group_fit_hint": "Çerçeveyi içindeki düğümlere göre ayarla"
 }

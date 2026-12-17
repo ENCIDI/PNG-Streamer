@@ -890,5 +890,12 @@
  "keycap.clear": "Прибрати всі клавіші",
  "keycap.empty": "Клавіші не вибрано (усі літери)",
  "events.insert_field": "Вставити поле…",
- "prop.combos": "Враховувати комбінації з Ctrl і Alt"
+ "prop.combos": "Враховувати комбінації з Ctrl і Alt",
+ "events.group_color": "Колір",
+ "events.group_fill": "Заливка, %",
+ "events.group_border": "Товщина рамки",
+ "events.group_radius": "Заокруглення",
+ "events.group_bounds": "Межі",
+ "events.group_fit": "За вмістом",
+ "events.group_fit_hint": "Підігнати рамку під вузли всередині"
 }

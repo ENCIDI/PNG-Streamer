@@ -890,5 +890,12 @@
  "keycap.clear": "Remover todas as teclas",
  "keycap.empty": "Nenhuma tecla escolhida (todas as letras)",
  "events.insert_field": "Inserir campo…",
- "prop.combos": "Incluir combinações com Ctrl e Alt"
+ "prop.combos": "Incluir combinações com Ctrl e Alt",
+ "events.group_color": "Cor",
+ "events.group_fill": "Preenchimento, %",
+ "events.group_border": "Espessura da borda",
+ "events.group_radius": "Raio dos cantos",
+ "events.group_bounds": "Limites",
+ "events.group_fit": "Ajustar ao conteúdo",
+ "events.group_fit_hint": "Ajustar o quadro aos nós dentro dele"
 }
