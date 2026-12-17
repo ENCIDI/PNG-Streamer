@@ -860,5 +860,18 @@
  "plugins.status_error": "помилка",
  "avatar.mode": "Аватар",
  "avatar.mode_hint": "Редагування аватара: медіа, риг, анімація, логіка та перевірка",
- "plugins.action_failed": "Плагін не відповів. Перевірте, чи він увімкнений, і подивіться його журнал."
+ "plugins.action_failed": "Плагін не відповів. Перевірте, чи він увімкнений, і подивіться його журнал.",
+ "node.var.number": "Змінна: число",
+ "node.var.text": "Змінна: текст",
+ "node.var.bool": "Змінна: так/ні",
+ "node.action.set_number": "Записати число",
+ "node.action.set_text": "Записати текст",
+ "node.action.set_bool": "Записати так/ні",
+ "choice.subtract": "відняти",
+ "choice.multiply": "помножити",
+ "choice.append": "дописати в кінець",
+ "choice.toggle": "перемкнути",
+ "events.var_now": "Зараз: {value}",
+ "events.var_unset": "Ще нічого не записано",
+ "events.var_per_user": "Зберігається окремо для кожного глядача"
 }

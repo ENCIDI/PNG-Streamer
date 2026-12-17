@@ -436,15 +436,19 @@ def test_panel_widgets_follow_their_avatar(application, qt_app):
     assert pl.normalize_item({"type": "avatar", "slot": "99"}, 4)["slot"] == pl.MAX_SLOT
 
 
-def test_twitch_cards_on_the_chat_screen(application, qt_app, monkeypatch):
+def test_twitch_login_is_in_settings_and_rewards_on_the_chat_screen(application, qt_app, monkeypatch):
     from app.modules.twitch.account import account
+    from app.ui.screens.settings import SettingsScreen
     from app.ui.screens.stream import ChatScreen
 
     window = application.window
     index = next(i for i, s in enumerate(window.screens) if isinstance(s, ChatScreen))
     window.show_page(index)
     screen = window.screens[index]
-    card = screen.twitch_card
+    assert not hasattr(screen, "twitch_card")
+    settings_index = next(i for i, s in enumerate(window.screens) if isinstance(s, SettingsScreen))
+    window.show_page(settings_index)
+    card = window.screens[settings_index].twitch_card
     assert card.button.text() == i18n.t("twitch.sign_in") and card.who.text() == i18n.t("twitch.not_signed_in")
     assert not screen.rewards_card.form.isVisible()
     monkeypatch.setattr(account, "begin_sign_in", lambda: None)
@@ -455,6 +459,7 @@ def test_twitch_cards_on_the_chat_screen(application, qt_app, monkeypatch):
     monkeypatch.setattr(account, "rewards", lambda: [{"id": "r", "title": "Hat", "cost": 50, "manageable": True}])
     account.eventsub.status = "connected"
     card.refresh()
+    window.show_page(index)
     screen.rewards_card.refresh()
     for _ in range(50):
         qt_app.processEvents()

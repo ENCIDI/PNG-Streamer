@@ -211,8 +211,8 @@ class Run:
         if not actions.run(name, props, self.event):
             self.error = self.error or f"{node['type']}"
 
-    def variable(self, name: str, scope: str) -> Any:
-        return self.engine.variable(self._var_key(name, scope))
+    def variable(self, name: str, scope: str, default: Any = 0) -> Any:
+        return self.engine.variable(self._var_key(name, scope), default)
 
     def set_variable(self, name: str, scope: str, value: Any, add: bool = False) -> None:
         self.engine.set_variable(self._var_key(name, scope), value, add)
@@ -281,8 +281,8 @@ class _Scoped:
     def value(self, node: Dict[str, Any], port: str) -> Any:
         return self._run.value(node, port, self._depth)
 
-    def variable(self, name: str, scope: str) -> Any:
-        return self._run.variable(name, scope)
+    def variable(self, name: str, scope: str, default: Any = 0) -> Any:
+        return self._run.variable(name, scope, default)
 
 
 class Engine:
@@ -438,9 +438,9 @@ class Engine:
                            test=True)
         return self.start_run(node, event)
 
-    def variable(self, key: str) -> Any:
+    def variable(self, key: str, default: Any = 0) -> Any:
         with self._lock:
-            return self._load_variables().get(key, 0)
+            return self._load_variables().get(key, default)
 
     def set_variable(self, key: str, value: Any, add: bool = False) -> None:
         with self._lock:

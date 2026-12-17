@@ -367,6 +367,61 @@ def _number(value: Any) -> float:
         return 0.0
 
 
+def _truthy(value: Any) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() not in ("", "0", "false", "no", "off", "нет")
+    return bool(value)
+
+
+def _whole(value: float) -> Any:
+    return int(value) if float(value).is_integer() else value
+
+
+VARIABLE_TYPES = {
+    "number": (_number, ("set", "add", "subtract", "multiply"), 0),
+    "text": (lambda value: "" if value is None else str(value), ("set", "append"), ""),
+    "bool": (_truthy, ("set", "toggle"), False),
+}
+
+
+def _stored(kind: str, ctx, node) -> Any:
+    props = node["props"]
+    convert = VARIABLE_TYPES[kind][0]
+    return convert(ctx.variable(props.get("name") or "", props.get("scope") or "global",
+                                convert(props.get("value"))))
+
+
+def _read_variable(kind: str):
+    def compute(ctx, node):
+        value = _stored(kind, ctx, node)
+        return _whole(value) if kind == "number" else value
+    return compute
+
+
+def _write_variable(kind: str):
+    convert = VARIABLE_TYPES[kind][0]
+
+    def run(ctx, node, port):
+        props = node["props"]
+        incoming = ctx.value(node, "value")
+        operand = convert(incoming if incoming is not None else props.get("value"))
+        if kind == "text" and isinstance(operand, str) and "{" in operand:
+            operand = fill_template(operand, ctx.values)
+        op = props.get("op") or "set"
+        current = _stored(kind, ctx, {"props": {**props, "value": VARIABLE_TYPES[kind][2]}})
+        if kind == "number":
+            result = {"add": current + operand, "subtract": current - operand,
+                      "multiply": current * operand}.get(op, operand)
+            result = _whole(result)
+        elif kind == "text":
+            result = current + operand if op == "append" else operand
+        else:
+            result = (not current) if op == "toggle" else operand
+        ctx.set_variable(props.get("name") or "", props.get("scope") or "global", result)
+        return ["exec"]
+    return run
+
+
 def _compare(ctx, node):
     a, b = ctx.value(node, "a"), ctx.value(node, "b")
     if b is None:
@@ -436,6 +491,11 @@ data_node("data.role", [("user", "user")], [("result", "bool")],
           [_prop("role", "choice", "subs", choices=ROLES[1:] + ("broadcaster",))], _role)
 data_node("data.variable", [], [("value", "any")],
           [_prop("name", "text", "count"), _prop("scope", "choice", "global", choices=("global", "user"))], _variable)
+_VAR_NAME = _prop("name", "text", "score")
+_VAR_SCOPE = _prop("scope", "choice", "global", choices=("global", "user"))
+for _kind, (_, _ops, _initial) in VARIABLE_TYPES.items():
+    data_node(f"var.{_kind}", [], [("value", _kind)], [_VAR_NAME, _VAR_SCOPE, _prop("value", _kind, _initial)],
+              _read_variable(_kind))
 data_node("data.pick", [], [("text", "text")], [_prop("lines", "text", "one\ntwo\nthree")],
           lambda ctx, node: random.choice([line for line in str(node["props"].get("lines") or "").splitlines()
                                            if line.strip()] or [""]))
@@ -485,6 +545,14 @@ def _var_run(ctx, node, port):
     ctx.set_variable(props.get("name") or "", props.get("scope") or "global", value,
                      add=props.get("mode") == "add")
     return ["exec"]
+
+
+for _kind, (_, _ops, _initial) in VARIABLE_TYPES.items():
+    register(NodeType(f"action.set_{_kind}", "action", inputs=EXEC_IN + [("value", _kind)],
+                      outputs=[("exec", "exec")],
+                      props=[_VAR_NAME, _prop("op", "choice", "set", choices=_ops), _prop("value", _kind, _initial),
+                             _VAR_SCOPE],
+                      run=_write_variable(_kind)))
 
 
 register(NodeType("action.variable", "action", inputs=EXEC_IN + [("value", "any")], outputs=[("exec", "exec")],

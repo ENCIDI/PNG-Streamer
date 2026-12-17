@@ -566,3 +566,37 @@ def test_modes_are_separate_programs(application, qt_app):
     assert not window.status_cursor.isHidden()
     assert i18n.t("events.mode") not in window.windowTitle()
     window.close()
+
+
+def test_inspector_follows_the_selection_and_saves_typed_text(application, qt_app):
+    from PySide6.QtCore import QPointF
+    from PySide6.QtWidgets import QFormLayout
+
+    from app.modules.events import nodes
+    from app.ui.studio.events_editor import EventsEditor, node_title
+
+    editor = EventsEditor()
+    editor.resize(1100, 700)
+    editor.show()
+    qt_app.processEvents()
+    model, inspector = editor.model, editor.inspector
+    first = model.add_node("action.chat", QPointF(0, 0))
+    second = model.add_node("trigger.follow", QPointF(400, 0))
+    editor.board.rebuild()
+    model.select([("node", first)])
+    qt_app.processEvents()
+    assert inspector.title.text() == node_title("action.chat")
+    key = nodes.TYPES["action.chat"].props[0]["id"]
+    field = inspector.form.itemAt(0, QFormLayout.FieldRole).widget()
+    field.setFocus()
+    qt_app.processEvents()
+    field.setPlainText("hello chat")
+    model.select([("node", second)])
+    qt_app.processEvents()
+    assert inspector.title.text() == node_title("trigger.follow")
+    assert model.node(first)["props"][key] == "hello chat"
+    model.select([("node", first)])
+    qt_app.processEvents()
+    again = inspector.form.itemAt(0, QFormLayout.FieldRole).widget()
+    assert again.toPlainText() == "hello chat"
+    editor.close()

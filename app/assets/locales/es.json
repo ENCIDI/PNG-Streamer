@@ -860,5 +860,18 @@
  "plugins.status_error": "error",
  "avatar.mode": "Avatar",
  "avatar.mode_hint": "Edición del avatar: medios, rig, animación, lógica y prueba",
- "plugins.action_failed": "El plugin no respondió. Compruebe que está activado y revise su registro."
+ "plugins.action_failed": "El plugin no respondió. Compruebe que está activado y revise su registro.",
+ "node.var.number": "Variable: número",
+ "node.var.text": "Variable: texto",
+ "node.var.bool": "Variable: sí/no",
+ "node.action.set_number": "Escribir número",
+ "node.action.set_text": "Escribir texto",
+ "node.action.set_bool": "Escribir sí/no",
+ "choice.subtract": "restar",
+ "choice.multiply": "multiplicar",
+ "choice.append": "añadir al final",
+ "choice.toggle": "alternar",
+ "events.var_now": "Ahora: {value}",
+ "events.var_unset": "Aún no se ha escrito nada",
+ "events.var_per_user": "Se guarda por separado para cada espectador"
 }

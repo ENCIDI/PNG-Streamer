@@ -913,6 +913,16 @@ class Library(QTreeWidget):
         drag.exec(Qt.CopyAction)
 
 
+class CommitEdit(QPlainTextEdit):
+    """A multi-line field that says so when it loses focus, so the text is saved at that moment."""
+
+    committed = Signal()
+
+    def focusOutEvent(self, event) -> None:
+        super().focusOutEvent(event)
+        self.committed.emit()
+
+
 class Inspector(QWidget):
     """The properties of the selected node or group."""
 
@@ -943,20 +953,50 @@ class Inspector(QWidget):
         layout.addWidget(self.test)
         layout.addStretch()
         self._node_id: Optional[str] = None
+        self._shown: Optional[Tuple[str, str]] = None
+        self._busy = False
         model.selection.connect(self.refresh)
         model.changed.connect(self.refresh)
         self.refresh()
 
-    def refresh(self) -> None:
-        focused = self.focusWidget()
-        if focused is not None and self.isAncestorOf(focused) and isinstance(focused, (QLineEdit, QPlainTextEdit,
-                                                                                       QDoubleSpinBox)):
-            return
-        while self.form.rowCount():
-            self.form.removeRow(0)
+    def _target(self) -> Optional[Tuple[str, str]]:
         selected = self.model.selected
-        node = self.model.node(selected[0][1]) if len(selected) == 1 and selected[0][0] == "node" else None
-        group = self.model.item("groups", selected[0][1]) if len(selected) == 1 and selected[0][0] == "group" else None
+        if len(selected) == 1 and selected[0][0] in ("node", "groups", "group"):
+            return selected[0]
+        return None
+
+    def refresh(self) -> None:
+        if self._busy:
+            return
+        target = self._target()
+        focused = self.focusWidget()
+        editing = focused is not None and self.isAncestorOf(focused) and isinstance(
+            focused, (QLineEdit, QPlainTextEdit, QDoubleSpinBox))
+        if editing and target is not None and target == self._shown:
+            return
+        self._busy = True
+        try:
+            self._clear_form()
+            self._shown = target
+            self._build(target)
+        finally:
+            self._busy = False
+
+    def _clear_form(self) -> None:
+        """Widgets leave the form one by one: a focused field first gives up its focus (and so saves what was
+        typed into the node it belongs to), then it is deleted later, never from inside its own event."""
+        while self.form.rowCount():
+            row = self.form.takeRow(0)
+            for item in (row.labelItem, row.fieldItem):
+                widget = item.widget() if item is not None else None
+                if widget is not None:
+                    widget.clearFocus()
+                    widget.hide()
+                    widget.deleteLater()
+
+    def _build(self, target: Optional[Tuple[str, str]]) -> None:
+        node = self.model.node(target[1]) if target and target[0] == "node" else None
+        group = self.model.item("groups", target[1]) if target and target[0] != "node" else None
         self._node_id = node["id"] if node else None
         self.test.setVisible(bool(node) and nodes.TYPES.get(node["type"]) is not None
                              and nodes.TYPES[node["type"]].category == "trigger")
@@ -981,10 +1021,19 @@ class Inspector(QWidget):
             elif node["props"].get("mode") == "random":
                 current = canvas.engine.state.get("keys", {}).get(node["id"], {}).get("current")
                 hint = i18n.t("events.current_key", key=current or "…")
+        elif node["type"].startswith("var.") or node["type"].startswith("action.set_"):
+            hint = self._variable_hint(node)
         self.hint.setText(hint)
         for prop in node_type.props:
             label = localized(prop.get("label")) if prop.get("label") else i18n.t(f"prop.{prop['id']}")
             self.form.addRow(label, self._field(node, prop))
+
+    def _variable_hint(self, node: Dict[str, Any]) -> str:
+        props = node["props"]
+        if props.get("scope") == "user":
+            return i18n.t("events.var_per_user")
+        stored = canvas.engine.variable(props.get("name") or "", None)
+        return i18n.t("events.var_unset") if stored is None else i18n.t("events.var_now", value=stored)
 
     def _group_fields(self, group: Dict[str, Any]) -> None:
         title = QLineEdit(group["title"])
@@ -1058,10 +1107,9 @@ class Inspector(QWidget):
                     else combo.currentText()))
             return combo
         if key in ("template", "lines") or (key == "text" and node["type"].startswith("action.")):
-            edit = QPlainTextEdit(str(value or ""))
+            edit = CommitEdit(str(value or ""))
             edit.setFixedHeight(64)
-            edit.focusOutEvent = lambda event, e=edit: (QPlainTextEdit.focusOutEvent(e, event),
-                                                        self._set(node_id, key, e.toPlainText()))
+            edit.committed.connect(lambda: self._set(node_id, key, edit.toPlainText()))
             return edit
         line = QLineEdit(str(value or ""))
         line.editingFinished.connect(lambda: self._set(node_id, key, line.text()))

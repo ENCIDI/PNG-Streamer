@@ -860,5 +860,18 @@
  "plugins.status_error": "hata",
  "avatar.mode": "Avatar",
  "avatar.mode_hint": "Avatar düzenleme: medya, rig, animasyon, mantık ve test",
- "plugins.action_failed": "Eklenti yanıt vermedi. Açık olduğunu ve günlüğüne baktığınızı kontrol edin."
+ "plugins.action_failed": "Eklenti yanıt vermedi. Açık olduğunu ve günlüğüne baktığınızı kontrol edin.",
+ "node.var.number": "Değişken: sayı",
+ "node.var.text": "Değişken: metin",
+ "node.var.bool": "Değişken: evet/hayır",
+ "node.action.set_number": "Sayı yaz",
+ "node.action.set_text": "Metin yaz",
+ "node.action.set_bool": "Evet/hayır yaz",
+ "choice.subtract": "çıkar",
+ "choice.multiply": "çarp",
+ "choice.append": "sona ekle",
+ "choice.toggle": "tersle",
+ "events.var_now": "Şimdi: {value}",
+ "events.var_unset": "Henüz bir şey yazılmadı",
+ "events.var_per_user": "Her izleyici için ayrı saklanır"
 }

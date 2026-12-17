@@ -860,5 +860,18 @@
  "plugins.status_error": "błąd",
  "avatar.mode": "Awatar",
  "avatar.mode_hint": "Edycja awatara: media, rig, animacja, logika i test",
- "plugins.action_failed": "Wtyczka nie odpowiedziała. Sprawdź, czy jest włączona, i zajrzyj do jej dziennika."
+ "plugins.action_failed": "Wtyczka nie odpowiedziała. Sprawdź, czy jest włączona, i zajrzyj do jej dziennika.",
+ "node.var.number": "Zmienna: liczba",
+ "node.var.text": "Zmienna: tekst",
+ "node.var.bool": "Zmienna: tak/nie",
+ "node.action.set_number": "Zapisz liczbę",
+ "node.action.set_text": "Zapisz tekst",
+ "node.action.set_bool": "Zapisz tak/nie",
+ "choice.subtract": "odejmij",
+ "choice.multiply": "pomnóż",
+ "choice.append": "dopisz na końcu",
+ "choice.toggle": "przełącz",
+ "events.var_now": "Teraz: {value}",
+ "events.var_unset": "Nic jeszcze nie zapisano",
+ "events.var_per_user": "Przechowywana osobno dla każdego widza"
 }

@@ -18,6 +18,7 @@ from app.modules import autostart_manager as autostart, update_manager as um
 from app.ui import i18n, icons, theme
 from app.ui.screens.base import Screen
 from app.ui.screens.plugins_card import PluginsCard
+from app.ui.screens.twitch_cards import TwitchAccountCard
 from app.ui.state import AppState
 from app.ui.updater import Updater
 from app.ui.widgets.common import Combo, Card, SwitchRow, muted
@@ -161,11 +162,13 @@ class SettingsScreen(Screen):
 
         grid.addWidget(self.general_card, 0, 0)
         grid.addWidget(self.updates_card, 0, 1)
-        grid.addWidget(self.api_card, 1, 0, 1, 2)
+        self.twitch_card = TwitchAccountCard(state)
+        grid.addWidget(self.twitch_card, 1, 0, 1, 2)
+        grid.addWidget(self.api_card, 2, 0, 1, 2)
         self.plugins_card = PluginsCard(state)
-        grid.addWidget(self.plugins_card, 2, 0, 1, 2)
-        grid.addWidget(self.data_card, 3, 0)
-        grid.addWidget(self.about_card, 3, 1)
+        grid.addWidget(self.plugins_card, 3, 0, 1, 2)
+        grid.addWidget(self.data_card, 4, 0)
+        grid.addWidget(self.about_card, 4, 1)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         scroll = QScrollArea()
@@ -243,6 +246,7 @@ class SettingsScreen(Screen):
         self.header.set_text(i18n.t("settings.title"), i18n.t("settings.subtitle"))
         if hasattr(self, "plugins_card"):
             self.plugins_card.retranslate()
+            self.twitch_card.retranslate()
         self.general_card.set_title(i18n.t("settings.general"))
         self.language_label.setText(i18n.t("settings.language"))
         self.tray_row.set_text(
