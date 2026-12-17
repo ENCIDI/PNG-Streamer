@@ -37,6 +37,10 @@ MIME = "application/x-pngstreamer-node"
 CATEGORY_COLORS = {"trigger": "#C8F65A", "flow": "#5AC8FA", "data": "#B58CFF", "action": "#FFB547", "missing": "#6B7080"}
 TYPE_COLORS = {"exec": "#E8EAF0", "text": "#FF7AC6", "number": "#5AC8FA", "bool": "#FF6B6B", "user": "#FFB547",
                "any": "#8A90A0"}
+HANDLE_REACH = 7
+MIN_FRAME = (120.0, 60.0)
+RESIZE_CURSORS = {(1, 0, 0): Qt.SizeHorCursor, (0, 1, 0): Qt.SizeVerCursor, (1, 1, 1): Qt.SizeFDiagCursor,
+                  (1, 1, -1): Qt.SizeBDiagCursor}
 GROUP_COLORS = ("#5AC8FA", "#C8F65A", "#FF6B6B", "#FFB547", "#B58CFF", "#FF7AC6")
 UNDO_LIMIT = 100
 
@@ -396,14 +400,47 @@ class FrameItem(QGraphicsObject):
         self.setFlags(QGraphicsItem.ItemIsMovable | QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges)
         self.setAcceptHoverEvents(True)
         self.setZValue(0 if kind == "group" else 2)
-        self._resizing: Optional[QPointF] = None
+        self._edges: Optional[Tuple[int, int]] = None
+        self._origin: Optional[Tuple[QPointF, QPointF, Tuple[float, float]]] = None
         self._carried: List[NodeItem] = []
         x, y, w, h = data["rect"]
         self.size = (w, h)
         self.setPos(x, y)
 
     def boundingRect(self) -> QRectF:
-        return QRectF(-1, -1, self.size[0] + 2, self.size[1] + 2)
+        return QRectF(-HANDLE_REACH, -HANDLE_REACH, self.size[0] + 2 * HANDLE_REACH, self.size[1] + 2 * HANDLE_REACH)
+
+    def shape(self) -> QPainterPath:
+        path = QPainterPath()
+        reach = HANDLE_REACH if self.isSelected() else 1
+        path.addRect(QRectF(-reach, -reach, self.size[0] + 2 * reach, self.size[1] + 2 * reach))
+        return path
+
+    def _edges_at(self, pos: QPointF) -> Optional[Tuple[int, int]]:
+        """Which sides a point grabs: -1 left or top, 1 right or bottom, 0 neither; None when it grabs nothing."""
+        w, h = self.size
+        if not self.isSelected():
+            return (1, 1) if pos.x() > w - 16 and pos.y() > h - 16 else None
+        if not (-HANDLE_REACH <= pos.x() <= w + HANDLE_REACH and -HANDLE_REACH <= pos.y() <= h + HANDLE_REACH):
+            return None
+        across = -1 if abs(pos.x()) <= HANDLE_REACH else 1 if abs(pos.x() - w) <= HANDLE_REACH else 0
+        down = -1 if abs(pos.y()) <= HANDLE_REACH else 1 if abs(pos.y() - h) <= HANDLE_REACH else 0
+        return (across, down) if across or down else None
+
+    def hoverMoveEvent(self, event) -> None:
+        edges = self._edges_at(event.pos())
+        if edges is None or self._toggle_hit(event.pos()):
+            self.unsetCursor()
+        else:
+            self.setCursor(RESIZE_CURSORS[(abs(edges[0]), abs(edges[1]), edges[0] * edges[1])])
+        super().hoverMoveEvent(event)
+
+    def hoverLeaveEvent(self, event) -> None:
+        self.unsetCursor()
+        super().hoverLeaveEvent(event)
+
+    def _toggle_hit(self, pos: QPointF) -> bool:
+        return self.kind == "group" and self._toggle_rect().contains(pos)
 
     def _toggle_rect(self) -> QRectF:
         metrics = QFontMetricsF(theme.font(7.5, QFont.DemiBold))
@@ -449,9 +486,17 @@ class FrameItem(QGraphicsObject):
             p.setFont(theme.font(9))
             p.drawText(QRectF(10, 8, w - 20, h - 16), Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignTop,
                        self.data["text"] or i18n.t("events.note_text"))
-        p.setPen(QPen(theme.color(theme.FAINT), 1))
-        p.drawLine(QPointF(w - 4, h - 12), QPointF(w - 12, h - 4))
-        p.drawLine(QPointF(w - 4, h - 7), QPointF(w - 7, h - 4))
+        if self.isSelected():
+            p.setPen(QPen(theme.color(theme.ACCENT), 1.4))
+            p.setBrush(theme.color(theme.BG))
+            for x in (0, w / 2, w):
+                for y in (0, h / 2, h):
+                    if (x, y) != (w / 2, h / 2):
+                        p.drawRect(QRectF(x - 3.5, y - 3.5, 7, 7))
+        else:
+            p.setPen(QPen(theme.color(theme.FAINT), 1))
+            p.drawLine(QPointF(w - 4, h - 12), QPointF(w - 12, h - 4))
+            p.drawLine(QPointF(w - 4, h - 7), QPointF(w - 7, h - 4))
 
     def mousePressEvent(self, event) -> None:
         w, h = self.size
@@ -460,8 +505,11 @@ class FrameItem(QGraphicsObject):
                 enabled=not self.data["enabled"]))
             event.accept()
             return
-        if event.pos().x() > w - 16 and event.pos().y() > h - 16:
-            self._resizing = event.pos()
+        edges = self._edges_at(event.pos())
+        if edges is not None and event.button() == Qt.LeftButton:
+            self._edges = edges
+            self._origin = (event.scenePos(), self.pos(), self.size)
+            self.setSelected(True)
             event.accept()
             return
         if self.kind == "group":
@@ -474,9 +522,19 @@ class FrameItem(QGraphicsObject):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:
-        if self._resizing is not None:
+        if self._edges is not None and self._origin is not None:
+            start, origin, (w0, h0) = self._origin
+            delta = event.scenePos() - start
+            x, y, w, h = origin.x(), origin.y(), w0, h0
+            if self._edges[0]:
+                w = max(MIN_FRAME[0], w0 + self._edges[0] * delta.x())
+                x = origin.x() + (w0 - w if self._edges[0] < 0 else 0)
+            if self._edges[1]:
+                h = max(MIN_FRAME[1], h0 + self._edges[1] * delta.y())
+                y = origin.y() + (h0 - h if self._edges[1] < 0 else 0)
             self.prepareGeometryChange()
-            self.size = (max(120.0, event.pos().x() + 6), max(60.0, event.pos().y() + 6))
+            self.size = (w, h)
+            self.setPos(x, y)
             self.update()
             return
         super().mouseMoveEvent(event)
@@ -491,7 +549,8 @@ class FrameItem(QGraphicsObject):
         return super().itemChange(change, value)
 
     def mouseReleaseEvent(self, event) -> None:
-        self._resizing = None
+        self._edges = None
+        self._origin = None
         super().mouseReleaseEvent(event)
         self._carried = []
         self.board.commit_moves()

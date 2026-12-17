@@ -882,3 +882,38 @@ def test_group_has_full_visual_settings(application, qt_app):
     cleaned = canvas.normalize(model.doc)["groups"][0]
     assert (cleaned["fill"], cleaned["border"], cleaned["radius"]) == (60, 1, 0)
     editor.close()
+
+
+def test_group_resizes_by_dragging_its_edges(application, qt_app):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from app.ui.studio.events_editor import EventsEditor
+
+    editor = EventsEditor()
+    editor.resize(1200, 800)
+    editor.show()
+    model, board = editor.model, editor.board
+    model.edit(lambda doc: doc["groups"].append({"id": "g1", "title": "G", "color": "#5AC8FA", "enabled": True,
+                                                  "rect": [0.0, 0.0, 400.0, 300.0]}))
+    board.resetTransform()
+    board.centerOn(200, 150)
+    board.frames["g1"].setSelected(True)
+    qt_app.processEvents()
+    view = board.viewport()
+
+    def drag(point, shift):
+        start = board.mapFromScene(*point)
+        QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, start)
+        QTest.mouseMove(view, start + QPoint(*shift))
+        QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, start + QPoint(*shift))
+        qt_app.processEvents()
+        return model.item("groups", "g1")["rect"]
+
+    assert drag((400, 150), (60, 0)) == [0, 0, 460, 300]
+    assert drag((0, 150), (-40, 0)) == [-40, 0, 500, 300]
+    assert drag((230, 300), (0, 50)) == [-40, 0, 500, 350]
+    assert drag((230, 0), (0, -30)) == [-40, -30, 500, 380]
+    assert drag((-40, -30), (20, 20)) == [-20, -10, 480, 360]
+    assert drag((-20, 350), (500, 0))[2] == 120
+    editor.close()
