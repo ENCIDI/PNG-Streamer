@@ -223,8 +223,9 @@ class SettingsScreen(Screen):
 
     def _refresh_updates(self) -> None:
         eligible = self.updater.eligible
-        self.updates_row.setEnabled(eligible)
-        self.check_button.setEnabled(eligible and not self.updater.checking)
+        self.updates_row.setVisible(eligible)
+        self.check_button.setVisible(eligible)
+        self.check_button.setEnabled(not self.updater.checking)
         result = self.updater.last_result
         if not eligible:
             text = i18n.t("settings.update_source")
