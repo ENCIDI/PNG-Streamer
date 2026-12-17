@@ -25,6 +25,17 @@ _hook: Optional["_Hook"] = None
 _lock = threading.Lock()
 
 
+_NAMED = {
+    0x20: "Space", 0x0D: "Enter", 0x1B: "Esc", 0x09: "Tab", 0x08: "Backspace", 0x25: "Left", 0x26: "Up",
+    0x27: "Right", 0x28: "Down", 0x2D: "Insert", 0x2E: "Delete", 0x24: "Home", 0x23: "End", 0x21: "PageUp",
+    0x22: "PageDown", 0x10: "Shift", 0xA0: "Shift", 0xA1: "Shift", 0x11: "Ctrl", 0xA2: "Ctrl", 0xA3: "Ctrl",
+    0x12: "Alt", 0xA4: "Alt", 0xA5: "Alt", 0x14: "CapsLock", 0x5B: "Win", 0x5C: "Win", 0x5D: "Menu",
+    0x90: "NumLock", 0x91: "ScrollLock", 0x2C: "PrintScreen", 0x13: "Pause", 0x6A: "Num*", 0x6B: "Num+",
+    0x6D: "Num-", 0x6E: "Num.", 0x6F: "Num/", 0xBA: ";", 0xBB: "=", 0xBC: ",", 0xBD: "-", 0xBE: ".", 0xBF: "/",
+    0xC0: "`", 0xDB: "[", 0xDC: "\\", 0xDD: "]", 0xDE: "'",
+}
+
+
 def key_name(vk: int) -> str:
     if 0x41 <= vk <= 0x5A or 0x30 <= vk <= 0x39:
         return chr(vk)
@@ -32,15 +43,39 @@ def key_name(vk: int) -> str:
         return f"F{vk - 0x6F}"
     if 0x60 <= vk <= 0x69:
         return f"Num{vk - 0x60}"
-    return {0x20: "Space", 0x0D: "Enter", 0x1B: "Esc", 0x09: "Tab", 0x08: "Backspace", 0x25: "Left", 0x26: "Up",
-            0x27: "Right", 0x28: "Down", 0x2D: "Insert", 0x2E: "Delete", 0x24: "Home", 0x23: "End", 0x21: "PageUp",
-            0x22: "PageDown"}.get(vk, f"VK{vk}")
+    return _NAMED.get(vk, f"VK{vk}")
+
+
+def _known_names() -> Dict[str, str]:
+    names = {key_name(vk) for vk in range(1, 256)}
+    return {name.casefold(): name for name in names if not name.startswith("VK")}
+
+
+KNOWN = _known_names()
+ALIASES = {"return": "Enter", "del": "Delete", "ins": "Insert", "pgup": "PageUp", "pgdown": "PageDown",
+           "caps lock": "CapsLock", "num lock": "NumLock", "scroll lock": "ScrollLock", "print": "PrintScreen",
+           "escape": "Esc", "meta": "Win", "control": "Ctrl"}
+
+
+def canonical(name: str) -> str:
+    """The spelling the keyboard hook uses for a key, whatever the case it was typed in."""
+    name = str(name or "").strip()
+    found = KNOWN.get(name.casefold()) or ALIASES.get(name.casefold())
+    return found or (name.upper() if len(name) == 1 else name)
+
+
+def split_keys(text: Any) -> List[str]:
+    found: List[str] = []
+    for part in str(text or "").split():
+        part = part.rstrip(",") if len(part) > 1 else part
+        if part and canonical(part) not in found:
+            found.append(canonical(part))
+    return found
 
 
 def pool_of(props: Dict[str, Any]) -> List[str]:
     if props.get("pool") == "custom":
-        found = [k.strip().upper() for k in str(props.get("custom") or "").replace(",", " ").split() if k.strip()]
-        return found or POOLS["letters"]
+        return split_keys(props.get("custom")) or POOLS["letters"]
     return POOLS.get(props.get("pool") or "letters", POOLS["letters"])
 
 

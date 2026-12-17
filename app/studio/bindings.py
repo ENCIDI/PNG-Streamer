@@ -102,6 +102,16 @@ def bound_params(profile: Optional[Dict[str, Any]]) -> list:
     return bind(doc, profile)["params"] if doc else []
 
 
+def sequence_names(profile: Optional[Dict[str, Any]]) -> list:
+    """The names of the sequences of the profile's scene."""
+    from app.studio import project as pj
+
+    if not profile or profile.get("mode") != "advanced" or not profile.get("avatar"):
+        return []
+    doc = pj.load(profile["avatar"])
+    return [str(s.get("name") or s.get("id")) for s in (doc or {}).get("sequences", [])]
+
+
 SOURCES_FOR_TYPE = {
     "number": ("none", "mic.volume", "mouse.x", "mouse.y", "time", "keyboard"),
     "bool": ("none", "chat", "mic.speaking", "keyboard"),

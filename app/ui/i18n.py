@@ -660,7 +660,7 @@ def english(key: str) -> str:
     return _TRANSLATIONS["en"].get(key, key)
 
 
-def t(key: str, **kwargs) -> str:
+def t(key: str, /, **kwargs) -> str:
     table = _TRANSLATIONS.get(get_language(), _TRANSLATIONS["en"])
     template = table.get(key) or _TRANSLATIONS["en"].get(key, key)
     if kwargs:

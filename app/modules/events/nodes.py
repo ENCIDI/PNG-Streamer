@@ -153,7 +153,7 @@ def _key_match(props, event, state) -> bool:
     if mode == "any":
         return True
     if mode == "random":
-        return data.get("key") == state.get("current")
+        return str(data.get("key", "")).casefold() == str(state.get("current") or "").casefold()
     return str(data.get("key", "")).casefold() == str(props.get("key") or "").strip().casefold()
 
 
@@ -219,14 +219,17 @@ trigger("trigger.twitch_other", CHANNEL_EVENTS, [("exec", "exec"), ("text", "tex
 trigger("trigger.ban", ("ban", "timeout"), USER_OUT + [("amount", "number"), ("text", "text")],
         [_prop("what", "choice", "any", choices=("any", "ban", "timeout"))], _ban_match)
 trigger("trigger.key", ("key.down",), [("exec", "exec"), ("key", "text")],
-        [_prop("mode", "choice", "key", choices=("key", "any", "random")), _prop("key", "text", "F9"),
-         _prop("pool", "choice", "letters", choices=("letters", "digits", "function", "custom")),
-         _prop("custom", "text", "Q W E R"),
-         _prop("change", "choice", "press", choices=("press", "time")), _prop("seconds", "number", 10)],
+        [_prop("mode", "choice", "key", choices=("key", "any", "random")),
+         _prop("key", "key", "F9", when={"mode": ("key",)}),
+         _prop("pool", "choice", "letters", choices=("letters", "digits", "function", "custom"),
+               when={"mode": ("random",)}),
+         _prop("custom", "keys", "Q W E R", when={"mode": ("random",), "pool": ("custom",)}),
+         _prop("change", "choice", "press", choices=("press", "time"), when={"mode": ("random",)}),
+         _prop("seconds", "number", 10, when={"mode": ("random",), "change": ("time",)})],
         _key_match)
 trigger("trigger.api", ("api.event",), [("exec", "exec"), ("data", "any")], [_prop("name", "text", "my-event")],
         _name_match)
-trigger("trigger.custom", (), [("exec", "exec"), ("data", "any")], [_prop("name", "text", "my-event")],
+trigger("trigger.custom", (), [("exec", "exec"), ("data", "any")], [_prop("name", "event_name", "my-event")],
         _custom_match)
 trigger("trigger.timer", ("timer",), [("exec", "exec")],
         [_prop("seconds", "number", 60), _prop("jitter", "number", 0)])
@@ -656,7 +659,7 @@ data_node("data.time", [], [(name, "number") for name in ("hour", "minute", "sec
                                                            "timestamp")], [], _time, ported=True)
 register(NodeType(
     "data.variable", "data", inputs=EXEC_IN + [("value", "any")], outputs=[("exec", "exec"), ("value", "any")],
-    props=[_prop("name", "text", "score"), _prop("type", "choice", "number", choices=tuple(VARIABLE_KINDS)),
+    props=[_prop("name", "variable", "score"), _prop("type", "choice", "number", choices=tuple(VARIABLE_KINDS)),
            _prop("op", "choice", "set", choices=VARIABLE_OPS, by_type={k: v[1] for k, v in VARIABLE_KINDS.items()}),
            _prop("value", "typed", None), _prop("scope", "choice", "global", choices=("global", "user"))],
     run=_write_variable, compute=_read_variable))
@@ -705,18 +708,18 @@ action_modes("action.avatar", "mode", {"fire": "avatar.fire", "set": "avatar.set
              [("value", "number")],
              [SLOT, _prop("param", "param", "", when={"mode": ("fire", "set")}),
               _prop("value", "number", 1, when={"mode": ("set",)}),
-              _prop("sequence", "text", "", when={"mode": ("sequence",)})])
+              _prop("sequence", "sequence", "", when={"mode": ("sequence",)})])
 action_modes("action.profile", "kind", {"image": "profile.image", "sound": "profile.sound"}, [],
              [SLOT, _prop("profile", "profile", "")])
 action("action.chat", "chat.send", [("text", "text")], [_prop("text", "text", "{name}, thanks!")])
 action("action.reward", "reward.settle", [], [_prop("result", "choice", "fulfill", choices=("fulfill", "refund"))])
-action("action.publish", "event.publish", [("data", "any")], [_prop("name", "text", "my-event")])
+action("action.publish", "event.publish", [("data", "any")], [_prop("name", "event_name", "my-event")])
 action("action.log", "event.log", [("text", "text")], [_prop("text", "text", "{name}")])
 action_modes("action.speech", "do", {"say": "tts.say", "skip": "tts.control", "clear": "tts.control",
                                      "pause": "tts.control"}, [("text", "text")],
              [_prop("text", "text", "{name}: {text}", when={"do": ("say",)}),
               _prop("voice", "voice", "", when={"do": ("say",)})])
 action_modes("action.widget", "do", {"show": "widget.show", "set": "widget.set"}, [("text", "text"), ("value", "any")],
-             [_prop("widget", "widget", ""), _prop("field", "text", "current", when={"do": ("set",)}),
+             [_prop("widget", "widget", ""), _prop("field", "widget_field", "current", when={"do": ("set",)}),
               _prop("mode", "choice", "add", choices=("set", "add"), when={"do": ("set",)}),
               _prop("value", "number", 1, when={"do": ("set",)})])

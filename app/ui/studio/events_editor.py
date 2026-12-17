@@ -26,6 +26,7 @@ from app.modules.plugins.host import localized, plugins
 from app.modules.twitch.account import account
 from app.ui import i18n, icons, theme
 from app.ui.widgets import dialogs
+from app.ui.widgets.key_capture import KeyCapture, KeyList
 from app.ui.widgets.common import Combo, muted
 
 NODE_W = 210
@@ -931,6 +932,10 @@ class Library(QTreeWidget):
         drag.exec(Qt.CopyAction)
 
 
+EDITABLE = ("param", "reward", "event_name", "variable", "sequence", "widget_field")
+TEMPLATE_FIELDS = ("name", "text", "amount", "currency", "argument", "reward", "key", "user.login", "user.id")
+
+
 class CommitEdit(QPlainTextEdit):
     """A multi-line field that says so when it loses focus, so the text is saved at that moment."""
 
@@ -1126,11 +1131,21 @@ class Inspector(QWidget):
                                                                   for v in engines.voices()], value or "")
             combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData()))
             return combo
-        if kind in ("param", "image_profile", "sound_profile", "reward"):
+        if kind == "key":
+            capture = KeyCapture()
+            capture.set_key(str(value or ""))
+            capture.captured.connect(lambda name: self._set(node_id, key, name))
+            return capture
+        if kind == "keys":
+            picked = KeyList(keys.split_keys(value))
+            picked.changed.connect(lambda text: self._set(node_id, key, text))
+            return picked
+        if kind in ("param", "image_profile", "sound_profile", "reward", "event_name", "variable", "sequence",
+                    "widget_field"):
             combo = Combo()
-            combo.setEditable(kind in ("param", "reward"))
+            combo.setEditable(kind in EDITABLE)
             combo.set_items(self._choices(node, kind), value)
-            if kind in ("param", "reward") and value and combo.findData(value) < 0:
+            if kind in EDITABLE and value and combo.findData(value) < 0:
                 combo.setEditText(str(value))
             combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData() or combo.currentText()))
             if combo.isEditable():
@@ -1142,10 +1157,34 @@ class Inspector(QWidget):
             edit = CommitEdit(str(value or ""))
             edit.setFixedHeight(64)
             edit.committed.connect(lambda: self._set(node_id, key, edit.toPlainText()))
-            return edit
+            if key == "cases" or key == "lines":
+                return edit
+            holder = QWidget()
+            column = QVBoxLayout(holder)
+            column.setContentsMargins(0, 0, 0, 0)
+            column.setSpacing(4)
+            column.addWidget(edit)
+            column.addWidget(self._insert_menu(node, edit))
+            return holder
         line = QLineEdit(str(value or ""))
         line.editingFinished.connect(lambda: self._set(node_id, key, line.text()))
         return line
+
+    def _insert_menu(self, node: Dict[str, Any], edit: "CommitEdit") -> QWidget:
+        combo = Combo()
+        combo.setFocusPolicy(Qt.NoFocus)
+        names = list(TEMPLATE_FIELDS) + (["a", "b", "c"] if node["type"] == "data.text" else [])
+        combo.set_items([(i18n.t("events.insert_field"), "")] + [("{" + n + "}", n) for n in names], "")
+
+        def insert(_: int) -> None:
+            name = combo.currentData()
+            if name:
+                edit.insertPlainText("{" + name + "}")
+                edit.setFocus()
+            combo.setCurrentIndex(0)
+
+        combo.currentIndexChanged.connect(insert)
+        return combo
 
     def _choices(self, node: Dict[str, Any], kind: str) -> List[Tuple[str, Any]]:
         if kind == "image_profile":
@@ -1154,6 +1193,23 @@ class Inspector(QWidget):
             return [(p.get("name") or str(p["id"]), str(p["id"])) for p in sm.list_sound_profiles()]
         if kind == "reward":
             return [(title, title) for title in account.reward_titles() if title]
+        if kind in ("event_name", "variable"):
+            wanted = {"trigger.custom": "action.publish", "action.publish": "trigger.custom",
+                      "data.variable": "data.variable"}[node["type"]]
+            names = sorted({str(n["props"].get("name") or "") for n in self.model.doc["nodes"]
+                            if n["type"] == wanted and n["id"] != node["id"]} - {""})
+            return [(name, name) for name in names]
+        if kind == "widget_field":
+            from app.modules.widgets import store
+
+            found = store.load(str(node["props"].get("widget") or "")) or {}
+            return [(name, name) for name in sorted(found.get("fields") or {})]
+        if kind == "sequence":
+            from app.modules.studio_bridge import sequence_names
+
+            slot = int(node["props"].get("slot") or 1)
+            profile = lm.get_active_image_profile() if slot == 1 else slots.image_profile(slot)
+            return [(name, name) for name in sequence_names(profile)]
         slot = int(node["props"].get("slot") or 1)
         profile = lm.get_active_image_profile() if slot == 1 else slots.image_profile(slot)
         from app.modules.studio_bridge import bound_params

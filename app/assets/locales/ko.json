@@ -883,5 +883,11 @@
  "prop.path": "경로",
  "events.ban_scope": "Twitch가 이 이벤트를 보내지 않습니다. 새 권한을 허용하려면 설정에서 로그아웃한 뒤 다시 로그인하세요.",
  "port.out7": "7",
- "port.out8": "8"
+ "port.out8": "8",
+ "keycap.press": "키를 누르세요…",
+ "keycap.none": "클릭한 뒤 키를 누르세요",
+ "keycap.add": "키 추가",
+ "keycap.clear": "모든 키 제거",
+ "keycap.empty": "선택한 키 없음(모든 문자 사용)",
+ "events.insert_field": "필드 삽입…"
 }

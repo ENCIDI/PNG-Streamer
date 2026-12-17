@@ -883,5 +883,11 @@
  "prop.path": "Chemin",
  "events.ban_scope": "Twitch n'envoie pas cet événement : déconnectez-vous puis reconnectez-vous dans les Réglages pour accorder la nouvelle autorisation.",
  "port.out7": "7",
- "port.out8": "8"
+ "port.out8": "8",
+ "keycap.press": "Appuyez sur une touche…",
+ "keycap.none": "Cliquez, puis appuyez sur une touche",
+ "keycap.add": "Ajouter une touche",
+ "keycap.clear": "Retirer toutes les touches",
+ "keycap.empty": "Aucune touche choisie (toutes les lettres)",
+ "events.insert_field": "Insérer un champ…"
 }

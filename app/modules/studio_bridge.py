@@ -71,5 +71,13 @@ def bound_params(profile: Optional[Dict[str, Any]]) -> list:
     return bound(profile)
 
 
+def sequence_names(profile: Optional[Dict[str, Any]]) -> list:
+    if not features.STUDIO:
+        return []
+    from app.studio.bindings import sequence_names as names
+
+    return names(profile)
+
+
 def is_manual(binding: Dict[str, Any]) -> bool:
     return binding.get("source", "none") in ("none", "chat")

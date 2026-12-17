@@ -883,5 +883,11 @@
  "prop.path": "路径",
  "events.ban_scope": "Twitch 没有发送此事件：请在设置中退出并重新登录，以授予新的权限。",
  "port.out7": "7",
- "port.out8": "8"
+ "port.out8": "8",
+ "keycap.press": "请按下一个键…",
+ "keycap.none": "点击后按下一个键",
+ "keycap.add": "添加按键",
+ "keycap.clear": "移除所有按键",
+ "keycap.empty": "未选择按键（将使用所有字母）",
+ "events.insert_field": "插入字段…"
 }

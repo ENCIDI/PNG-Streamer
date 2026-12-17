@@ -521,3 +521,18 @@ def test_node_names_stay_english_in_every_language():
         names.add(node_title("flow.loop"))
     i18n.set_language("en")
     assert names == {"Loop"}
+
+
+def test_key_names_match_between_hook_and_settings():
+    from app.modules.events import keys
+
+    assert keys.key_name(0xBA) == ";" and keys.key_name(0xA1) == "Shift" and keys.key_name(0x6B) == "Num+"
+    assert keys.canonical("space") == "Space" and keys.canonical("q") == "Q" and keys.canonical("num1") == "Num1"
+    assert keys.split_keys("Q, w space , ; Num+ q") == ["Q", "W", "Space", ",", ";", "Num+"]
+    assert keys.pool_of({"pool": "custom", "custom": "a  space"}) == ["A", "Space"]
+    assert keys.pool_of({"pool": "custom", "custom": ""}) == keys.POOLS["letters"]
+    node = {"id": "k", "props": {"mode": "random", "pool": "custom", "custom": "Space Enter"}}
+    state = {}
+    keys.state_of(node, state)["current"] = "Space"
+    assert nodes.TYPES["trigger.key"].match(node["props"], {"source": "keyboard", "data": {"key": "space"}},
+                                            state["keys"]["k"])

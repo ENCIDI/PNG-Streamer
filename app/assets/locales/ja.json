@@ -883,5 +883,11 @@
  "prop.path": "パス",
  "events.ban_scope": "Twitch はこのイベントを送信していません。新しい権限を付与するには、設定でサインアウトして再度サインインしてください。",
  "port.out7": "7",
- "port.out8": "8"
+ "port.out8": "8",
+ "keycap.press": "キーを押してください…",
+ "keycap.none": "クリックしてからキーを押す",
+ "keycap.add": "キーを追加",
+ "keycap.clear": "すべてのキーを削除",
+ "keycap.empty": "キーが未選択です（すべての文字を使用）",
+ "events.insert_field": "フィールドを挿入…"
 }

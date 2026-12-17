@@ -219,6 +219,12 @@ RU = {
     "prop.kind": "Что",
     "prop.path": "Путь",
     "events.ban_scope": "Twitch не присылает это событие: выйдите и войдите снова в Настройках, чтобы выдать новое разрешение.",
+    "keycap.press": "Нажмите клавишу…",
+    "keycap.none": "Нажмите и выберите клавишу",
+    "keycap.add": "Добавить клавишу",
+    "keycap.clear": "Убрать все клавиши",
+    "keycap.empty": "Клавиши не выбраны (будут все буквы)",
+    "events.insert_field": "Вставить поле…",
 }
 
 EN = {
@@ -486,6 +492,12 @@ EN = {
     "prop.kind": "What",
     "prop.path": "Path",
     "events.ban_scope": "Twitch is not sending this event: sign out and in again in Settings to grant the new permission.",
+    "keycap.press": "Press a key…",
+    "keycap.none": "Click, then press a key",
+    "keycap.add": "Add a key",
+    "keycap.clear": "Remove all keys",
+    "keycap.empty": "No keys chosen (all letters will be used)",
+    "events.insert_field": "Insert a field…",
 }
 
 

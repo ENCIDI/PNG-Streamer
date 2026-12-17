@@ -883,5 +883,11 @@
  "prop.path": "Ścieżka",
  "events.ban_scope": "Twitch nie wysyła tego zdarzenia: wyloguj się i zaloguj ponownie w Ustawieniach, aby nadać nowe uprawnienie.",
  "port.out7": "7",
- "port.out8": "8"
+ "port.out8": "8",
+ "keycap.press": "Naciśnij klawisz…",
+ "keycap.none": "Kliknij, potem naciśnij klawisz",
+ "keycap.add": "Dodaj klawisz",
+ "keycap.clear": "Usuń wszystkie klawisze",
+ "keycap.empty": "Nie wybrano klawiszy (wszystkie litery)",
+ "events.insert_field": "Wstaw pole…"
 }

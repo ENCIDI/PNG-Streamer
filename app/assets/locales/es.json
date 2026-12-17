@@ -883,5 +883,11 @@
  "prop.path": "Ruta",
  "events.ban_scope": "Twitch no envía este evento: cierra sesión y vuelve a entrar en Ajustes para conceder el nuevo permiso.",
  "port.out7": "7",
- "port.out8": "8"
+ "port.out8": "8",
+ "keycap.press": "Pulsa una tecla…",
+ "keycap.none": "Haz clic y pulsa una tecla",
+ "keycap.add": "Añadir tecla",
+ "keycap.clear": "Quitar todas las teclas",
+ "keycap.empty": "Sin teclas elegidas (se usarán todas las letras)",
+ "events.insert_field": "Insertar campo…"
 }

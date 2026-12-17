@@ -587,7 +587,9 @@ def test_inspector_follows_the_selection_and_saves_typed_text(application, qt_ap
     qt_app.processEvents()
     assert inspector.title.text() == node_title("action.chat")
     key = nodes.TYPES["action.chat"].props[0]["id"]
-    field = inspector.form.itemAt(0, QFormLayout.FieldRole).widget()
+    from PySide6.QtWidgets import QPlainTextEdit
+
+    field = inspector.form.itemAt(0, QFormLayout.FieldRole).widget().findChild(QPlainTextEdit)
     field.setFocus()
     qt_app.processEvents()
     field.setPlainText("hello chat")
@@ -597,7 +599,7 @@ def test_inspector_follows_the_selection_and_saves_typed_text(application, qt_ap
     assert model.node(first)["props"][key] == "hello chat"
     model.select([("node", first)])
     qt_app.processEvents()
-    again = inspector.form.itemAt(0, QFormLayout.FieldRole).widget()
+    again = inspector.form.itemAt(0, QFormLayout.FieldRole).widget().findChild(QPlainTextEdit)
     assert again.toPlainText() == "hello chat"
     editor.close()
 
@@ -677,4 +679,113 @@ def test_inspector_hides_fields_that_do_not_apply_and_ports_follow_cases(applica
     item = editor.board.node_items[switch]
     assert [name for name, _ in item.outputs] == ["out1", "out2", "out3", "out4", "default"]
     assert node_title("flow.switch") == "Switch" and node_title("action.avatar") == "Avatar"
+    editor.close()
+
+
+def test_key_capture_waits_for_one_key_and_escape_cancels(application, qt_app):
+    import sys
+
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtTest import QTest
+
+    from app.ui import i18n
+    from app.ui.widgets.key_capture import KeyCapture, KeyList
+
+    capture = KeyCapture()
+    capture.show()
+    got = []
+    capture.captured.connect(got.append)
+    capture.set_key("f9")
+    assert capture.text() == "F9" and capture.key() == "F9"
+    capture.click()
+    assert capture.text() == i18n.t("keycap.press")
+    QTest.keyClick(capture, Qt.Key_Escape)
+    assert got == [] and capture.key() == "F9" and capture.text() == "F9"
+    for qt_key, expected in ((Qt.Key_Q, "Q"), (Qt.Key_F2, "F2"), (Qt.Key_Space, "Space"), (Qt.Key_Left, "Left"),
+                             (Qt.Key_Semicolon, ";"), (Qt.Key_Return, "Enter")):
+        capture.click()
+        QTest.keyClick(capture, qt_key)
+        assert got[-1] == expected and capture.key() == expected, (qt_key, got)
+    if sys.platform == "win32":
+        capture.click()
+        capture.keyPressEvent(QKeyEvent(QEvent.KeyPress, Qt.Key_unknown, Qt.NoModifier, 0, 0xDC, 0, ""))
+        assert got[-1] == "\\"
+    picked = KeyList(["Q"])
+    picked.show()
+    changes = []
+    picked.changed.connect(changes.append)
+    picked.add.click()
+    QTest.keyClick(picked.add, Qt.Key_W)
+    picked.add.click()
+    QTest.keyClick(picked.add, Qt.Key_Q)
+    assert picked.keys() == ["Q", "W"] and changes == ["Q W"]
+    picked.clear.click()
+    assert picked.keys() == [] and changes[-1] == ""
+
+
+def test_inspector_uses_capture_and_pickers_instead_of_typing(application, qt_app):
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QFormLayout
+
+    from app.ui import i18n
+    from app.ui.studio.events_editor import EventsEditor
+    from app.ui.widgets.key_capture import KeyCapture, KeyList
+
+    editor = EventsEditor()
+    editor.resize(1100, 700)
+    editor.show()
+    model, inspector = editor.model, editor.inspector
+
+    def fields():
+        return {inspector.form.itemAt(i, QFormLayout.LabelRole).widget().text(): inspector.form.itemAt(
+            i, QFormLayout.FieldRole).widget() for i in range(inspector.form.rowCount())}
+
+    trigger = model.add_node("trigger.key", QPointF(0, 0))
+    editor.board.rebuild()
+    model.select([("node", trigger)])
+    qt_app.processEvents()
+    capture = fields()[i18n.t("prop.key")]
+    assert isinstance(capture, KeyCapture) and capture.text() == "F9"
+    capture.click()
+    QTest.keyClick(capture, Qt.Key_G)
+    qt_app.processEvents()
+    assert model.node(trigger)["props"]["key"] == "G"
+    model.edit(lambda doc: model.node(trigger)["props"].update(mode="random", pool="custom", custom=""))
+    qt_app.processEvents()
+    chosen = fields()[i18n.t("prop.custom")]
+    assert isinstance(chosen, KeyList)
+    chosen.add.click()
+    QTest.keyClick(chosen.add, Qt.Key_Z)
+    qt_app.processEvents()
+    assert model.node(trigger)["props"]["custom"] == "Z"
+
+    publish = model.add_node("action.publish", QPointF(0, 200))
+    listen = model.add_node("trigger.custom", QPointF(300, 200))
+    model.edit(lambda doc: model.node(listen)["props"].update(name="boom"))
+    editor.board.rebuild()
+    model.select([("node", publish)])
+    qt_app.processEvents()
+    combo = fields()[i18n.t("prop.name")]
+    assert [combo.itemData(i) for i in range(combo.count())] == ["boom"] and combo.isEditable()
+    variable_a = model.add_node("data.variable", QPointF(0, 400))
+    variable_b = model.add_node("data.variable", QPointF(300, 400))
+    model.edit(lambda doc: model.node(variable_a)["props"].update(name="score"))
+    model.select([("node", variable_b)])
+    qt_app.processEvents()
+    combo = fields()[i18n.t("prop.name")]
+    assert [combo.itemData(i) for i in range(combo.count())] == ["score"]
+    chat = model.add_node("action.chat", QPointF(0, 600))
+    model.select([("node", chat)])
+    qt_app.processEvents()
+    holder = fields()[i18n.t("prop.text")]
+    from PySide6.QtWidgets import QPlainTextEdit
+
+    edit = holder.findChild(QPlainTextEdit)
+    inserter = holder.findChildren(type(combo))[0]
+    edit.setPlainText("hi ")
+    edit.moveCursor(edit.textCursor().MoveOperation.End)
+    inserter.setCurrentIndex(inserter.findData("name"))
+    assert edit.toPlainText() == "hi {name}" and inserter.currentIndex() == 0
     editor.close()
