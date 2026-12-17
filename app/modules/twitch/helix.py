@@ -38,15 +38,57 @@ def rewards(broadcaster_id: str) -> List[Dict[str, Any]]:
     return [{**r, "manageable": r["id"] in manageable} for r in data.get("data") or []]
 
 
-def create_reward(broadcaster_id: str, title: str, cost: int, prompt: str = "", needs_text: bool = False,
-                  cooldown: int = 0) -> Tuple[Optional[Dict[str, Any]], str]:
-    body: Dict[str, Any] = {"title": title[:45], "cost": max(1, int(cost)), "prompt": prompt[:200],
-                            "is_user_input_required": bool(needs_text)}
-    if cooldown > 0:
-        body.update(is_global_cooldown_enabled=True, global_cooldown_seconds=int(cooldown))
-    status, data = call("POST", "channel_points/custom_rewards", {"broadcaster_id": broadcaster_id}, body)
-    created = (data.get("data") or [None])[0]
-    return (created, "") if status == 200 and created else (None, str(data.get("message") or status))
+LIMITS = {"max_stream": ("is_max_per_stream_enabled", "max_per_stream"),
+          "max_user": ("is_max_per_user_per_stream_enabled", "max_per_user_per_stream"),
+          "cooldown": ("is_global_cooldown_enabled", "global_cooldown_seconds")}
+FLAGS = {"enabled": "is_enabled", "paused": "is_paused", "needs_text": "is_user_input_required",
+         "skip_queue": "should_redemptions_skip_request_queue"}
+
+
+def reward_body(options: Dict[str, Any]) -> Dict[str, Any]:
+    """The request body for the options that are given; a limit of 0 switches that limit off."""
+    body: Dict[str, Any] = {}
+    if "title" in options:
+        body["title"] = str(options["title"])[:45]
+    if "cost" in options:
+        body["cost"] = max(1, int(options["cost"]))
+    if "prompt" in options:
+        body["prompt"] = str(options["prompt"])[:200]
+    if options.get("color"):
+        body["background_color"] = str(options["color"])
+    for key, field in FLAGS.items():
+        if key in options:
+            body[field] = bool(options[key])
+    for key, (flag, value) in LIMITS.items():
+        if key in options:
+            amount = max(0, int(options[key] or 0))
+            body[flag] = amount > 0
+            if amount > 0:
+                body[value] = amount
+    return body
+
+
+def _one(status: int, data: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], str]:
+    reward = (data.get("data") or [None])[0]
+    return (reward, "") if status == 200 and reward else (None, str(data.get("message") or status))
+
+
+def create_reward(broadcaster_id: str, options: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], str]:
+    status, data = call("POST", "channel_points/custom_rewards", {"broadcaster_id": broadcaster_id},
+                        reward_body(options))
+    return _one(status, data)
+
+
+def update_reward(broadcaster_id: str, reward_id: str,
+                  options: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], str]:
+    status, data = call("PATCH", "channel_points/custom_rewards", {"broadcaster_id": broadcaster_id, "id": reward_id},
+                        reward_body(options))
+    return _one(status, data)
+
+
+def delete_reward(broadcaster_id: str, reward_id: str) -> str:
+    status, data = call("DELETE", "channel_points/custom_rewards", {"broadcaster_id": broadcaster_id, "id": reward_id})
+    return "" if status == 204 else str(data.get("message") or status)
 
 
 def update_redemption(broadcaster_id: str, reward_id: str, redemption_id: str, fulfilled: bool) -> bool:

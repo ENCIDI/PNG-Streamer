@@ -298,6 +298,14 @@ def _key_next(p: QPainter) -> None:
     p.drawLine(QPointF(17.5, 10), QPointF(14, 14))
 
 
+def _gift(p: QPainter) -> None:
+    p.drawRect(QRectF(3.5, 8, 13, 8.5))
+    p.drawRect(QRectF(2.5, 5.5, 15, 2.5))
+    p.drawLine(QPointF(10, 5.5), QPointF(10, 16.5))
+    p.drawArc(QRectF(5.5, 2.5, 4.5, 3), 0, 180 * 16)
+    p.drawArc(QRectF(10, 2.5, 4.5, 3), 0, 180 * 16)
+
+
 def _points(p: QPainter) -> None:
     for x in (4, 10, 16):
         for y in (4, 10, 16):
@@ -345,6 +353,7 @@ _DRAWERS: Dict[str, Callable[[QPainter], None]] = {
     "key_prev": _key_prev,
     "key_next": _key_next,
     "points": _points,
+    "gift": _gift,
     "brush": _brush,
     "eye": _eye,
     "eye_off": _eye_off,

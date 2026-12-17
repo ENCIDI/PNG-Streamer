@@ -19,6 +19,7 @@ ID_URL = "https://id.twitch.tv/oauth2"
 SCOPES = (
     "user:read:chat", "user:write:chat", "moderator:read:followers", "channel:read:subscriptions", "bits:read",
     "channel:manage:redemptions", "channel:read:hype_train", "channel:read:polls", "channel:read:predictions",
+    "channel:moderate",
 )
 SECRET = "twitch-tokens"
 REFRESH_BEFORE = 600

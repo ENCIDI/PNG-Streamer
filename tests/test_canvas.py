@@ -321,3 +321,203 @@ def test_old_variable_nodes_become_the_universal_one():
     assert kinds == {"a": ("data.variable", "number", "add"), "b": ("data.variable", "text", "set"),
                      "c": ("data.variable", "bool", "toggle"), "d": ("data.variable", "number", "set")}
     assert doc["nodes"][0]["props"]["scope"] == "user"
+
+
+def _chat_texts(calls):
+    return [c[1]["text"] for c in calls if c[0] == "chat.send"]
+
+
+def _follow(engine):
+    engine.handle(make_event("twitch", "follow", make_user("1", "ann", "Ann")))
+
+
+def test_loop_repeats_the_body_and_hands_out_the_index(board):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.follow"),
+        node("l", "flow.loop", mode="count", count=3),
+        node("txt", "data.text", template="i={a}"),
+        node("m", "action.chat"),
+        node("end", "action.chat", text="done"),
+    ], [link("t", "exec", "l"), link("l", "body", "m"), link("l", "done", "end"),
+        {"from": ["l", "index"], "to": ["txt", "a"]}, {"from": ["txt", "text"], "to": ["m", "text"]}])
+    _follow(engine)
+    assert _chat_texts(calls) == ["i=0", "i=1", "i=2", "done"]
+
+
+def test_while_loop_rechecks_its_condition_and_break_leaves_it(board):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.follow"),
+        node("l", "flow.loop", mode="while"),
+        node("w", "data.variable", name="n", type="number", op="add", value=1),
+        node("cmp", "data.compare", op="<", value="4"),
+        node("r", "data.variable", name="n", type="number"),
+        node("txt", "data.text", template="{a}"),
+        node("m", "action.chat"),
+    ], [link("t", "exec", "l"), link("l", "body", "w"), link("w", "exec", "m"),
+        {"from": ["r", "value"], "to": ["cmp", "a"]}, {"from": ["cmp", "result"], "to": ["l", "condition"]},
+        {"from": ["w", "value"], "to": ["txt", "a"]}, {"from": ["txt", "text"], "to": ["m", "text"]}])
+    _follow(engine)
+    assert _chat_texts(calls) == ["1", "2", "3", "4"]
+    calls.clear()
+    load(engine, [node("t", "trigger.follow"), node("l", "flow.loop", mode="count", count=50),
+                  node("m", "action.chat", text="x"), node("b", "flow.break"), node("after", "action.chat", text="end")],
+         [link("t", "exec", "l"), link("l", "body", "m"), link("m", "exec", "b"), link("l", "done", "after")])
+    _follow(engine)
+    assert _chat_texts(calls) == ["x", "end"]
+
+
+def test_a_loop_that_never_ends_is_cut_short(board):
+    engine, calls = board
+    load(engine, [node("t", "trigger.follow"), node("l", "flow.loop", mode="while"),
+                  node("v", "data.variable", name="yes", type="bool", value=True),
+                  node("m", "action.chat", text="x")],
+         [link("t", "exec", "l"), link("l", "body", "m"), {"from": ["v", "value"], "to": ["l", "condition"]}])
+    _follow(engine)
+    assert 0 < len(calls) <= nodes.MAX_LOOP
+
+
+def test_switch_picks_the_matching_case_by_text_or_number(board):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.chat_command", command="!pick"),
+        node("s", "flow.switch", cases="red\n2\nBlue"),
+        node("a", "action.chat", text="A"), node("b", "action.chat", text="B"),
+        node("c", "action.chat", text="C"), node("d", "action.chat", text="other"),
+    ], [link("t", "exec", "s"), {"from": ["t", "argument"], "to": ["s", "value"]},
+        link("s", "out1", "a"), link("s", "out2", "b"), link("s", "out3", "c"), link("s", "default", "d")])
+    for word in ("RED", "2.0", "blue", "green"):
+        engine.handle(say(f"!pick {word}"))
+    assert _chat_texts(calls) == ["A", "B", "C", "other"]
+
+
+def test_numbered_outputs_follow_the_node_settings():
+    switch = {"id": "s", "type": "flow.switch", "props": {"cases": "a\nb"}}
+    assert [p[0] for p in nodes.ports_for(switch)[1]] == ["out1", "out2", "default"]
+    assert nodes.port_label(switch, "out2") == "b"
+    sequence = {"id": "q", "type": "flow.sequence", "props": {"outputs": 3}}
+    assert [p[0] for p in nodes.ports_for(sequence)[1]] == ["out1", "out2", "out3"]
+
+
+def test_sequence_runs_all_or_steps_and_counter_can_count_in_a_window(board):
+    engine, calls = board
+    load(engine, [node("t", "trigger.follow"), node("q", "flow.sequence", outputs=2, mode="step"),
+                  node("a", "action.chat", text="A"), node("b", "action.chat", text="B")],
+         [link("t", "exec", "q"), link("q", "out1", "a"), link("q", "out2", "b")])
+    for _ in range(3):
+        _follow(engine)
+    assert _chat_texts(calls) == ["A", "B", "A"]
+    calls.clear()
+    load(engine, [node("t", "trigger.follow"), node("c", "flow.counter", every=3, seconds=60),
+                  node("m", "action.chat", text="hit")], [link("t", "exec", "c"), link("c", "hit", "m")])
+    for _ in range(7):
+        _follow(engine)
+    assert _chat_texts(calls) == ["hit", "hit"]
+
+
+def test_logic_math_viewer_and_time_nodes(board):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.chat_command", command="!x", who="all"),
+        node("a", "data.variable", name="yes", type="bool", value=True),
+        node("b", "data.variable", name="no", type="bool", value=False),
+        node("xor", "data.logic", op="xor"),
+        node("m1", "data.math", op="mod", a=17, value=5),
+        node("m2", "data.math", op="round", a=3.14159, value=2),
+        node("m3", "data.math", op="random", a=5, value=5),
+        node("v", "data.viewer", role="subs"),
+        node("clock", "data.time"),
+        node("txt", "data.text", template="{a}|{b}|{c}"),
+        node("txt2", "data.text", template="{a}|{b}|{c}"),
+        node("m", "action.chat"), node("m2c", "action.chat"),
+    ], [link("t", "exec", "m"), link("m", "exec", "m2c"),
+        {"from": ["a", "value"], "to": ["xor", "a"]}, {"from": ["b", "value"], "to": ["xor", "b"]},
+        {"from": ["xor", "result"], "to": ["txt", "a"]}, {"from": ["m1", "result"], "to": ["txt", "b"]},
+        {"from": ["m2", "result"], "to": ["txt", "c"]}, {"from": ["txt", "text"], "to": ["m", "text"]},
+        {"from": ["t", "user"], "to": ["v", "user"]},
+        {"from": ["v", "name"], "to": ["txt2", "a"]}, {"from": ["m3", "result"], "to": ["txt2", "b"]},
+        {"from": ["clock", "month"], "to": ["txt2", "c"]}, {"from": ["txt2", "text"], "to": ["m2c", "text"]}])
+    engine.handle(say("!x", "ann", roles=("subs",)))
+    assert calls[0][1]["text"] == "True|2|3.14"
+    first, second, third = calls[1][1]["text"].split("|")
+    assert (first, second) == ("Ann", "5") and 1 <= int(third) <= 12
+
+
+def test_field_reads_nested_data(board):
+    engine, calls = board
+    load(engine, [node("t", "trigger.api", name="shot"), node("f", "data.field", path="a.1.b"),
+                  node("m", "action.chat")],
+         [link("t", "exec", "m"), {"from": ["t", "data"], "to": ["f", "data"]},
+          {"from": ["f", "value"], "to": ["m", "text"]}])
+    engine.handle(make_event("api", "api.event", data={"name": "shot", "a": [0, {"b": "deep"}]}))
+    assert _chat_texts(calls) == ["deep"]
+
+
+def test_merged_nodes_keep_their_wires_when_an_old_board_is_loaded():
+    doc = canvas.normalize({"nodes": [
+        {"id": "w", "type": "flow.window", "props": {"count": 4, "seconds": 20}},
+        {"id": "r", "type": "data.random", "props": {"min": 2, "max": 9}},
+        {"id": "n", "type": "data.number", "props": {"value": 7}},
+        {"id": "and", "type": "data.and", "props": {}},
+        {"id": "cy", "type": "flow.cycle", "props": {"outputs": 3}},
+        {"id": "tt", "type": "action.tts_control", "props": {"do": "clear"}},
+        {"id": "ws", "type": "action.widget_set", "props": {"widget": "w1", "mode": "set", "value": 3}},
+        {"id": "pr", "type": "action.sound_profile", "props": {"slot": 2, "profile": "9"}},
+        {"id": "st", "type": "trigger.stream", "props": {"when": "offline"}},
+        {"id": "a", "type": "action.avatar_set", "props": {"slot": 1, "param": "p", "value": 2}}],
+        "links": [{"from": ["w", "reached"], "to": ["a", "exec"]}, {"from": ["w", "waiting"], "to": ["a", "exec"]},
+                  {"from": ["r", "value"], "to": ["a", "value"]}]})
+    by_id = {n["id"]: n for n in doc["nodes"]}
+    assert by_id["w"]["type"] == "flow.counter" and by_id["w"]["props"]["every"] == 4
+    assert by_id["r"]["type"] == "data.math" and by_id["r"]["props"]["op"] == "random"
+    assert (by_id["r"]["props"]["a"], by_id["r"]["props"]["value"]) == (2, 9)
+    assert by_id["n"]["type"] == "data.variable" and by_id["n"]["props"]["value"] == 7
+    assert by_id["and"]["props"]["op"] == "and" and by_id["cy"]["props"]["mode"] == "step"
+    assert by_id["tt"]["type"] == "action.speech" and by_id["tt"]["props"]["do"] == "clear"
+    assert by_id["ws"]["type"] == "action.widget" and by_id["ws"]["props"]["do"] == "set"
+    assert by_id["pr"]["type"] == "action.profile" and by_id["pr"]["props"]["kind"] == "sound"
+    assert by_id["st"]["props"]["what"] == "stream.offline"
+    assert by_id["a"]["type"] == "action.avatar" and by_id["a"]["props"]["mode"] == "set"
+    assert [l["from"] for l in doc["links"]] == [["w", "hit"], ["w", "miss"], ["r", "result"]]
+    assert canvas.problems(doc) == {}
+
+
+def test_speech_modes_pick_the_right_action(board, monkeypatch):
+    engine, calls = board
+    seen = []
+    for name in ("tts.say", "tts.control"):
+        monkeypatch.setitem(actions._handlers, name,
+                            lambda props, event, n=name: seen.append((n, props.get("do"))) or True)
+    load(engine, [node("t", "trigger.follow"), node("a", "action.speech", do="say", text="hi"),
+                  node("b", "action.speech", do="clear")], [link("t", "exec", "a"), link("a", "exec", "b")])
+    _follow(engine)
+    assert seen == [("tts.say", "say"), ("tts.control", "clear")]
+
+
+def test_ban_event_from_twitch_and_its_trigger(board):
+    from app.modules.twitch.eventsub import to_bus
+
+    ban = to_bus("channel.ban", {"user_id": "1", "user_login": "bob", "user_name": "Bob", "is_permanent": True})
+    timeout = to_bus("channel.ban", {"user_id": "1", "user_login": "bob", "user_name": "Bob", "reason": "spam",
+                                     "banned_at": "2020-07-15T18:15:11.17106713Z",
+                                     "ends_at": "2020-07-15T18:25:11.17106713Z", "is_permanent": False})
+    assert (ban["type"], ban["amount"]) == ("ban", 0) and (timeout["type"], timeout["amount"]) == ("timeout", 600)
+    engine, calls = board
+    load(engine, [node("t", "trigger.ban", what="timeout"), node("m", "action.chat", text="{name} {amount}")],
+         [link("t", "exec", "m")])
+    engine.handle(ban)
+    engine.handle(timeout)
+    assert _chat_texts(calls) == ["Bob 600"]
+
+
+def test_node_names_stay_english_in_every_language():
+    from app.ui import i18n
+    from app.ui.studio.events_editor import node_title
+
+    names = set()
+    for code in i18n.LANGUAGES:
+        i18n.set_language(code)
+        names.add(node_title("flow.loop"))
+    i18n.set_language("en")
+    assert names == {"Loop"}

@@ -87,8 +87,6 @@ RU = {
     "widgets.anim_slide_down": "сверху",
     "widgets.anim_slide_left": "справа",
     "widgets.anim_slide_right": "слева",
-    "node.action.widget_show": "Показать виджет",
-    "node.action.widget_set": "Изменить поле виджета",
     "prop.widget": "Виджет",
     "prop.field": "Поле",
 }
@@ -180,8 +178,6 @@ EN = {
     "widgets.anim_slide_down": "from above",
     "widgets.anim_slide_left": "from the right",
     "widgets.anim_slide_right": "from the left",
-    "node.action.widget_show": "Show widget",
-    "node.action.widget_set": "Change widget field",
     "prop.widget": "Widget",
     "prop.field": "Field",
 }

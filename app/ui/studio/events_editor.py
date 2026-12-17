@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from app.modules import logic_manager as lm, slots, storage_manager as sm
 from app.modules.events import canvas, keys, nodes
 from app.modules.plugins.host import localized, plugins
+from app.modules.twitch.account import account
 from app.ui import i18n, icons, theme
 from app.ui.widgets import dialogs
 from app.ui.widgets.common import Combo, muted
@@ -44,7 +45,8 @@ def new_id(prefix: str) -> str:
 
 
 def node_title(kind: str) -> str:
-    return i18n.t(f"node.{kind}") if nodes.TYPES.get(kind) is not None and not nodes.TYPES[kind].title \
+    """Node names stay English in every language, so guides and screenshots match."""
+    return i18n.english(f"node.{kind}") if nodes.TYPES.get(kind) is not None and not nodes.TYPES[kind].title \
         else (nodes.TYPES[kind].title if kind in nodes.TYPES else kind)
 
 
@@ -54,8 +56,28 @@ def _summary(node: Dict[str, Any]) -> str:
     known = {p["id"] for p in nodes.TYPES[node["type"]].props}
     if node["type"] == "trigger.key" and props.get("mode") in ("any", "random"):
         return i18n.t(f"choice.{props['mode']}")
-    if node["type"] in ("data.compare", "data.math"):
+    if node["type"] == "data.compare":
         return f"A {i18n.t('choice.' + str(props.get('op') or '='))} {props.get('value', '')}"
+    if node["type"] == "data.math":
+        op = props.get("op") or "+"
+        if op == "random":
+            return f"{props.get('a', 0):g} … {props.get('value', 0):g}"
+        return f"A {_choice_text(op)} {props.get('value', '')}" if op not in ("abs", "floor", "ceil") else _choice_text(op)
+    if node["type"] == "data.logic":
+        return _choice_text(str(props.get("op") or "and"))
+    if node["type"] == "flow.loop":
+        return _choice_text("while") if props.get("mode") == "while" else f"× {props.get('count', 0):g}"
+    if node["type"] == "flow.switch":
+        return f"{len(nodes._cases(props))}"
+    if node["type"] == "flow.counter":
+        every = f"{props.get('every', 0):g}"
+        return f"{every} / {props['seconds']:g} s" if props.get("seconds") else f"× {every}"
+    if node["type"] == "data.variable":
+        return f"{props.get('name') or '?'} · {_choice_text(nodes.variable_kind(props))}"
+    if node["type"] in ("action.avatar", "action.profile", "action.speech", "action.widget"):
+        selector = {"action.avatar": "mode", "action.profile": "kind", "action.speech": "do", "action.widget": "do"}[
+            node["type"]]
+        return _choice_text(str(props.get(selector) or ""))
     for key in ("command", "reward", "name", "template", "text", "key", "param", "sequence", "seconds", "percent"):
         value = props.get(key)
         if key in known and value not in (None, ""):
@@ -225,11 +247,7 @@ class NodeItem(QGraphicsObject):
         self.setZValue(3)
         self.setPos(node["x"], node["y"])
         self.flash = 0.0
-        inputs = self.node_type.inputs if self.node_type else []
-        outputs = self.node_type.outputs if self.node_type else []
-        if self.node_type and self.node_type.kind in ("flow.random", "flow.sequence", "flow.cycle"):
-            count = int(node["props"].get("outputs") or 2)
-            outputs = [p for p in outputs if not p[0].startswith("out") or int(p[0][3:]) <= count]
+        inputs, outputs = nodes.ports_for(node)
         self.inputs, self.outputs = inputs, outputs
         self.summary = _summary(node) if self.node_type else i18n.t("events.unknown")
         rows = max(len(inputs), len(outputs))
@@ -287,7 +305,7 @@ class NodeItem(QGraphicsObject):
             for name, kind in ports:
                 pos = self.port_pos(side, name)
                 self._paint_port(p, pos, kind)
-                label = i18n.t(f"port.{name}")
+                label = nodes.port_label(self.node, name) or i18n.t(f"port.{name}")
                 if name == "exec" and side == "in":
                     continue
                 p.setPen(theme.color(theme.MUTED))
@@ -820,21 +838,21 @@ class BoardView(QGraphicsView):
 def _template_tomato():
     return ([{"id": "t", "type": "trigger.chat_command", "x": 0, "y": 0, "props": {"command": "!tomato", "who": "all"}},
              {"id": "c", "type": "flow.cooldown", "x": 260, "y": 0, "props": {"seconds": 30, "scope": "user"}},
-             {"id": "a", "type": "action.avatar_fire", "x": 520, "y": 0, "props": {"slot": 1, "param": ""}}],
+             {"id": "a", "type": "action.avatar", "x": 520, "y": 0, "props": {"mode": "fire", "slot": 1, "param": ""}}],
             [{"from": ["t", "exec"], "to": ["c", "exec"]}, {"from": ["c", "passed"], "to": ["a", "exec"]}])
 
 
 def _template_key():
     return ([{"id": "t", "type": "trigger.key", "x": 0, "y": 0,
               "props": {"mode": "random", "pool": "letters", "change": "time", "seconds": 15}},
-             {"id": "a", "type": "action.avatar_fire", "x": 260, "y": 0, "props": {"slot": 1, "param": ""}}],
+             {"id": "a", "type": "action.avatar", "x": 260, "y": 0, "props": {"mode": "fire", "slot": 1, "param": ""}}],
             [{"from": ["t", "exec"], "to": ["a", "exec"]}])
 
 
 def _template_subs():
     return ([{"id": "t", "type": "trigger.sub", "x": 0, "y": 0, "props": {"minimum": 0}},
              {"id": "k", "type": "flow.counter", "x": 260, "y": 0, "props": {"every": 10}},
-             {"id": "a", "type": "action.avatar_sequence", "x": 520, "y": 0, "props": {"slot": 1, "sequence": ""}}],
+             {"id": "a", "type": "action.avatar", "x": 520, "y": 0, "props": {"mode": "sequence", "slot": 1, "sequence": ""}}],
             [{"from": ["t", "exec"], "to": ["k", "exec"]}, {"from": ["k", "hit"], "to": ["a", "exec"]}])
 
 
@@ -1023,10 +1041,19 @@ class Inspector(QWidget):
                 hint = i18n.t("events.current_key", key=current or "…")
         elif node["type"] == "data.variable":
             hint = self._variable_hint(node)
+        elif node["type"] == "trigger.ban" and account.status() == "connected" and "channel.ban" not in \
+                account.eventsub.active:
+            hint = i18n.t("events.ban_scope")
         self.hint.setText(hint)
         for prop in node_type.props:
+            if not self._visible(node, prop):
+                continue
             label = localized(prop.get("label")) if prop.get("label") else i18n.t(f"prop.{prop['id']}")
             self.form.addRow(label, self._field(node, prop))
+
+    @staticmethod
+    def _visible(node: Dict[str, Any], prop: Dict[str, Any]) -> bool:
+        return all(node["props"].get(key, "") in values for key, values in (prop.get("when") or {}).items())
 
     def _variable_hint(self, node: Dict[str, Any]) -> str:
         props = node["props"]
@@ -1061,6 +1088,8 @@ class Inspector(QWidget):
         node_id, key, value, kind = node["id"], prop["id"], node["props"].get(prop["id"]), prop["type"]
         if kind == "typed":
             kind = nodes.variable_kind(node["props"])
+        elif kind == "profile":
+            kind = "sound_profile" if node["props"].get("kind") == "sound" else "image_profile"
         if kind == "bool":
             box = QCheckBox()
             box.setChecked(bool(value))
@@ -1097,11 +1126,11 @@ class Inspector(QWidget):
                                                                   for v in engines.voices()], value or "")
             combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData()))
             return combo
-        if kind in ("param", "image_profile", "sound_profile"):
+        if kind in ("param", "image_profile", "sound_profile", "reward"):
             combo = Combo()
-            combo.setEditable(kind == "param")
+            combo.setEditable(kind in ("param", "reward"))
             combo.set_items(self._choices(node, kind), value)
-            if kind == "param" and value and combo.findData(value) < 0:
+            if kind in ("param", "reward") and value and combo.findData(value) < 0:
                 combo.setEditText(str(value))
             combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData() or combo.currentText()))
             if combo.isEditable():
@@ -1109,7 +1138,7 @@ class Inspector(QWidget):
                     node_id, key, combo.currentData() if combo.currentText() == combo.itemText(combo.currentIndex())
                     else combo.currentText()))
             return combo
-        if key in ("template", "lines") or (key == "text" and node["type"].startswith("action.")):
+        if key in ("template", "lines", "cases") or (key == "text" and node["type"].startswith("action.")):
             edit = CommitEdit(str(value or ""))
             edit.setFixedHeight(64)
             edit.committed.connect(lambda: self._set(node_id, key, edit.toPlainText()))
@@ -1123,6 +1152,8 @@ class Inspector(QWidget):
             return [(p.get("name") or str(p["id"]), str(p["id"])) for p in sm.list_profiles()]
         if kind == "sound_profile":
             return [(p.get("name") or str(p["id"]), str(p["id"])) for p in sm.list_sound_profiles()]
+        if kind == "reward":
+            return [(title, title) for title in account.reward_titles() if title]
         slot = int(node["props"].get("slot") or 1)
         profile = lm.get_active_image_profile() if slot == 1 else slots.image_profile(slot)
         from app.modules.studio_bridge import bound_params

@@ -244,8 +244,10 @@ def test_widget_socket_on_live_server(application):
 def test_panel_layout_editor(application, qt_app):
     from app.modules import panel_layout as pl
 
-    screen = application.window.screens[5]
-    application.window.show_page(5)
+    from app.ui.screens.stream import PanelScreen
+
+    screen = next(s for s in application.window.screens if isinstance(s, PanelScreen))
+    application.window.show_page(application.window.screens.index(screen))
     screen.show_tab(0)
     model = screen.editor.model
     assert model.auto and sm.load_settings()["settings"]["panel-layout"] is None
@@ -284,8 +286,10 @@ def test_grid_canvas_mouse_move_and_resize(application, qt_app):
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
 
-    screen = application.window.screens[5]
-    application.window.show_page(5)
+    from app.ui.screens.stream import PanelScreen
+
+    screen = next(s for s in application.window.screens if isinstance(s, PanelScreen))
+    application.window.show_page(application.window.screens.index(screen))
     screen.show_tab(0)
     application.window.resize(1280, 800)
     application.window.show()
@@ -436,38 +440,91 @@ def test_panel_widgets_follow_their_avatar(application, qt_app):
     assert pl.normalize_item({"type": "avatar", "slot": "99"}, 4)["slot"] == pl.MAX_SLOT
 
 
-def test_twitch_login_is_in_settings_and_rewards_on_the_chat_screen(application, qt_app, monkeypatch):
+def _wait(qt_app, condition):
+    import time
+
+    for _ in range(100):
+        qt_app.processEvents()
+        if condition():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_twitch_login_is_in_settings(application, qt_app, monkeypatch):
     from app.modules.twitch.account import account
     from app.ui.screens.settings import SettingsScreen
     from app.ui.screens.stream import ChatScreen
 
     window = application.window
-    index = next(i for i, s in enumerate(window.screens) if isinstance(s, ChatScreen))
-    window.show_page(index)
-    screen = window.screens[index]
-    assert not hasattr(screen, "twitch_card")
+    chat = next(s for s in window.screens if isinstance(s, ChatScreen))
+    assert not hasattr(chat, "twitch_card") and not hasattr(chat, "rewards_card")
     settings_index = next(i for i, s in enumerate(window.screens) if isinstance(s, SettingsScreen))
     window.show_page(settings_index)
     card = window.screens[settings_index].twitch_card
     assert card.button.text() == i18n.t("twitch.sign_in") and card.who.text() == i18n.t("twitch.not_signed_in")
-    assert not screen.rewards_card.form.isVisible()
     monkeypatch.setattr(account, "begin_sign_in", lambda: None)
     card._toggle()
     assert card.error.isVisible() and card.error.text() == i18n.t("twitch.no_code")
     monkeypatch.setattr(account, "user", lambda: {"id": "1", "login": "me", "name": "Me"})
     monkeypatch.setattr(account, "signed_in", lambda: True)
-    monkeypatch.setattr(account, "rewards", lambda: [{"id": "r", "title": "Hat", "cost": 50, "manageable": True}])
     account.eventsub.status = "connected"
     card.refresh()
-    window.show_page(index)
-    screen.rewards_card.refresh()
-    for _ in range(50):
-        qt_app.processEvents()
-        if screen.rewards_card.list.count():
-            break
-        import time
-
-        time.sleep(0.02)
     assert card.who.text() == "Me" and card.button.text() == i18n.t("twitch.sign_out")
-    assert screen.rewards_card.form.isVisible() and screen.rewards_card.list.count() == 1
+    account.eventsub.status = "off"
+
+
+def test_rewards_tab_edits_our_rewards_and_only_shows_the_others(application, qt_app, monkeypatch):
+    from app.modules.twitch import helix
+    from app.modules.twitch.account import account
+    from app.ui.screens.rewards import RewardsScreen
+
+    window = application.window
+    index = next(i for i, s in enumerate(window.screens) if isinstance(s, RewardsScreen))
+    screen = window.screens[index]
+    window.show_page(index)
+    assert screen.signed_out.isVisible() and not screen.body.isVisible()
+    rewards = [
+        {"id": "r1", "title": "Hat", "cost": 50, "manageable": True, "is_enabled": True, "prompt": "a hat",
+         "background_color": "#112233", "max_per_stream_setting": {"is_enabled": True, "max_per_stream": 7},
+         "global_cooldown_setting": {"is_enabled": True, "global_cooldown_seconds": 90}},
+        {"id": "r2", "title": "Theirs", "cost": 10, "manageable": False, "is_enabled": True}]
+    saved, removed = [], []
+    monkeypatch.setattr(account, "user", lambda: {"id": "1", "login": "me", "name": "Me"})
+    monkeypatch.setattr(account, "signed_in", lambda: True)
+    monkeypatch.setattr(account, "rewards", lambda: rewards)
+    monkeypatch.setattr(account, "save_reward", lambda reward_id, options: saved.append((reward_id, options)) or "")
+    monkeypatch.setattr(account, "delete_reward", lambda reward_id: removed.append(reward_id) or "")
+    from app.ui.widgets import dialogs
+
+    monkeypatch.setattr(dialogs, "confirm", lambda *a, **k: True)
+    account.eventsub.status = "connected"
+    screen.refresh()
+    assert _wait(qt_app, lambda: screen.list.count() == 2)
+    assert screen.body.isVisible() and screen.fields.isEnabled()
+    assert screen.title_edit.text() == "Hat" and screen.cost.value() == 50
+    assert screen.max_stream.check.isChecked() and screen.max_stream.number.value() == 7
+    assert not screen.max_user.check.isChecked() and screen.cooldown.number.value() == 90
+    screen.cost.setValue(75)
+    screen.max_user.check.setChecked(True)
+    screen.max_user.number.setValue(2)
+    screen.paused.setChecked(True)
+    screen._save()
+    assert _wait(qt_app, lambda: bool(saved))
+    reward_id, options = saved[0]
+    assert reward_id == "r1" and options["cost"] == 75 and options["max_user"] == 2 and options["max_stream"] == 7
+    assert options["paused"] is True and options["cooldown"] == 90 and options["color"].lower() == "#112233"
+    body = helix.reward_body({"max_stream": 0, "cooldown": 30, "max_user": 3, "enabled": False})
+    assert body == {"is_max_per_stream_enabled": False, "is_global_cooldown_enabled": True,
+                    "global_cooldown_seconds": 30, "is_max_per_user_per_stream_enabled": True,
+                    "max_per_user_per_stream": 3, "is_enabled": False}
+    screen.list.setCurrentRow(1)
+    assert not screen.fields.isEnabled() and not screen.save.isEnabled() and not screen.delete.isEnabled()
+    screen.list.setCurrentRow(0)
+    screen._delete()
+    assert _wait(qt_app, lambda: bool(removed)) and removed == ["r1"]
+    screen._new()
+    screen.title_edit.setText("Fresh")
+    screen._save()
+    assert _wait(qt_app, lambda: len(saved) == 2) and saved[1][0] == "" and saved[1][1]["title"] == "Fresh"
     account.eventsub.status = "off"

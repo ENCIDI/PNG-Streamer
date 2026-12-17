@@ -34,6 +34,7 @@ SUBSCRIPTIONS: List[Tuple[str, str, Tuple[str, ...]]] = [
     ("channel.poll.end", "1", ("broadcaster_user_id",)),
     ("channel.prediction.begin", "1", ("broadcaster_user_id",)),
     ("channel.prediction.end", "1", ("broadcaster_user_id",)),
+    ("channel.ban", "1", ("broadcaster_user_id",)),
     ("stream.online", "1", ("broadcaster_user_id",)),
     ("stream.offline", "1", ("broadcaster_user_id",)),
 ]
@@ -47,6 +48,18 @@ def _user(event: Dict[str, Any], prefix: str = "user") -> Optional[Dict[str, Any
     if not login:
         return None
     return make_user(event.get(f"{prefix}_id", ""), login, event.get(f"{prefix}_name") or login)
+
+
+def _seconds_between(start: Any, end: Any) -> int:
+    try:
+        from datetime import datetime
+
+        def moment(value: str) -> float:
+            return datetime.fromisoformat(value.split(".")[0].rstrip("Z") + "+00:00").timestamp()
+
+        return max(0, round(moment(str(end)) - moment(str(start))))
+    except ValueError:
+        return 0
 
 
 def to_bus(kind: str, event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -86,6 +99,12 @@ def to_bus(kind: str, event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         area = "poll" if ".poll." in kind else "prediction"
         return make_event(source, f"{area}.{kind.rsplit('.', 1)[1]}", text=event.get("title"),
                           data={"id": event.get("id", ""), "status": event.get("status", "")})
+    if kind == "channel.ban":
+        permanent = bool(event.get("is_permanent"))
+        seconds = 0 if permanent else _seconds_between(event.get("banned_at"), event.get("ends_at"))
+        return make_event(source, "ban" if permanent else "timeout", _user(event), event.get("reason") or None,
+                          amount=seconds, data={"moderator": event.get("moderator_user_name", ""),
+                                                "permanent": permanent})
     if kind in ("stream.online", "stream.offline"):
         return make_event(source, kind, data={"type": event.get("type", "")})
     return None

@@ -5,6 +5,7 @@ A node type has a category, input and output ports and properties. Ports are
 "user"). Triggers start a run when a matching event arrives; flow nodes choose
 where it goes on; data nodes compute values on demand; action nodes do things
 through the action registry. Plugins can add their own types with register()."""
+import math
 import random
 import re
 import time
@@ -19,7 +20,7 @@ class NodeType:
     def __init__(self, kind: str, category: str, inputs: List[Port] = (), outputs: List[Port] = (),
                  props: List[Dict[str, Any]] = (), event: Optional[Tuple[str, ...]] = None,
                  match: Optional[Callable] = None, run: Optional[Callable] = None, compute: Optional[Callable] = None,
-                 title: str = "", plugin: str = "") -> None:
+                 title: str = "", plugin: str = "", ported: bool = False) -> None:
         self.kind = kind
         self.category = category
         self.inputs = list(inputs)
@@ -31,6 +32,7 @@ class NodeType:
         self.compute = compute
         self.title = title
         self.plugin = plugin
+        self.ported = ported
 
     def defaults(self) -> Dict[str, Any]:
         return {p["id"]: p.get("default") for p in self.props}
@@ -50,6 +52,38 @@ def register(node: NodeType) -> None:
 def unregister_plugin(plugin: str) -> None:
     for kind in [k for k, t in TYPES.items() if t.plugin == plugin]:
         TYPES.pop(kind)
+
+
+MAX_OUTS = 8
+
+
+def _cases(props: Dict[str, Any]) -> List[str]:
+    return [line.strip() for line in str(props.get("cases") or "").splitlines() if line.strip()][:MAX_OUTS]
+
+
+def ports_for(node: Dict[str, Any]) -> Tuple[List[Port], List[Port]]:
+    """The ports a node shows: the numbered outputs follow the node's own setting."""
+    kind = TYPES.get(node["type"])
+    if kind is None:
+        return [], []
+    outputs = list(kind.outputs)
+    props = node.get("props") or {}
+    count = None
+    if node["type"] == "flow.switch":
+        count = len(_cases(props))
+    elif any(p["id"] == "outputs" for p in kind.props):
+        count = max(2, min(MAX_OUTS, int(props.get("outputs") or 2)))
+    if count is not None:
+        outputs = [p for p in outputs if not (p[0].startswith("out") and p[0][3:].isdigit() and int(p[0][3:]) > count)]
+    return list(kind.inputs), outputs
+
+
+def port_label(node: Dict[str, Any], name: str) -> Optional[str]:
+    if node["type"] == "flow.switch" and name.startswith("out") and name[3:].isdigit():
+        cases = _cases(node.get("props") or {})
+        index = int(name[3:]) - 1
+        return cases[index] if index < len(cases) else None
+    return None
 
 
 def compatible(out_type: str, in_type: str) -> bool:
@@ -133,8 +167,8 @@ def _sub_match(props, event, state) -> bool:
     return _at_least(props, event)
 
 
-def _stream_match(props, event, state) -> bool:
-    return (props.get("when") or "online") == event.get("type", "").split(".")[-1]
+def _ban_match(props, event, state) -> bool:
+    return (props.get("what") or "any") in ("any", event.get("type"))
 
 
 def _twitch_other_match(props, event, state) -> bool:
@@ -175,17 +209,15 @@ trigger("trigger.cheer", ("cheer",), USER_OUT + [("amount", "number"), ("text", 
 trigger("trigger.raid", ("raid",), USER_OUT + [("amount", "number")], [_prop("minimum", "number", 0)],
         lambda p, e, s: _at_least(p, e))
 trigger("trigger.reward", ("reward",), USER_OUT + [("text", "text"), ("amount", "number")],
-        [_prop("reward", "text", "")], _reward_match)
+        [_prop("reward", "reward", "")], _reward_match)
 trigger("trigger.donation", ("donation",), USER_OUT + [("amount", "number"), ("currency", "text"), ("text", "text")],
         [_prop("minimum", "number", 0)], lambda p, e, s: _at_least(p, e))
-trigger("trigger.twitch_other", ("hype_train.begin", "hype_train.end", "poll.begin", "poll.end",
-                                 "prediction.begin", "prediction.end"), [("exec", "exec"), ("text", "text"),
-                                                                         ("amount", "number")],
-        [_prop("what", "choice", "hype_train.begin", choices=("hype_train.begin", "hype_train.end", "poll.begin",
-                                                              "poll.end", "prediction.begin", "prediction.end"))],
-        _twitch_other_match)
-trigger("trigger.stream", ("stream.online", "stream.offline"), [("exec", "exec")],
-        [_prop("when", "choice", "online", choices=("online", "offline"))], _stream_match)
+CHANNEL_EVENTS = ("stream.online", "stream.offline", "hype_train.begin", "hype_train.end", "poll.begin", "poll.end",
+                  "prediction.begin", "prediction.end")
+trigger("trigger.twitch_other", CHANNEL_EVENTS, [("exec", "exec"), ("text", "text"), ("amount", "number")],
+        [_prop("what", "choice", "stream.online", choices=CHANNEL_EVENTS)], _twitch_other_match)
+trigger("trigger.ban", ("ban", "timeout"), USER_OUT + [("amount", "number"), ("text", "text")],
+        [_prop("what", "choice", "any", choices=("any", "ban", "timeout"))], _ban_match)
 trigger("trigger.key", ("key.down",), [("exec", "exec"), ("key", "text")],
         [_prop("mode", "choice", "key", choices=("key", "any", "random")), _prop("key", "text", "F9"),
          _prop("pool", "choice", "letters", choices=("letters", "digits", "function", "custom")),
@@ -251,13 +283,11 @@ def _random(ctx, node, port):
 
 
 def _sequence(ctx, node, port):
-    return [f"out{i + 1}" for i in range(int(node["props"].get("outputs") or 2))]
-
-
-def _cycle(ctx, node, port):
-    count = int(node["props"].get("outputs") or 2)
+    count = max(2, min(MAX_OUTS, int(node["props"].get("outputs") or 2)))
+    if node["props"].get("mode") != "step":
+        return [f"out{i + 1}" for i in range(count)]
     store = ctx.state.setdefault("cycles", {})
-    index = store.get(node["id"], 0)
+    index = store.get(node["id"], 0) % count
     store[node["id"]] = (index + 1) % count
     return [f"out{index + 1}"]
 
@@ -294,27 +324,72 @@ def _gate(ctx, node, port):
 
 
 def _counter(ctx, node, port):
+    props = node["props"]
     counts = ctx.state.setdefault("counters", {})
+    windows = ctx.state.setdefault("windows", {})
     if port == "reset":
-        counts[node["id"]] = 0
+        counts.pop(node["id"], None)
+        windows.pop(node["id"], None)
         return []
+    every = max(1, int(props.get("every") or 1))
+    span = float(props.get("seconds") or 0)
+    if span > 0:
+        times = windows.setdefault(node["id"], [])
+        now = time.monotonic()
+        times[:] = [t for t in times if now - t <= span] + [now]
+        ctx.set_out(node, "count", len(times))
+        if len(times) >= every:
+            times.clear()
+            return ["hit"]
+        return ["miss"]
     count = counts.get(node["id"], 0) + 1
     counts[node["id"]] = count
     ctx.set_out(node, "count", count)
-    every = max(1, int(node["props"].get("every") or 1))
     return ["hit" if count % every == 0 else "miss"]
 
 
-def _window(ctx, node, port):
-    times = ctx.state.setdefault("windows", {}).setdefault(node["id"], [])
-    now = time.monotonic()
-    span = float(node["props"].get("seconds") or 60)
-    times[:] = [t for t in times if now - t <= span] + [now]
-    ctx.set_out(node, "count", len(times))
-    if len(times) >= int(node["props"].get("count") or 1):
-        times.clear()
-        return ["reached"]
-    return ["waiting"]
+MAX_LOOP = 500
+
+
+def _loop(ctx, node, port):
+    props = node["props"]
+    repeating = props.get("mode") == "while"
+    if repeating:
+        limit = MAX_LOOP
+    else:
+        given = ctx.value(node, "count")
+        limit = max(0, min(MAX_LOOP, int(_number(props.get("count") if given is None else given))))
+    for index in range(limit):
+        if repeating and not _truthy(ctx.value(node, "condition")):
+            break
+        ctx.set_out(node, "index", index)
+        ctx.follow(node, "body")
+        if ctx.broken:
+            ctx.broken = False
+            break
+        if ctx.halted:
+            break
+    return ["done"]
+
+
+def _break(ctx, node, port):
+    ctx.broken = True
+    return []
+
+
+def _same(value: Any, case: str) -> bool:
+    try:
+        return float(value) == float(case)
+    except (TypeError, ValueError):
+        return str(value if value is not None else "").strip().casefold() == case.casefold()
+
+
+def _switch(ctx, node, port):
+    value = ctx.value(node, "value")
+    for index, case in enumerate(_cases(node["props"])):
+        if _same(value, case):
+            return [f"out{index + 1}"]
+    return ["default"]
 
 
 EXEC_IN: List[Port] = [("exec", "exec")]
@@ -322,24 +397,28 @@ flow("flow.if", EXEC_IN + [("condition", "bool")], [("yes", "exec"), ("no", "exe
 flow("flow.cooldown", EXEC_IN, [("passed", "exec"), ("blocked", "exec"), ("remaining", "number")],
      [_prop("seconds", "number", 30), _prop("scope", "choice", "all", choices=("all", "user"))], _cooldown)
 flow("flow.chance", EXEC_IN, [("yes", "exec"), ("no", "exec")], [_prop("percent", "number", 50)], _chance)
-_OUTS = [(f"out{i}", "exec") for i in range(1, 7)]
-flow("flow.random", EXEC_IN, _OUTS, [_prop("outputs", "number", 2, low=2, high=6), _prop("weights", "text", "")],
-     _random)
-flow("flow.sequence", EXEC_IN, _OUTS, [_prop("outputs", "number", 2, low=2, high=6)], _sequence)
-flow("flow.cycle", EXEC_IN, _OUTS, [_prop("outputs", "number", 2, low=2, high=6)], _cycle)
+_OUTS = [(f"out{i}", "exec") for i in range(1, MAX_OUTS + 1)]
+_COUNT = _prop("outputs", "number", 2, low=2, high=MAX_OUTS)
+flow("flow.random", EXEC_IN, _OUTS, [_COUNT, _prop("weights", "text", "")], _random)
+flow("flow.sequence", EXEC_IN, _OUTS, [_COUNT, _prop("mode", "choice", "all", choices=("all", "step"))], _sequence)
+flow("flow.switch", EXEC_IN + [("value", "any")], _OUTS + [("default", "exec")],
+     [_prop("cases", "text", "one\ntwo\nthree")], _switch)
+flow("flow.loop", EXEC_IN + [("condition", "bool"), ("count", "number")],
+     [("body", "exec"), ("done", "exec"), ("index", "number")],
+     [_prop("mode", "choice", "count", choices=("count", "while")),
+      _prop("count", "number", 3, low=0, high=MAX_LOOP, when={"mode": ("count",)})], _loop)
+flow("flow.break", EXEC_IN, [], [], _break)
 flow("flow.once", EXEC_IN + [("reset", "exec")], [("first", "exec"), ("again", "exec")], [], _once)
 flow("flow.wait", EXEC_IN, [("out", "exec")], [_prop("seconds", "number", 1)], _wait)
 flow("flow.gate", EXEC_IN + [("open", "exec"), ("close", "exec"), ("toggle", "exec")], [("out", "exec")],
      [_prop("open", "bool", True)], _gate)
 flow("flow.counter", EXEC_IN + [("reset", "exec")], [("hit", "exec"), ("miss", "exec"), ("count", "number")],
-     [_prop("every", "number", 10)], _counter)
-flow("flow.window", EXEC_IN, [("reached", "exec"), ("waiting", "exec"), ("count", "number")],
-     [_prop("count", "number", 10), _prop("seconds", "number", 60)], _window)
+     [_prop("every", "number", 10), _prop("seconds", "number", 0)], _counter)
 
 
 def data_node(kind: str, inputs: List[Port], outputs: List[Port], props: List[Dict[str, Any]],
-              compute: Callable) -> None:
-    register(NodeType(kind, "data", inputs=inputs, outputs=outputs, props=props, compute=compute))
+              compute: Callable, ported: bool = False) -> None:
+    register(NodeType(kind, "data", inputs=inputs, outputs=outputs, props=props, compute=compute, ported=ported))
 
 
 _FIELD = re.compile(r"\{([a-z_]+(?:\.[a-z_]+)?)\}")
@@ -385,6 +464,17 @@ VARIABLE_KINDS = {
 VARIABLE_OPS = ("set", "add", "subtract", "multiply", "append", "toggle")
 LEGACY_VARIABLES = {"var.number": "number", "var.text": "text", "var.bool": "bool", "action.set_number": "number",
                     "action.set_text": "text", "action.set_bool": "bool", "action.variable": "number"}
+LEGACY_SIMPLE = {
+    "data.and": ("data.logic", {"op": "and"}), "data.or": ("data.logic", {"op": "or"}),
+    "data.not": ("data.logic", {"op": "not"}), "data.role": ("data.viewer", {}),
+    "flow.cycle": ("flow.sequence", {"mode": "step"}),
+    "action.avatar_fire": ("action.avatar", {"mode": "fire"}), "action.avatar_set": ("action.avatar", {"mode": "set"}),
+    "action.avatar_sequence": ("action.avatar", {"mode": "sequence"}),
+    "action.image_profile": ("action.profile", {"kind": "image"}),
+    "action.sound_profile": ("action.profile", {"kind": "sound"}),
+    "action.tts": ("action.speech", {"do": "say"}),
+    "action.widget_show": ("action.widget", {"do": "show"}), "action.widget_set": ("action.widget", {"do": "set"}),
+}
 
 
 def variable_kind(props: Dict[str, Any]) -> str:
@@ -392,16 +482,35 @@ def variable_kind(props: Dict[str, Any]) -> str:
     return kind if kind in VARIABLE_KINDS else "number"
 
 
-def upgrade(raw: Dict[str, Any]) -> Dict[str, Any]:
-    """Older boards had a node for reading and another for writing, one pair per type."""
+def upgrade(raw: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Dict[str, str]]]:
+    """Older boards had separate nodes for what are now modes of one node; this turns them into the new ones and
+    says which ports changed names, so the wires follow."""
     kind = raw.get("type")
-    if kind not in LEGACY_VARIABLES:
-        return raw
     props = dict(raw.get("props") or {})
-    props["type"] = LEGACY_VARIABLES[kind]
-    if kind == "action.variable":
-        props["op"] = props.pop("mode", "add")
-    return {**raw, "type": "data.variable", "props": props}
+    renames: Dict[str, Dict[str, str]] = {}
+    if kind in LEGACY_VARIABLES:
+        props["type"] = LEGACY_VARIABLES[kind]
+        if kind == "action.variable":
+            props["op"] = props.pop("mode", "add")
+        new = "data.variable"
+    elif kind in LEGACY_SIMPLE:
+        new, patch = LEGACY_SIMPLE[kind]
+        props.update(patch)
+    elif kind == "data.number":
+        new, props = "data.variable", {"type": "number", "name": "", "value": props.get("value", 0)}
+    elif kind == "data.random":
+        new, props = "data.math", {"op": "random", "a": props.get("min", 1), "value": props.get("max", 6)}
+        renames = {"out": {"value": "result"}}
+    elif kind == "flow.window":
+        new, props = "flow.counter", {"every": props.get("count", 10), "seconds": props.get("seconds", 60)}
+        renames = {"out": {"reached": "hit", "waiting": "miss"}}
+    elif kind == "action.tts_control":
+        new, props = "action.speech", {"do": props.get("do", "skip")}
+    elif kind == "trigger.stream":
+        new, props = "trigger.twitch_other", {"what": "stream." + str(props.get("when") or "online")}
+    else:
+        return raw, renames
+    return {**raw, "type": new, "props": props}, renames
 
 
 def _stored(ctx, node) -> Any:
@@ -458,17 +567,67 @@ def _compare(ctx, node):
 
 
 def _math(ctx, node):
-    a, b = _number(ctx.value(node, "a")), ctx.value(node, "b")
-    b = _number(node["props"].get("value") if b is None else b)
-    op = node["props"].get("op") or "+"
-    if op == "/":
-        return a / b if b else 0.0
-    return {"+": a + b, "-": a - b, "*": a * b, "min": min(a, b), "max": max(a, b)}.get(op, a + b)
+    props = node["props"]
+    given = ctx.value(node, "a")
+    a = _number(props.get("a") if given is None else given)
+    b = ctx.value(node, "b")
+    b = _number(props.get("value") if b is None else b)
+    op = props.get("op") or "+"
+    try:
+        if op == "/":
+            return a / b if b else 0.0
+        if op == "mod":
+            return a % b if b else 0.0
+        if op == "pow":
+            return a ** b
+        if op == "round":
+            return _whole(round(a, max(0, int(b))))
+        if op == "floor":
+            return math.floor(a)
+        if op == "ceil":
+            return math.ceil(a)
+        if op == "abs":
+            return abs(a)
+        if op == "random":
+            low, high = int(min(a, b)), int(max(a, b))
+            return random.randint(low, high)
+        result = {"+": a + b, "-": a - b, "*": a * b, "min": min(a, b), "max": max(a, b)}.get(op, a + b)
+    except (OverflowError, ValueError, ZeroDivisionError):
+        return 0.0
+    return _whole(result) if math.isfinite(result) else 0.0
 
 
-def _role(ctx, node):
+def _logic(ctx, node):
+    a, b = _truthy(ctx.value(node, "a")), _truthy(ctx.value(node, "b"))
+    return {"and": a and b, "or": a or b, "xor": a != b, "not": not a}.get(node["props"].get("op") or "and", False)
+
+
+def _viewer(ctx, node, port):
     user = ctx.value(node, "user") or ctx.event.get("user") or {}
-    return (node["props"].get("role") or "subs") in ((user or {}).get("roles") or ())
+    if port == "result":
+        role = node["props"].get("role") or "subs"
+        return role == "all" or role in (user.get("roles") or ())
+    return user.get(port) or (user.get("login") if port == "name" else "")
+
+
+def _field(ctx, node):
+    value = ctx.value(node, "data")
+    if value is None:
+        value = (ctx.event.get("data") or {})
+    for part in [p for p in str(node["props"].get("path") or "").split(".") if p]:
+        if isinstance(value, dict):
+            value = value.get(part)
+        elif isinstance(value, list) and part.isdigit() and int(part) < len(value):
+            value = value[int(part)]
+        else:
+            return None
+    return value
+
+
+def _time(ctx, node, port):
+    now = time.localtime()
+    return {"hour": now.tm_hour, "minute": now.tm_min, "second": now.tm_sec, "weekday": now.tm_wday + 1,
+            "day": now.tm_mday, "month": now.tm_mon, "year": now.tm_year, "timestamp": int(time.time())}.get(port, 0)
 
 
 def _text(ctx, node):
@@ -482,24 +641,19 @@ def _text(ctx, node):
 
 data_node("data.text", [("a", "any"), ("b", "any"), ("c", "any")], [("text", "text")],
           [_prop("template", "text", "{name}: {text}")], _text)
-data_node("data.number", [], [("value", "number")], [_prop("value", "number", 0)],
-          lambda ctx, node: _number(node["props"].get("value")))
 data_node("data.compare", [("a", "any"), ("b", "any")], [("result", "bool")],
           [_prop("op", "choice", "=", choices=("=", "!=", "<", ">", "<=", ">=", "contains", "starts")),
            _prop("value", "text", "")], _compare)
-data_node("data.and", [("a", "bool"), ("b", "bool")], [("result", "bool")], [],
-          lambda ctx, node: bool(ctx.value(node, "a")) and bool(ctx.value(node, "b")))
-data_node("data.or", [("a", "bool"), ("b", "bool")], [("result", "bool")], [],
-          lambda ctx, node: bool(ctx.value(node, "a")) or bool(ctx.value(node, "b")))
-data_node("data.not", [("a", "bool")], [("result", "bool")], [], lambda ctx, node: not ctx.value(node, "a"))
+data_node("data.logic", [("a", "bool"), ("b", "bool")], [("result", "bool")],
+          [_prop("op", "choice", "and", choices=("and", "or", "xor", "not"))], _logic)
+MATH_OPS = ("+", "-", "*", "/", "mod", "pow", "min", "max", "round", "floor", "ceil", "abs", "random")
 data_node("data.math", [("a", "number"), ("b", "number")], [("result", "number")],
-          [_prop("op", "choice", "+", choices=("+", "-", "*", "/", "min", "max")), _prop("value", "number", 1)], _math)
-data_node("data.random", [], [("value", "number")], [_prop("min", "number", 1), _prop("max", "number", 6)],
-          lambda ctx, node: random.randint(int(_number(node["props"].get("min"))),
-                                           max(int(_number(node["props"].get("min"))),
-                                               int(_number(node["props"].get("max"))))))
-data_node("data.role", [("user", "user")], [("result", "bool")],
-          [_prop("role", "choice", "subs", choices=ROLES[1:] + ("broadcaster",))], _role)
+          [_prop("op", "choice", "+", choices=MATH_OPS), _prop("a", "number", 0), _prop("value", "number", 1)], _math)
+data_node("data.viewer", [("user", "user")], [("result", "bool"), ("name", "text"), ("login", "text"), ("id", "text")],
+          [_prop("role", "choice", "subs", choices=ROLES + ("broadcaster",))], _viewer, ported=True)
+data_node("data.field", [("data", "any")], [("value", "any")], [_prop("path", "text", "")], _field)
+data_node("data.time", [], [(name, "number") for name in ("hour", "minute", "second", "weekday", "day", "month", "year",
+                                                           "timestamp")], [], _time, ported=True)
 register(NodeType(
     "data.variable", "data", inputs=EXEC_IN + [("value", "any")], outputs=[("exec", "exec"), ("value", "any")],
     props=[_prop("name", "text", "score"), _prop("type", "choice", "number", choices=tuple(VARIABLE_KINDS)),
@@ -511,37 +665,58 @@ data_node("data.pick", [], [("text", "text")], [_prop("lines", "text", "one\ntwo
                                            if line.strip()] or [""]))
 
 
+def _fill(ctx, node, inputs: List[Port]) -> Dict[str, Any]:
+    values = dict(node["props"])
+    for port_name, _ in inputs:
+        value = ctx.value(node, port_name)
+        if value is not None:
+            values[port_name] = value
+    for key, value in list(values.items()):
+        if isinstance(value, str) and "{" in value:
+            values[key] = fill_template(value, ctx.values)
+    return values
+
+
 def action(kind: str, name: str, inputs: List[Port], props: List[Dict[str, Any]], plugin: str = "") -> None:
     def run(ctx, node, port, _name=name):
-        values = dict(node["props"])
-        for port_name, _ in inputs:
-            value = ctx.value(node, port_name)
-            if value is not None:
-                values[port_name] = value
-        for key, value in list(values.items()):
-            if isinstance(value, str) and "{" in value:
-                values[key] = fill_template(value, ctx.values)
-        ctx.act(node, _name, values)
+        ctx.act(node, _name, _fill(ctx, node, inputs))
         return ["exec"]
 
     register(NodeType(kind, "action", inputs=EXEC_IN + inputs, outputs=[("exec", "exec")], props=props, run=run,
                       plugin=plugin))
 
 
+def action_modes(kind: str, selector: str, handlers: Dict[str, str], inputs: List[Port],
+                 props: List[Dict[str, Any]]) -> None:
+    """One node for a family of actions: the chosen mode says which one runs."""
+    first = next(iter(handlers))
+
+    def run(ctx, node, port):
+        name = handlers.get(node["props"].get(selector) or first) or handlers[first]
+        ctx.act(node, name, _fill(ctx, node, inputs))
+        return ["exec"]
+
+    register(NodeType(kind, "action", inputs=EXEC_IN + inputs, outputs=[("exec", "exec")],
+                      props=[_prop(selector, "choice", first, choices=tuple(handlers))] + props, run=run))
+
+
 SLOT = _prop("slot", "number", 1, low=1, high=8)
-action("action.avatar_fire", "avatar.fire", [], [SLOT, _prop("param", "param", "")])
-action("action.avatar_set", "avatar.set", [("value", "number")], [SLOT, _prop("param", "param", ""),
-                                                                  _prop("value", "number", 1)])
-action("action.avatar_sequence", "avatar.sequence", [], [SLOT, _prop("sequence", "text", "")])
-action("action.image_profile", "profile.image", [], [SLOT, _prop("profile", "image_profile", "")])
-action("action.sound_profile", "profile.sound", [], [SLOT, _prop("profile", "sound_profile", "")])
+action_modes("action.avatar", "mode", {"fire": "avatar.fire", "set": "avatar.set", "sequence": "avatar.sequence"},
+             [("value", "number")],
+             [SLOT, _prop("param", "param", "", when={"mode": ("fire", "set")}),
+              _prop("value", "number", 1, when={"mode": ("set",)}),
+              _prop("sequence", "text", "", when={"mode": ("sequence",)})])
+action_modes("action.profile", "kind", {"image": "profile.image", "sound": "profile.sound"}, [],
+             [SLOT, _prop("profile", "profile", "")])
 action("action.chat", "chat.send", [("text", "text")], [_prop("text", "text", "{name}, thanks!")])
 action("action.reward", "reward.settle", [], [_prop("result", "choice", "fulfill", choices=("fulfill", "refund"))])
 action("action.publish", "event.publish", [("data", "any")], [_prop("name", "text", "my-event")])
 action("action.log", "event.log", [("text", "text")], [_prop("text", "text", "{name}")])
-action("action.tts", "tts.say", [("text", "text")], [_prop("text", "text", "{name}: {text}"), _prop("voice", "voice", "")])
-action("action.tts_control", "tts.control", [], [_prop("do", "choice", "skip", choices=("skip", "clear", "pause"))])
-action("action.widget_show", "widget.show", [("text", "text")], [_prop("widget", "widget", "")])
-action("action.widget_set", "widget.set", [("value", "any")],
-       [_prop("widget", "widget", ""), _prop("field", "text", "current"),
-        _prop("mode", "choice", "add", choices=("set", "add")), _prop("value", "number", 1)])
+action_modes("action.speech", "do", {"say": "tts.say", "skip": "tts.control", "clear": "tts.control",
+                                     "pause": "tts.control"}, [("text", "text")],
+             [_prop("text", "text", "{name}: {text}", when={"do": ("say",)}),
+              _prop("voice", "voice", "", when={"do": ("say",)})])
+action_modes("action.widget", "do", {"show": "widget.show", "set": "widget.set"}, [("text", "text"), ("value", "any")],
+             [_prop("widget", "widget", ""), _prop("field", "text", "current", when={"do": ("set",)}),
+              _prop("mode", "choice", "add", choices=("set", "add"), when={"do": ("set",)}),
+              _prop("value", "number", 1, when={"do": ("set",)})])

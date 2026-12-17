@@ -1,18 +1,17 @@
-"""Signing in to Twitch, and the channel point rewards."""
+"""Signing in to Twitch."""
 import threading
-from typing import Any, Dict, List
 
 from PySide6.QtCore import QObject, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QFont
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
+    QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
 
 from app.modules.twitch.account import account
 from app.ui import i18n, icons, theme
 from app.ui.screens.remote_cards import QrCode
 from app.ui.state import AppState
-from app.ui.widgets.common import Card, clear_layout, muted, number_field
+from app.ui.widgets.common import Card, muted
 
 
 class _Relay(QObject):
@@ -20,7 +19,6 @@ class _Relay(QObject):
 
     changed = Signal()
     signed_in = Signal(bool)
-    rewards = Signal(list)
 
 
 class SignInDialog(QDialog):
@@ -154,109 +152,4 @@ class TwitchAccountCard(Card):
         self.set_title(i18n.t("twitch.title"))
         self.hint.setText(i18n.t("twitch.hint"))
         self.error.hide()
-        self.refresh()
-
-
-class RewardsCard(Card):
-    """The channel's rewards; the app can create its own (only those it may complete or refund)."""
-
-    def __init__(self, state: AppState):
-        super().__init__()
-        self.state = state
-        self.relay = _Relay()
-        self.relay.rewards.connect(self._show)
-        self.relay.changed.connect(self.refresh)
-        account.on_change(self.relay.changed.emit)
-        self.hint = muted("", "faint", wrap=True)
-        self.body.addWidget(self.hint)
-        self.list = QVBoxLayout()
-        self.list.setSpacing(4)
-        self.body.addLayout(self.list)
-        self.form = QWidget()
-        form = QVBoxLayout(self.form)
-        form.setContentsMargins(0, 6, 0, 0)
-        form.setSpacing(6)
-        row = QHBoxLayout()
-        row.setSpacing(6)
-        self.title = QLineEdit()
-        self.title.setMaxLength(45)
-        self.cost = number_field(1, 1_000_000)
-        self.cost.setValue(100)
-        self.cost.setFixedWidth(100)
-        row.addWidget(self.title, 1)
-        row.addWidget(self.cost)
-        form.addLayout(row)
-        self.needs_text = QCheckBox()
-        form.addWidget(self.needs_text)
-        buttons = QHBoxLayout()
-        self.create = QPushButton()
-        self.create.setIcon(icons.icon("plus", theme.TEXT))
-        self.create.clicked.connect(self._create)
-        self.reload = QPushButton()
-        self.reload.setObjectName("icon")
-        self.reload.setIcon(icons.icon("refresh", theme.MUTED, theme.TEXT))
-        self.reload.clicked.connect(self.refresh)
-        buttons.addWidget(self.create)
-        buttons.addStretch()
-        buttons.addWidget(self.reload)
-        form.addLayout(buttons)
-        self.message = muted("", "faint", wrap=True)
-        form.addWidget(self.message)
-        self.body.addWidget(self.form)
-        self._loaded = False
-        self.retranslate()
-
-    def showEvent(self, event) -> None:
-        super().showEvent(event)
-        if not self._loaded:
-            self.refresh()
-
-    def refresh(self) -> None:
-        signed = account.signed_in() and account.status() != "auth"
-        self.form.setVisible(signed)
-        self.hint.setText(i18n.t("twitch.rewards_hint" if signed else "twitch.rewards_signed_out"))
-        clear_layout(self.list)
-        if not signed:
-            return
-        self._loaded = True
-        threading.Thread(target=lambda: self.relay.rewards.emit(account.rewards()), name="twitch-rewards",
-                         daemon=True).start()
-
-    def _show(self, rewards: List[Dict[str, Any]]) -> None:
-        clear_layout(self.list)
-        for reward in rewards:
-            row = QHBoxLayout()
-            name = QLabel(reward.get("title", ""))
-            cost = muted(str(reward.get("cost", "")), "faint")
-            row.addWidget(name, 1)
-            if reward.get("manageable"):
-                mark = muted(i18n.t("twitch.reward_ours"), "faint")
-                mark.setToolTip(i18n.t("twitch.reward_ours_tip"))
-                row.addWidget(mark)
-            row.addWidget(cost)
-            self.list.addLayout(row)
-        if not rewards:
-            self.list.addWidget(muted(i18n.t("twitch.no_rewards"), "faint"))
-
-    def _create(self) -> None:
-        title = self.title.text().strip()
-        if not title:
-            self.title.setFocus()
-            return
-        self.create.setEnabled(False)
-        error = account.create_reward(title, self.cost.value(), needs_text=self.needs_text.isChecked())
-        self.create.setEnabled(True)
-        self.message.setText(i18n.t("twitch.reward_failed", reason=error) if error else i18n.t("twitch.reward_created"))
-        if not error:
-            self.title.clear()
-            self.refresh()
-
-    def retranslate(self) -> None:
-        self.set_title(i18n.t("twitch.rewards"))
-        self.title.setPlaceholderText(i18n.t("twitch.reward_title"))
-        self.cost.setToolTip(i18n.t("twitch.reward_cost"))
-        self.needs_text.setText(i18n.t("twitch.reward_text"))
-        self.create.setText(" " + i18n.t("twitch.reward_create"))
-        self.reload.setToolTip(i18n.t("source.refresh"))
-        self.message.setText("")
         self.refresh()

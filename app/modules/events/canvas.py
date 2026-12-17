@@ -57,11 +57,14 @@ def normalize(doc: Any) -> Dict[str, Any]:
     result["view"] = {"x": float(view.get("x", 0) or 0), "y": float(view.get("y", 0) or 0),
                       "zoom": min(4.0, max(0.1, float(view.get("zoom", 1) or 1)))}
     seen: Set[str] = set()
+    renamed: Dict[str, Dict[str, Dict[str, str]]] = {}
     for raw in doc.get("nodes") or []:
         if not isinstance(raw, dict) or not raw.get("id") or not raw.get("type") or raw["id"] in seen:
             continue
         seen.add(raw["id"])
-        raw = nodes.upgrade(raw)
+        raw, renames = nodes.upgrade(raw)
+        if renames:
+            renamed[raw["id"]] = renames
         kind = nodes.TYPES.get(raw["type"])
         props = dict(kind.defaults()) if kind else {}
         if isinstance(raw.get("props"), dict):
@@ -74,6 +77,8 @@ def normalize(doc: Any) -> Dict[str, Any]:
             (a, a_port), (b, b_port) = raw["from"], raw["to"]
         except (KeyError, TypeError, ValueError):
             continue
+        a_port = renamed.get(a, {}).get("out", {}).get(a_port, a_port)
+        b_port = renamed.get(b, {}).get("in", {}).get(b_port, b_port)
         if a in seen and b in seen:
             result["links"].append({"from": [str(a), str(a_port)], "to": [str(b), str(b_port)]})
     for key in ("groups", "notes"):
@@ -175,9 +180,14 @@ class Run:
         self.steps = 0
         self.path: List[str] = []
         self.error = ""
+        self.broken = False
         self._by_id = engine.by_id
         self._links_in = engine.links_in
         self._links_out = engine.links_out
+
+    @property
+    def halted(self) -> bool:
+        return self.steps > MAX_STEPS
 
     def set_out(self, node: Dict[str, Any], port: str, value: Any) -> None:
         self.outs[(node["id"], port)] = value
@@ -199,6 +209,8 @@ class Run:
             return self.values.get(link[1], self.values.get("data", {}).get(link[1]))
         if kind.compute is not None:
             try:
+                if kind.ported:
+                    return kind.compute(_Scoped(self, depth + 1), source, link[1])
                 return kind.compute(_Scoped(self, depth + 1), source)
             except Exception:
                 _LOGGER.exception("Event node %s failed", source["type"])
@@ -233,7 +245,7 @@ class Run:
         while stack:
             node_id, in_port = stack.pop()
             ports = self._step(node_id, in_port)
-            if ports is None:
+            if ports is None or self.broken:
                 return
             current = self._by_id[node_id]
             targets: List[Tuple[str, str]] = []
@@ -410,7 +422,7 @@ class Engine:
                 self._waits -= 1
                 if self.by_id.get(node["id"]) is None:
                     return
-                run.doc, run.steps = self.doc, 0
+                run.doc, run.steps, run.broken = self.doc, 0, False
                 run.path = [node["id"]]
                 run.follow(node, port)
                 self._record(run)

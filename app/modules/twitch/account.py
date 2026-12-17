@@ -20,6 +20,7 @@ SETTING = "twitch-account"
 
 class Account:
     def __init__(self) -> None:
+        self._reward_titles: List[str] = []
         self.eventsub = EventSub(bus.publish)
         self.login: Optional[DeviceLogin] = None
         self._listeners: List[Callable[[], None]] = []
@@ -147,21 +148,38 @@ class Account:
         if user is None:
             return []
         try:
-            return helix.rewards(user["id"])
+            found = helix.rewards(user["id"])
         except (AuthError, ConnectionError):
             return []
+        self._reward_titles = [r.get("title", "") for r in found]
+        return found
 
-    def create_reward(self, title: str, cost: int, prompt: str = "", needs_text: bool = False,
-                      cooldown: int = 0) -> str:
-        """"" when created, else Twitch's reason."""
+    def reward_titles(self) -> List[str]:
+        """The titles seen on the last look at the channel's rewards (no request is made)."""
+        return list(self._reward_titles)
+
+    def save_reward(self, reward_id: str, options: Dict[str, Any]) -> str:
+        """Creates a reward (no id) or changes one of ours; "" when done, else Twitch's reason."""
         user = self.user()
         if user is None:
             return "not signed in"
         try:
-            created, error = helix.create_reward(user["id"], title, cost, prompt, needs_text, cooldown)
+            if reward_id:
+                saved, error = helix.update_reward(user["id"], reward_id, options)
+            else:
+                saved, error = helix.create_reward(user["id"], options)
         except (AuthError, ConnectionError) as failure:
             return str(failure)
-        return "" if created else error
+        return "" if saved else error
+
+    def delete_reward(self, reward_id: str) -> str:
+        user = self.user()
+        if user is None:
+            return "not signed in"
+        try:
+            return helix.delete_reward(user["id"], reward_id)
+        except (AuthError, ConnectionError) as failure:
+            return str(failure)
 
     def settle(self, event: Optional[Dict[str, Any]], fulfilled: bool) -> bool:
         """Mark the redemption of a reward event done, or give the points back."""

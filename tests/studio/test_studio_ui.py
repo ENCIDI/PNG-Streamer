@@ -487,7 +487,7 @@ def test_events_mode_edits_the_board(application, qt_app):
     editor = window.mode_editors["events"]
     model, board = editor.model, editor.board
     trigger = model.add_node("trigger.follow", QPointF(0, 0))
-    fire = model.add_node("action.avatar_fire", QPointF(300, 0))
+    fire = model.add_node("action.avatar", QPointF(300, 0))
     assert model.connect_ports(trigger, "exec", fire, "exec")
     assert not model.connect_ports(trigger, "exec", fire, "value"), "an exec wire cannot go into a data socket"
     board.rebuild()
@@ -637,4 +637,44 @@ def test_variable_node_inspector_follows_the_chosen_type(application, qt_app):
         assert model.node(node_id)["props"]["type"] == kind
         assert choices(rows[i18n.t("prop.op")]) == ops
         assert isinstance(rows[i18n.t("prop.value")], widget)
+    editor.close()
+
+
+def test_inspector_hides_fields_that_do_not_apply_and_ports_follow_cases(application, qt_app):
+    from PySide6.QtCore import QPointF
+    from PySide6.QtWidgets import QFormLayout, QPlainTextEdit
+
+    from app.ui import i18n
+    from app.ui.studio.events_editor import EventsEditor, node_title
+
+    editor = EventsEditor()
+    editor.resize(1100, 700)
+    editor.show()
+    model, inspector = editor.model, editor.inspector
+    avatar = model.add_node("action.avatar", QPointF(0, 0))
+    switch = model.add_node("flow.switch", QPointF(300, 0))
+    editor.board.rebuild()
+
+    def labels():
+        return [inspector.form.itemAt(i, QFormLayout.LabelRole).widget().text() for i in range(inspector.form.rowCount())]
+
+    model.select([("node", avatar)])
+    qt_app.processEvents()
+    assert i18n.t("prop.sequence") not in labels() and i18n.t("prop.value") not in labels()
+    model.edit(lambda doc: model.node(avatar)["props"].update(mode="sequence"))
+    qt_app.processEvents()
+    assert i18n.t("prop.sequence") in labels() and i18n.t("prop.param") not in labels()
+
+    model.select([("node", switch)])
+    qt_app.processEvents()
+    area = inspector.form.itemAt(0, QFormLayout.FieldRole).widget()
+    assert isinstance(area, QPlainTextEdit)
+    area.setFocus()
+    area.setPlainText("a\nb\nc\nd")
+    model.select([("node", avatar)])
+    qt_app.processEvents()
+    editor.board.rebuild()
+    item = editor.board.node_items[switch]
+    assert [name for name, _ in item.outputs] == ["out1", "out2", "out3", "out4", "default"]
+    assert node_title("flow.switch") == "Switch" and node_title("action.avatar") == "Avatar"
     editor.close()

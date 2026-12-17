@@ -9,7 +9,6 @@ from app.modules.twitch_chat import chat as twitch_chat
 from app.ui import i18n
 from app.ui.screens.base import Screen
 from app.ui.screens.layout_editor import LayoutEditor
-from app.ui.screens.twitch_cards import RewardsCard
 from app.ui.screens.remote_cards import ChatCard, ChatLookCard, ChatMessagesCard, PanelCard
 from app.ui.state import AppState
 from app.ui.widgets.chat_preview import ChatPreview
@@ -73,14 +72,12 @@ class ChatScreen(Screen):
         self.look_card = ChatLookCard(state)
         self.messages_card = ChatMessagesCard(state)
         self.trigger_card = None
-        self.rewards_card = RewardsCard(state)
         left = [self.chat_card, self.messages_card]
         if features.STUDIO:
             from app.ui.studio.trigger_card import TriggerCard
 
             self.trigger_card = TriggerCard(state)
             left.append(self.trigger_card)
-        left.append(self.rewards_card)
         settings_scroll = QScrollArea()
         settings_scroll.setWidgetResizable(True)
         settings_scroll.setFrameShape(QFrame.NoFrame)
@@ -147,7 +144,6 @@ class ChatScreen(Screen):
         self.chat_card.retranslate()
         self.look_card.retranslate()
         self.messages_card.retranslate()
-        self.rewards_card.retranslate()
         if self.trigger_card is not None:
             self.trigger_card.retranslate()
         self._fit_settings()
