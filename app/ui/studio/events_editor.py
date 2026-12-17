@@ -1021,7 +1021,7 @@ class Inspector(QWidget):
             elif node["props"].get("mode") == "random":
                 current = canvas.engine.state.get("keys", {}).get(node["id"], {}).get("current")
                 hint = i18n.t("events.current_key", key=current or "…")
-        elif node["type"].startswith("var.") or node["type"].startswith("action.set_"):
+        elif node["type"] == "data.variable":
             hint = self._variable_hint(node)
         self.hint.setText(hint)
         for prop in node_type.props:
@@ -1059,6 +1059,8 @@ class Inspector(QWidget):
 
     def _field(self, node: Dict[str, Any], prop: Dict[str, Any]) -> QWidget:
         node_id, key, value, kind = node["id"], prop["id"], node["props"].get(prop["id"]), prop["type"]
+        if kind == "typed":
+            kind = nodes.variable_kind(node["props"])
         if kind == "bool":
             box = QCheckBox()
             box.setChecked(bool(value))
@@ -1076,7 +1078,8 @@ class Inspector(QWidget):
             return spin
         if kind == "choice":
             combo = Combo()
-            combo.set_items([(_choice_text(c), c) for c in prop.get("choices") or ()], value)
+            choices = (prop.get("by_type") or {}).get(node["props"].get("type")) or prop.get("choices") or ()
+            combo.set_items([(_choice_text(c), c) for c in choices], value)
             combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData()))
             return combo
         if kind == "widget":

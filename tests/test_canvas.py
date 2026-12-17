@@ -236,15 +236,15 @@ def test_typed_variables_keep_their_kind(board):
     engine, calls = board
     load(engine, [
         node("t", "trigger.chat_command", command="!go"),
-        node("n", "action.set_number", name="score", op="add", value=5),
-        node("n2", "action.set_number", name="score", op="multiply", value=3),
-        node("s", "action.set_text", name="last", op="set", value="{name}"),
-        node("s2", "action.set_text", name="last", op="append", value="!"),
-        node("b", "action.set_bool", name="flag", op="toggle"),
-        node("rn", "var.number", name="score"),
-        node("rs", "var.text", name="last", value="none"),
-        node("rb", "var.bool", name="flag"),
-        node("fresh", "var.text", name="never", value="start"),
+        node("n", "data.variable", type="number", name="score", op="add", value=5),
+        node("n2", "data.variable", type="number", name="score", op="multiply", value=3),
+        node("s", "data.variable", type="text", name="last", op="set", value="{name}"),
+        node("s2", "data.variable", type="text", name="last", op="append", value="!"),
+        node("b", "data.variable", type="bool", name="flag", op="toggle"),
+        node("rn", "data.variable", type="number", name="score"),
+        node("rs", "data.variable", type="text", name="last", value="none"),
+        node("rb", "data.variable", type="bool", name="flag"),
+        node("fresh", "data.variable", type="text", name="never", value="start"),
         node("txt", "data.text", template="{a}|{b}|{c}"),
         node("txt2", "data.text", template="{a}"),
         node("m", "action.chat"),
@@ -264,8 +264,8 @@ def test_typed_variables_are_separate_per_user_and_coerced(board):
     engine, calls = board
     load(engine, [
         node("t", "trigger.chat_command", command="!add"),
-        node("w", "action.set_number", name="hugs", op="add", value=1, scope="user"),
-        node("r", "var.number", name="hugs", scope="user"),
+        node("w", "data.variable", type="number", name="hugs", op="add", value=1, scope="user"),
+        node("r", "data.variable", type="number", name="hugs", scope="user"),
         node("txt", "data.text", template="{a}"),
         node("m", "action.chat"),
     ], [link("t", "exec", "w"), link("w", "exec", "m"), {"from": ["r", "value"], "to": ["txt", "a"]},
@@ -274,9 +274,50 @@ def test_typed_variables_are_separate_per_user_and_coerced(board):
         engine.handle(say("!add", login))
     assert [c[1]["text"] for c in calls] == ["1", "1", "2"]
     engine.set_variable("count", "not a number")
-    load(engine, [node("r", "var.number", name="count", value=7), node("txt", "data.text", template="{a}"),
+    load(engine, [node("r", "data.variable", type="number", name="count", value=7), node("txt", "data.text", template="{a}"),
                   node("t", "trigger.follow"), node("m", "action.chat")],
          [link("t", "exec", "m"), {"from": ["r", "value"], "to": ["txt", "a"]}, {"from": ["txt", "text"], "to": ["m", "text"]}])
     calls.clear()
     engine.handle(make_event("twitch", "follow", make_user("1", "ann", "Ann")))
     assert calls[0][1]["text"] == "0"
+
+
+def test_one_variable_node_writes_and_reads_and_is_typed(board):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.chat_command", command="!go"),
+        node("w", "data.variable", name="best", type="number", op="add", value=2, scope="user"),
+        node("flag", "data.variable", name="flag", type="bool", op="toggle"),
+        node("txt", "data.text", template="{a}/{b}"),
+        node("m", "action.chat"),
+    ], [link("t", "exec", "w"), link("w", "exec", "flag"), link("flag", "exec", "m"),
+        {"from": ["w", "value"], "to": ["txt", "a"]}, {"from": ["flag", "value"], "to": ["txt", "b"]},
+        {"from": ["txt", "text"], "to": ["m", "text"]}])
+    for login in ("ann", "ann", "bob"):
+        engine.handle(say("!go", login))
+    assert [c[1]["text"] for c in calls] == ["2/True", "4/False", "2/True"]
+    assert engine.variable("best@ann") == 4 and engine.variable("best@bob") == 2
+
+
+def test_wrong_operation_for_the_type_falls_back_to_set(board):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.chat_command", command="!go"),
+        node("w", "data.variable", name="word", type="text", op="multiply", value="hi"),
+        node("r", "data.variable", name="word", type="text"),
+        node("m", "action.chat"),
+    ], [link("t", "exec", "w"), link("w", "exec", "m"), {"from": ["r", "value"], "to": ["m", "text"]}])
+    engine.handle(say("!go"))
+    assert calls[0][1]["text"] == "hi"
+
+
+def test_old_variable_nodes_become_the_universal_one():
+    doc = canvas.normalize({"nodes": [
+        {"id": "a", "type": "action.variable", "props": {"name": "n", "mode": "add", "value": 3, "scope": "user"}},
+        {"id": "b", "type": "var.text", "props": {"name": "s", "value": "x"}},
+        {"id": "c", "type": "action.set_bool", "props": {"name": "f", "op": "toggle"}},
+        {"id": "d", "type": "data.variable", "props": {"name": "n"}}], "links": []})
+    kinds = {n["id"]: (n["type"], n["props"]["type"], n["props"].get("op")) for n in doc["nodes"]}
+    assert kinds == {"a": ("data.variable", "number", "add"), "b": ("data.variable", "text", "set"),
+                     "c": ("data.variable", "bool", "toggle"), "d": ("data.variable", "number", "set")}
+    assert doc["nodes"][0]["props"]["scope"] == "user"

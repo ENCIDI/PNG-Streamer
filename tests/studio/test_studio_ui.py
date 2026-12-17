@@ -600,3 +600,41 @@ def test_inspector_follows_the_selection_and_saves_typed_text(application, qt_ap
     again = inspector.form.itemAt(0, QFormLayout.FieldRole).widget()
     assert again.toPlainText() == "hello chat"
     editor.close()
+
+
+def test_variable_node_inspector_follows_the_chosen_type(application, qt_app):
+    from PySide6.QtCore import QPointF
+    from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QFormLayout, QLineEdit
+
+    from app.ui import i18n
+
+    from app.ui.studio.events_editor import EventsEditor
+
+    editor = EventsEditor()
+    editor.resize(1100, 700)
+    editor.show()
+    model, inspector = editor.model, editor.inspector
+    node_id = model.add_node("data.variable", QPointF(0, 0))
+    editor.board.rebuild()
+    model.select([("node", node_id)])
+    qt_app.processEvents()
+
+    def fields():
+        return {inspector.form.itemAt(i, QFormLayout.LabelRole).widget().text(): inspector.form.itemAt(
+            i, QFormLayout.FieldRole).widget() for i in range(inspector.form.rowCount())}
+
+    def choices(combo):
+        return [combo.itemData(i) for i in range(combo.count())]
+
+    rows = fields()
+    assert choices(rows[i18n.t("prop.op")]) == ["set", "add", "subtract", "multiply"]
+    assert isinstance(rows[i18n.t("prop.value")], QDoubleSpinBox)
+    for kind, ops, widget in (("text", ["set", "append"], QLineEdit), ("bool", ["set", "toggle"], QCheckBox)):
+        combo = rows[i18n.t("prop.type")]
+        combo.setCurrentIndex(choices(combo).index(kind))
+        qt_app.processEvents()
+        rows = fields()
+        assert model.node(node_id)["props"]["type"] == kind
+        assert choices(rows[i18n.t("prop.op")]) == ops
+        assert isinstance(rows[i18n.t("prop.value")], widget)
+    editor.close()

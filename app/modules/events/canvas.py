@@ -61,6 +61,7 @@ def normalize(doc: Any) -> Dict[str, Any]:
         if not isinstance(raw, dict) or not raw.get("id") or not raw.get("type") or raw["id"] in seen:
             continue
         seen.add(raw["id"])
+        raw = nodes.upgrade(raw)
         kind = nodes.TYPES.get(raw["type"])
         props = dict(kind.defaults()) if kind else {}
         if isinstance(raw.get("props"), dict):
