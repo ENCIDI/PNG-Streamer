@@ -889,5 +889,6 @@
  "keycap.add": "키 추가",
  "keycap.clear": "모든 키 제거",
  "keycap.empty": "선택한 키 없음(모든 문자 사용)",
- "events.insert_field": "필드 삽입…"
+ "events.insert_field": "필드 삽입…",
+ "prop.combos": "Ctrl, Alt 조합 포함"
 }

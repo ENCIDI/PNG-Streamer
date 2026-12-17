@@ -8,7 +8,7 @@ import random
 import string
 import sys
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from app.modules import logging_manager as logm
 
@@ -64,12 +64,47 @@ def canonical(name: str) -> str:
     return found or (name.upper() if len(name) == 1 else name)
 
 
+MODIFIERS = ("Ctrl", "Alt")
+
+
+def parse(text: Any) -> Tuple[str, str]:
+    """("Ctrl", "Q") for "ctrl+q"; the only combinations are one of Ctrl or Alt with one key."""
+    text = str(text or "").strip()
+    for modifier in MODIFIERS:
+        prefix = modifier.casefold() + "+"
+        if text.casefold().startswith(prefix) and len(text) > len(prefix):
+            return modifier, canonical(text[len(prefix):])
+    return "", canonical(text)
+
+
+def combine(modifier: str, name: str) -> str:
+    return f"{modifier}+{name}" if modifier and name not in ("Ctrl", "Alt", "Shift", "Win") else name
+
+
+def canonical_combo(text: Any) -> str:
+    return combine(*parse(text))
+
+
+def pressed_modifier(held: Iterable[str]) -> str:
+    """What the key being pressed counts as having been pressed with."""
+    held = set(held)
+    if "Ctrl" in held and "Alt" in held:
+        return "Ctrl+Alt"
+    return "Ctrl" if "Ctrl" in held else "Alt" if "Alt" in held else ""
+
+
+def same_key(wanted: Any, pressed: Any, held: str) -> bool:
+    modifier, name = parse(wanted)
+    return name.casefold() == str(pressed or "").casefold() and modifier == (held or "")
+
+
 def split_keys(text: Any) -> List[str]:
     found: List[str] = []
     for part in str(text or "").split():
         part = part.rstrip(",") if len(part) > 1 else part
-        if part and canonical(part) not in found:
-            found.append(canonical(part))
+        combo = canonical_combo(part)
+        if part and combo not in found:
+            found.append(combo)
     return found
 
 
@@ -80,8 +115,15 @@ def pool_of(props: Dict[str, Any]) -> List[str]:
 
 
 def _new_key(props: Dict[str, Any], previous: Optional[str]) -> str:
-    choices = [k for k in pool_of(props) if k != previous] or pool_of(props)
-    return random.choice(choices)
+    """The next key to hit; with combinations on, one of Ctrl or Alt may come with it."""
+    pool = pool_of(props)
+    for _ in range(20):
+        name = random.choice(pool)
+        if props.get("combos") and parse(name)[0] == "":
+            name = combine(random.choice(("",) + MODIFIERS), name)
+        if name != previous:
+            return name
+    return name
 
 
 def _announce(node: Dict[str, Any], key: str) -> None:
@@ -171,7 +213,9 @@ class _Hook(threading.Thread):
                 if wparam in (0x0100, 0x0104):
                     if vk not in down:
                         down.add(vk)
-                        _publish(key_name(vk))
+                        name = key_name(vk)
+                        held = {key_name(other) for other in down if key_name(other) in MODIFIERS}
+                        _publish(name, "" if name in MODIFIERS else pressed_modifier(held))
                 elif wparam in (0x0101, 0x0105):
                     down.discard(vk)
             return user32.CallNextHookEx(None, code, wparam, lparam)
@@ -198,8 +242,8 @@ class _Hook(threading.Thread):
         self.join(2)
 
 
-def _publish(key: str) -> None:
+def _publish(key: str, modifier: str = "") -> None:
     from app.modules.events.bus import bus
     from app.modules.events.event import make_event
 
-    bus.publish(make_event("keyboard", "key.down", data={"key": key}))
+    bus.publish(make_event("keyboard", "key.down", data={"key": key, "mods": modifier}))

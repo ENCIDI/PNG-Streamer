@@ -536,3 +536,44 @@ def test_key_names_match_between_hook_and_settings():
     keys.state_of(node, state)["current"] = "Space"
     assert nodes.TYPES["trigger.key"].match(node["props"], {"source": "keyboard", "data": {"key": "space"}},
                                             state["keys"]["k"])
+
+
+def _press(key, mods=""):
+    return make_event("keyboard", "key.down", data={"key": key, "mods": mods})
+
+
+def test_key_trigger_matches_the_exact_modifier(board):
+    engine, calls = board
+    load(engine, [node("plain", "trigger.key", mode="key", key="Q"), node("ctrl", "trigger.key", mode="key", key="Ctrl+Q"),
+                  node("alt", "trigger.key", mode="key", key="alt+q"), node("any", "trigger.key", mode="any"),
+                  node("a", "action.chat", text="plain"), node("b", "action.chat", text="ctrl"),
+                  node("c", "action.chat", text="alt"), node("d", "action.chat", text="any")],
+         [link("plain", "exec", "a"), link("ctrl", "exec", "b"), link("alt", "exec", "c"), link("any", "exec", "d")])
+    for key, mods in (("Q", ""), ("Q", "Ctrl"), ("Q", "Alt"), ("Q", "Ctrl+Alt"), ("W", "")):
+        engine.handle(_press(key, mods))
+    assert [c[1]["text"] for c in calls] == ["plain", "any", "ctrl", "any", "alt", "any", "any", "any"]
+
+
+def test_random_key_can_be_a_combination_only_when_allowed():
+    plain = {"pool": "letters", "combos": False}
+    assert all("+" not in keys._new_key(plain, None) for _ in range(60))
+    mixed = {c for _ in range(200) for c in [keys._new_key({"pool": "letters", "combos": True}, None)]}
+    assert any(k.startswith("Ctrl+") for k in mixed) and any(k.startswith("Alt+") for k in mixed)
+    assert any("+" not in k for k in mixed)
+    fixed = {"pool": "custom", "custom": "Ctrl+Q W", "combos": True}
+    seen = {keys._new_key(fixed, None) for _ in range(200)}
+    assert "Ctrl+Q" in seen and "Ctrl+Ctrl+Q" not in seen and "Alt+Ctrl+Q" not in seen
+
+
+def test_random_combination_is_hit_with_its_modifier(board, monkeypatch):
+    engine, calls = board
+    nodes_ = [node("t", "trigger.key", mode="random", pool="custom", custom="Z", combos=True, change="time", seconds=999),
+              node("m", "action.chat", text="hit")]
+    load(engine, nodes_, [link("t", "exec", "m")])
+    monkeypatch.setattr(keys, "_new_key", lambda props, previous: "Alt+Z")
+    keys.tick(engine.by_id["t"], engine.state, 0.0)
+    engine.handle(_press("Z", ""))
+    engine.handle(_press("Z", "Ctrl"))
+    assert calls == []
+    engine.handle(_press("Z", "Alt"))
+    assert [c[1]["text"] for c in calls] == ["hit"]

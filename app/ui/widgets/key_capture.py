@@ -16,9 +16,13 @@ def key_of(event: QKeyEvent) -> str:
     return keys.canonical(QKeySequence(event.key()).toString())
 
 
+HELD = {Qt.Key_Control: "Ctrl", Qt.Key_Alt: "Alt"}
+
+
 class KeyCapture(QPushButton):
     """A button that waits for one key press instead of asking for the key's name.
 
+    Ctrl or Alt held with the key make a combination; Ctrl or Alt alone count when released without another key.
     Esc stops waiting without choosing anything."""
 
     captured = Signal(str)
@@ -28,6 +32,7 @@ class KeyCapture(QPushButton):
         self._key = ""
         self._idle = idle_text
         self._waiting = False
+        self._held = ""
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
         self.clicked.connect(self._listen)
@@ -37,7 +42,7 @@ class KeyCapture(QPushButton):
         return self._key
 
     def set_key(self, name: str) -> None:
-        self._key = keys.canonical(name) if name else ""
+        self._key = keys.canonical_combo(name) if name else ""
         self._show()
 
     def set_idle_text(self, text: str) -> None:
@@ -46,7 +51,7 @@ class KeyCapture(QPushButton):
 
     def _show(self) -> None:
         if self._waiting:
-            self.setText(i18n.t("keycap.press"))
+            self.setText(f"{self._held} + …" if self._held else i18n.t("keycap.press"))
         else:
             self.setText(self._idle or self._key or i18n.t("keycap.none"))
         self.setObjectName("primary" if self._waiting else "")
@@ -57,12 +62,14 @@ class KeyCapture(QPushButton):
             self._stop()
             return
         self._waiting = True
+        self._held = ""
         self.grabKeyboard()
         self._show()
 
     def _stop(self) -> None:
         if self._waiting:
             self._waiting = False
+            self._held = ""
             self.releaseKeyboard()
         self._show()
 
@@ -76,7 +83,21 @@ class KeyCapture(QPushButton):
         if event.key() == Qt.Key_Escape:
             self._stop()
             return
-        name = key_of(event)
+        if event.key() in HELD:
+            self._held = HELD[event.key()]
+            self._show()
+            return
+        modifiers = event.modifiers()
+        held = "Ctrl" if modifiers & Qt.ControlModifier else "Alt" if modifiers & Qt.AltModifier else ""
+        self._finish(keys.combine(held, key_of(event)))
+
+    def keyReleaseEvent(self, event: QKeyEvent) -> None:
+        if self._waiting and self._held and not event.isAutoRepeat() and HELD.get(event.key()) == self._held:
+            self._finish(self._held)
+            return
+        super().keyReleaseEvent(event)
+
+    def _finish(self, name: str) -> None:
         self._stop()
         if not self._idle:
             self._key = name

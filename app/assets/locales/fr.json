@@ -889,5 +889,6 @@
  "keycap.add": "Ajouter une touche",
  "keycap.clear": "Retirer toutes les touches",
  "keycap.empty": "Aucune touche choisie (toutes les lettres)",
- "events.insert_field": "Insérer un champ…"
+ "events.insert_field": "Insérer un champ…",
+ "prop.combos": "Inclure les combinaisons avec Ctrl et Alt"
 }

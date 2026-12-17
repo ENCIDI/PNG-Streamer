@@ -789,3 +789,34 @@ def test_inspector_uses_capture_and_pickers_instead_of_typing(application, qt_ap
     inserter.setCurrentIndex(inserter.findData("name"))
     assert edit.toPlainText() == "hi {name}" and inserter.currentIndex() == 0
     editor.close()
+
+
+def test_key_capture_takes_ctrl_and_alt_combinations(application, qt_app):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from app.ui.widgets.key_capture import KeyCapture
+
+    capture = KeyCapture()
+    capture.show()
+    got = []
+    capture.captured.connect(got.append)
+    capture.click()
+    QTest.keyClick(capture, Qt.Key_Q, Qt.ControlModifier)
+    capture.click()
+    QTest.keyClick(capture, Qt.Key_F5, Qt.AltModifier)
+    capture.click()
+    QTest.keyClick(capture, Qt.Key_Shift)
+    capture.click()
+    QTest.keyClick(capture, Qt.Key_Q)
+    assert got == ["Ctrl+Q", "Alt+F5", "Shift", "Q"] and capture.key() == "Q"
+    capture.click()
+    QTest.keyPress(capture, Qt.Key_Control, Qt.ControlModifier)
+    assert got[-1] == "Q" and "Ctrl" in capture.text() and capture.key() == "Q"
+    QTest.keyRelease(capture, Qt.Key_Control)
+    assert got[-1] == "Ctrl" and capture.key() == "Ctrl"
+    capture.set_key("alt+x")
+    assert capture.key() == "Alt+X" and capture.text() == "Alt+X"
+    capture.click()
+    QTest.keyClick(capture, Qt.Key_Escape, Qt.ControlModifier)
+    assert capture.key() == "Alt+X"

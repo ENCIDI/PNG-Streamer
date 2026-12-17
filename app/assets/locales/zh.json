@@ -889,5 +889,6 @@
  "keycap.add": "添加按键",
  "keycap.clear": "移除所有按键",
  "keycap.empty": "未选择按键（将使用所有字母）",
- "events.insert_field": "插入字段…"
+ "events.insert_field": "插入字段…",
+ "prop.combos": "包含 Ctrl 和 Alt 组合键"
 }

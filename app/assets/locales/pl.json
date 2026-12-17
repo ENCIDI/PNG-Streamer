@@ -889,5 +889,6 @@
  "keycap.add": "Dodaj klawisz",
  "keycap.clear": "Usuń wszystkie klawisze",
  "keycap.empty": "Nie wybrano klawiszy (wszystkie litery)",
- "events.insert_field": "Wstaw pole…"
+ "events.insert_field": "Wstaw pole…",
+ "prop.combos": "Uwzględnij kombinacje z Ctrl i Alt"
 }

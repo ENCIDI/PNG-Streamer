@@ -889,5 +889,6 @@
  "keycap.add": "キーを追加",
  "keycap.clear": "すべてのキーを削除",
  "keycap.empty": "キーが未選択です（すべての文字を使用）",
- "events.insert_field": "フィールドを挿入…"
+ "events.insert_field": "フィールドを挿入…",
+ "prop.combos": "Ctrl と Alt の組み合わせを含める"
 }

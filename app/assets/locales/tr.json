@@ -889,5 +889,6 @@
  "keycap.add": "Tuş ekle",
  "keycap.clear": "Tüm tuşları kaldır",
  "keycap.empty": "Tuş seçilmedi (tüm harfler kullanılır)",
- "events.insert_field": "Alan ekle…"
+ "events.insert_field": "Alan ekle…",
+ "prop.combos": "Ctrl ve Alt kombinasyonlarını dahil et"
 }

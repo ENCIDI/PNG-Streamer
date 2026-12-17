@@ -11,6 +11,8 @@ import re
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from app.modules.events import keys as keys_module
+
 CATEGORIES = ("trigger", "flow", "data", "action")
 
 Port = Tuple[str, str]
@@ -152,9 +154,8 @@ def _key_match(props, event, state) -> bool:
     mode = props.get("mode") or "key"
     if mode == "any":
         return True
-    if mode == "random":
-        return str(data.get("key", "")).casefold() == str(state.get("current") or "").casefold()
-    return str(data.get("key", "")).casefold() == str(props.get("key") or "").strip().casefold()
+    wanted = state.get("current") if mode == "random" else props.get("key")
+    return keys_module.same_key(wanted, data.get("key"), data.get("mods") or "")
 
 
 def _amount_match(props, event, state) -> bool:
@@ -224,6 +225,7 @@ trigger("trigger.key", ("key.down",), [("exec", "exec"), ("key", "text")],
          _prop("pool", "choice", "letters", choices=("letters", "digits", "function", "custom"),
                when={"mode": ("random",)}),
          _prop("custom", "keys", "Q W E R", when={"mode": ("random",), "pool": ("custom",)}),
+         _prop("combos", "bool", False, when={"mode": ("random",)}),
          _prop("change", "choice", "press", choices=("press", "time"), when={"mode": ("random",)}),
          _prop("seconds", "number", 10, when={"mode": ("random",), "change": ("time",)})],
         _key_match)
