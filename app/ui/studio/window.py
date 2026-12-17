@@ -1019,6 +1019,8 @@ class StudioWindow(QMainWindow):
     def _show_avatar_chrome(self, shown: bool) -> None:
         """The workspaces, the avatar menus and the avatar's status cells belong to the avatar mode only."""
         self.page_bar.setVisible(shown)
+        self.scene_button.setVisible(shown)
+        self.save_state.setVisible(shown)
         for name in AVATAR_MENUS:
             getattr(self, name).menuAction().setVisible(shown)
         for widget in (self.status_cursor, self.status_selection, self.zoom_box):

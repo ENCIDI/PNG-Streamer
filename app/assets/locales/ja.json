@@ -899,5 +899,5 @@
  "events.group_fit": "内容に合わせる",
  "events.group_fit_hint": "枠を内側のノードに合わせて調整",
  "rewards.go_settings": "設定でログイン",
- "events.pick_empty": "選択肢なし — 名前を入力"
+ "events.pick_empty": "空 — 名前を入力"
 }

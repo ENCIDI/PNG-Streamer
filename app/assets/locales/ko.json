@@ -899,5 +899,5 @@
  "events.group_fit": "내용에 맞추기",
  "events.group_fit_hint": "프레임을 안의 노드에 맞게 조절",
  "rewards.go_settings": "설정에서 로그인",
- "events.pick_empty": "선택지 없음 — 이름 입력"
+ "events.pick_empty": "비어 있음 — 이름 입력"
 }

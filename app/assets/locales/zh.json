@@ -899,5 +899,5 @@
  "events.group_fit": "适应内容",
  "events.group_fit_hint": "按内部节点调整边框大小",
  "rewards.go_settings": "在设置中登录",
- "events.pick_empty": "没有可选项——请输入名称"
+ "events.pick_empty": "空——请输入名称"
 }

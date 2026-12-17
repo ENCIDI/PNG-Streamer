@@ -11,7 +11,7 @@ from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGraphicsItem, QGraphicsObject, QGraphicsScene, QGridLayout,
     QGraphicsView, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit, QPushButton,
-    QScrollArea, QSplitter, QVBoxLayout, QWidget,
+    QScrollArea, QSizePolicy, QSplitter, QVBoxLayout, QWidget,
 )
 
 from app.modules import storage_manager as sm
@@ -370,7 +370,7 @@ class Properties(QWidget):
         widget = self.model.widget
         if widget is None:
             self.title.setText(i18n.t("widgets.title"))
-            self.hint.setText(i18n.t("widgets.none"))
+            self.hint.setText("")
             return
         element = self.model.element(self.model.selected)
         if element is None:
@@ -605,7 +605,8 @@ class WidgetsEditor(QWidget):
         middle_layout.addWidget(self.view, 1)
         self.empty = muted(i18n.t("widgets.none"), "faint", wrap=True)
         self.empty.setAlignment(Qt.AlignCenter)
-        middle_layout.addWidget(self.empty)
+        middle_layout.addWidget(self.empty, 1)
+        tools.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         splitter.addWidget(middle)
 
         self.properties = Properties(self.model, self)

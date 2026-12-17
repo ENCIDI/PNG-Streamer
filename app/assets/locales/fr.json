@@ -899,5 +899,5 @@
  "events.group_fit": "Ajuster au contenu",
  "events.group_fit_hint": "Ajuster le cadre aux nœuds qu'il contient",
  "rewards.go_settings": "Se connecter dans les Réglages",
- "events.pick_empty": "Rien à choisir : saisissez un nom"
+ "events.pick_empty": "Vide : saisissez un nom"
 }

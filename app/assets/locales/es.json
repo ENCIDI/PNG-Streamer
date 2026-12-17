@@ -899,5 +899,5 @@
  "events.group_fit": "Ajustar al contenido",
  "events.group_fit_hint": "Ajustar el marco a los nodos de dentro",
  "rewards.go_settings": "Iniciar sesión en Ajustes",
- "events.pick_empty": "Nada que elegir: escribe un nombre"
+ "events.pick_empty": "Vacío: escribe un nombre"
 }

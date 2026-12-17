@@ -899,5 +899,5 @@
  "events.group_fit": "Ajustar ao conteúdo",
  "events.group_fit_hint": "Ajustar o quadro aos nós dentro dele",
  "rewards.go_settings": "Entrar nas Configurações",
- "events.pick_empty": "Nada a escolher: digite um nome"
+ "events.pick_empty": "Vazio: digite um nome"
 }
