@@ -1010,5 +1010,15 @@
  "choice.regex_match": "匹配模式",
  "choice.regex_get": "按模式查找",
  "prop.b": "参数 1",
- "prop.c": "参数 2"
+ "prop.c": "参数 2",
+ "choice.chat": "下一条聊天消息",
+ "choice.this": "本次运行",
+ "choice.waiting": "此触发器的等待",
+ "port.error": "错误",
+ "port.message": "原因",
+ "port.received": "已收到",
+ "port.timeout": "超时",
+ "prop.same_viewer": "仅同一观众",
+ "events.deny_function": "没有同名的函数",
+ "events.deny_duplicate": "有两个同名函数"
 }

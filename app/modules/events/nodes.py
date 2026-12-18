@@ -12,7 +12,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.modules.events import keys as keys_module
-from app.modules.events import nodes_data
+from app.modules.events import nodes_data, nodes_flow
 
 CATEGORIES = ("trigger", "flow", "data", "action")
 
@@ -389,7 +389,7 @@ def _loop(ctx, node, port):
         if ctx.broken:
             ctx.broken = False
             break
-        if ctx.halted:
+        if ctx.halted or ctx.finished:
             break
     return ["done"]
 
@@ -760,3 +760,4 @@ action_modes("action.widget", "do", {"show": "widget.show", "set": "widget.set"}
 
 
 nodes_data.register_all()
+nodes_flow.register_all()

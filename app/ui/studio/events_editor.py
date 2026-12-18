@@ -40,6 +40,8 @@ MIME = "application/x-pngstreamer-node"
 CATEGORY_COLORS = {"trigger": "#C8F65A", "flow": "#5AC8FA", "data": "#B58CFF", "action": "#FFB547", "missing": "#6B7080"}
 TYPE_COLORS = {"exec": "#E8EAF0", "text": "#FF7AC6", "number": "#5AC8FA", "bool": "#FF6B6B", "user": "#FFB547",
                "list": "#B58CFF", "any": "#8A90A0"}
+PROBLEM_TEXTS = {"unknown": "unknown", "cycle": "deny_cycle", "function": "deny_function",
+                 "duplicate": "deny_duplicate"}
 HANDLE_REACH = 7
 MIN_FRAME = (120.0, 60.0)
 RESIZE_CURSORS = {(1, 0, 0): Qt.SizeHorCursor, (0, 1, 0): Qt.SizeVerCursor, (1, 1, 1): Qt.SizeFDiagCursor,
@@ -340,8 +342,8 @@ class NodeItem(QGraphicsObject):
         self.height = HEAD_H + rows * ROW_H + (6 + 14 * (self.summary.count("\n") + 1) if self.summary else 6)
         self.problem = board.problems.get(node["id"])
         if self.problem:
-            self.setToolTip(i18n.t("events.unknown") if "unknown" in self.problem else
-                            i18n.t("events.deny_cycle") if "cycle" in self.problem else i18n.t("events.bad_wire"))
+            self.setToolTip(i18n.t(next((f"events.{PROBLEM_TEXTS[p]}" for p in self.problem if p in PROBLEM_TEXTS),
+                                       "events.bad_wire")))
 
     def boundingRect(self) -> QRectF:
         return QRectF(-PORT_R - 2, -2, NODE_W + 2 * PORT_R + 4, self.height + 4)
@@ -443,6 +445,7 @@ class WireItem(QGraphicsPathItem):
         super().__init__()
         self.link = link
         self.kind = kind
+        self.value: Optional[str] = None
         self.setFlags(QGraphicsItem.ItemIsSelectable)
         self.setZValue(1)
         self._pen()
@@ -467,6 +470,25 @@ class WireItem(QGraphicsPathItem):
 
     def set_ends(self, a: QPointF, b: QPointF) -> None:
         self.setPath(bezier(a, b))
+
+    def boundingRect(self) -> QRectF:
+        rect = super().boundingRect()
+        return rect.adjusted(-90, -16, 90, 16) if self.value is not None else rect
+
+    def paint(self, p: QPainter, option, widget=None) -> None:
+        super().paint(p, option, widget)
+        if self.value is None:
+            return
+        middle = self.path().pointAtPercent(0.5)
+        p.setFont(theme.font(8))
+        shown = QFontMetricsF(p.font()).elidedText(self.value if self.value != "" else "∅", Qt.ElideRight, 160)
+        box = QRectF(0, 0, QFontMetricsF(p.font()).horizontalAdvance(shown) + 12, 16)
+        box.moveCenter(middle)
+        p.setPen(QPen(theme.color(TYPE_COLORS.get(self.kind, theme.MUTED)), 1))
+        p.setBrush(theme.color(theme.SURFACE))
+        p.drawRoundedRect(box, 8, 8)
+        p.setPen(theme.color(theme.TEXT))
+        p.drawText(box, Qt.AlignCenter, shown)
 
 
 def bezier(a: QPointF, b: QPointF) -> QPainterPath:
@@ -1023,6 +1045,18 @@ class BoardView(QGraphicsView):
             self.group_selection()
             self.model.edit(lambda doc: doc["groups"][-1].update(title=i18n.t(f"events.template_{name}")))
 
+    def show_values(self, values: Dict[str, str]) -> None:
+        """Puts what travelled along each wire in the last run on the wire itself."""
+        for wire in self.wires:
+            wire.value = values.get("|".join(wire.link["from"]))
+            wire.prepareGeometryChange()
+            wire.update()
+
+    def replay(self, node_ids: List[str]) -> None:
+        """Walks the run's path node by node, so the order things happened in can be followed by eye."""
+        for index, node_id in enumerate(node_ids):
+            QTimer.singleShot(index * 320, lambda i=node_id: self.flash([i]))
+
     def flash(self, node_ids: List[str]) -> None:
         until = time.monotonic() + 0.8
         for node_id in node_ids:
@@ -1461,7 +1495,7 @@ class Inspector(QWidget):
             picked.changed.connect(lambda text: self._set(node_id, key, text))
             return picked
         if kind in ("param", "image_profile", "sound_profile", "reward", "event_name", "variable", "sequence",
-                    "widget_field", "widget_marker"):
+                    "widget_field", "widget_marker", "function"):
             combo = Combo()
             combo.setEditable(kind in EDITABLE)
             combo.set_items(self._choices(node, kind), value)
@@ -1521,7 +1555,7 @@ class Inspector(QWidget):
             return [(title, title) for title in account.reward_titles() if title]
         if kind in ("event_name", "variable"):
             wanted = {"trigger.custom": "action.publish", "action.publish": "trigger.custom",
-                      "data.variable": "data.variable"}[node["type"]]
+                      "flow.wait_event": "action.publish", "data.variable": "data.variable"}[node["type"]]
             names = sorted({str(n["props"].get("name") or "") for n in self.model.doc["nodes"]
                             if n["type"] == wanted and n["id"] != node["id"]} - {""})
             return [(name, name) for name in names]
@@ -1530,6 +1564,8 @@ class Inspector(QWidget):
 
             found = store.load(str(node["props"].get("widget") or "")) or {}
             return [(name, name) for name in sorted(found.get("fields") or {})]
+        if kind == "function":
+            return [(name, name) for name in sorted(set(nodes.nodes_flow.function_names(self.model.doc)) - {""})]
         if kind == "widget_marker":
             from app.modules.widgets import store
 
@@ -1552,7 +1588,8 @@ class Inspector(QWidget):
             self.model.save_now()
             run = canvas.engine.test(self._node_id)
             if run is not None:
-                self.board.flash(run.path)
+                self.board.replay(run.path)
+                self.board.show_values(run.seen)
 
 
 class RunLog(QListWidget):
@@ -1586,6 +1623,7 @@ class RunLog(QListWidget):
                 parts.append(i18n.t("events.log_error", error=entry["error"]))
             item = QListWidgetItem("  ·  ".join(p for p in parts if p))
             item.setData(Qt.UserRole, entry["path"])
+            item.setData(Qt.UserRole + 1, entry.get("values") or {})
             if entry["error"]:
                 item.setForeground(theme.color(theme.DANGER))
             self.addItem(item)
@@ -1594,11 +1632,12 @@ class RunLog(QListWidget):
 
     def _show(self, item) -> None:
         path = item.data(Qt.UserRole) or []
-        self.board.flash(path)
         chosen = [("node", i) for i in path if i in self.board.node_items]
         if chosen:
             self.board.model.select(chosen)
             self.board.rebuild()
+        self.board.replay(path)
+        self.board.show_values(item.data(Qt.UserRole + 1) or {})
 
 
 class EventsEditor(QWidget):

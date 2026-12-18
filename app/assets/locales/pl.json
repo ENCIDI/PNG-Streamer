@@ -1010,5 +1010,15 @@
  "choice.regex_match": "pasuje do wzorca",
  "choice.regex_get": "znajdź wg wzorca",
  "prop.b": "Ustawienie 1",
- "prop.c": "Ustawienie 2"
+ "prop.c": "Ustawienie 2",
+ "choice.chat": "następna wiadomość na czacie",
+ "choice.this": "to uruchomienie",
+ "choice.waiting": "oczekiwania tego wyzwalacza",
+ "port.error": "błąd",
+ "port.message": "powód",
+ "port.received": "otrzymano",
+ "port.timeout": "upłynął czas",
+ "prop.same_viewer": "Tylko ten sam widz",
+ "events.deny_function": "Nie ma funkcji o tej nazwie",
+ "events.deny_duplicate": "Dwie funkcje mają tę samą nazwę"
 }

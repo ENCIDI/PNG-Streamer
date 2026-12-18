@@ -1010,5 +1010,15 @@
  "choice.regex_match": "passt zum Muster",
  "choice.regex_get": "nach Muster suchen",
  "prop.b": "Einstellung 1",
- "prop.c": "Einstellung 2"
+ "prop.c": "Einstellung 2",
+ "choice.chat": "nächste Chatnachricht",
+ "choice.this": "dieser Durchlauf",
+ "choice.waiting": "Wartezeiten dieses Auslösers",
+ "port.error": "Fehler",
+ "port.message": "Grund",
+ "port.received": "erhalten",
+ "port.timeout": "Zeit abgelaufen",
+ "prop.same_viewer": "Nur derselbe Zuschauer",
+ "events.deny_function": "Es gibt keine Funktion mit diesem Namen",
+ "events.deny_duplicate": "Zwei Funktionen heißen gleich"
 }

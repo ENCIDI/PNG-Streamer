@@ -1010,5 +1010,15 @@
  "choice.regex_match": "corrisponde allo schema",
  "choice.regex_get": "cerca per schema",
  "prop.b": "Impostazione 1",
- "prop.c": "Impostazione 2"
+ "prop.c": "Impostazione 2",
+ "choice.chat": "prossimo messaggio in chat",
+ "choice.this": "questa esecuzione",
+ "choice.waiting": "attese di questo trigger",
+ "port.error": "errore",
+ "port.message": "motivo",
+ "port.received": "ricevuto",
+ "port.timeout": "tempo scaduto",
+ "prop.same_viewer": "Solo lo stesso spettatore",
+ "events.deny_function": "Non esiste una funzione con questo nome",
+ "events.deny_duplicate": "Due funzioni hanno lo stesso nome"
 }

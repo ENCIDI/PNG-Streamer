@@ -666,3 +666,72 @@ def test_list_variable_and_run_scope(board):
     assert engine.variable("tmp", None) is None
     assert nodes.compatible("list", "list") and nodes.compatible("list", "text") and not nodes.compatible("list", "number")
     assert nodes.compatible("any", "list") and not nodes.compatible("text", "list")
+
+
+def test_functions_return_values_and_stop_cleanly(board):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.chat_command", command="!sq"),
+        node("def", "function.define", name="double"),
+        node("m", "data.math", op="*", value=2),
+        node("ret", "function.return"),
+        node("call", "function.call", name="double"),
+        node("say", "action.chat", text=""),
+        node("miss", "function.call", name="nowhere"),
+    ], [link("t", "exec", "call"), link("call", "exec", "say"), {"from": ["t", "argument"], "to": ["call", "a"]},
+        {"from": ["call", "result"], "to": ["say", "text"]},
+        link("def", "exec", "ret"), {"from": ["def", "a"], "to": ["m", "a"]}, {"from": ["m", "result"], "to": ["ret", "value"]}])
+    engine.handle(say("!sq 21"))
+    assert [c[1]["text"] for c in calls] == [42]
+    assert canvas.problems(engine.doc) == {"miss": ["function"]}
+    again = load(engine, [node("d1", "function.define", name="x"), node("d2", "function.define", name="x")])
+    assert canvas.problems(again) == {"d1": ["duplicate"], "d2": ["duplicate"]}
+
+
+def test_recursion_is_capped_and_try_catches_failures(board, monkeypatch):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.follow"), node("def", "function.define", name="loop"), node("again", "function.call", name="loop"),
+        node("call", "function.call", name="loop"), node("after", "action.chat", text="after"),
+    ], [link("t", "exec", "call"), link("call", "exec", "after"), link("def", "exec", "again")])
+    engine.handle(make_event("twitch", "follow", make_user("1", "fan")))
+    assert [c[1]["text"] for c in calls] == ["after"] and engine.log[0]["error"] == "functions call each other too deep"
+    monkeypatch.setitem(actions._handlers, "chat.send", lambda props, event: False)
+    load(engine, [node("t", "trigger.follow"), node("try", "flow.try"), node("bad", "action.chat", text="x"),
+                  node("fix", "action.log", text="caught"), node("end", "action.log", text="done")],
+         [link("t", "exec", "try"), link("try", "body", "bad"), link("try", "error", "fix"), link("try", "done", "end")])
+    engine.handle(make_event("twitch", "follow", make_user("1", "fan")))
+    assert engine.log[0]["error"] == "" and engine.log[0]["path"] == ["t", "try", "bad", "fix", "end"]
+
+
+def test_stop_and_waiting_for_an_event(board):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.chat_command", command="!ask"), node("w", "flow.wait_event", kind="custom", name="yes", seconds=5),
+        node("got", "action.chat", text="got it"), node("late", "action.chat", text="too late"),
+        node("p", "trigger.chat_command", command="!yes"), node("pub", "action.publish", name="yes"),
+        node("s", "flow.stop", scope="this"), node("never", "action.chat", text="never"),
+    ], [link("t", "exec", "w"), link("w", "received", "got"), link("w", "timeout", "late"),
+        link("p", "exec", "pub"), link("t", "exec", "s"), link("s", "exec", "never")])
+    engine.handle(say("!ask"))
+    assert calls == [] and len(engine._pending) == 1
+    engine.handle(make_event("test", "custom.yes"))
+    assert [c[1]["text"] for c in calls] == ["got it"] and engine._pending == []
+    load(engine, [node("t", "trigger.chat_command", command="!ask"),
+                  node("w", "flow.wait_event", kind="custom", name="never", seconds=60), node("x", "flow.stop", scope="all")],
+         [link("t", "exec", "w")])
+    engine.handle(say("!ask"))
+    assert len(engine._pending) == 1
+    engine.cancel_waiting(None)
+    assert engine._pending == [] and engine._waits == 0
+
+
+def test_a_run_keeps_the_values_that_travelled_on_wires(board):
+    engine, calls = board
+    load(engine, [node("t", "trigger.chat_command", command="!v"), node("up", "data.text_op", op="upper"),
+                  node("say", "action.chat", text="")],
+         [link("t", "exec", "say"), {"from": ["t", "argument"], "to": ["up", "a"]},
+          {"from": ["up", "result"], "to": ["say", "text"]}])
+    engine.handle(say("!v hello"))
+    values = engine.log[0]["values"]
+    assert values["t|argument"] == "hello" and values["up|result"] == "HELLO"

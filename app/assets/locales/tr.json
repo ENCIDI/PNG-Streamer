@@ -1010,5 +1010,15 @@
  "choice.regex_match": "kalıba uyar",
  "choice.regex_get": "kalıba göre bul",
  "prop.b": "Ayar 1",
- "prop.c": "Ayar 2"
+ "prop.c": "Ayar 2",
+ "choice.chat": "sonraki sohbet mesajı",
+ "choice.this": "bu çalıştırma",
+ "choice.waiting": "bu tetikleyicinin beklemeleri",
+ "port.error": "hata",
+ "port.message": "neden",
+ "port.received": "alındı",
+ "port.timeout": "süre doldu",
+ "prop.same_viewer": "Yalnızca aynı izleyici",
+ "events.deny_function": "Bu adda bir fonksiyon yok",
+ "events.deny_duplicate": "İki fonksiyonun adı aynı"
 }

@@ -299,6 +299,16 @@ RU = {
     "choice.regex_get": "найти по шаблону",
     "prop.b": "Параметр 1",
     "prop.c": "Параметр 2",
+    "choice.chat": "следующее сообщение в чате",
+    "choice.this": "этот запуск",
+    "choice.waiting": "ожидания этого триггера",
+    "port.error": "ошибка",
+    "port.message": "причина",
+    "port.received": "дождались",
+    "port.timeout": "время вышло",
+    "prop.same_viewer": "Только тот же зритель",
+    "events.deny_function": "Функции с таким именем нет",
+    "events.deny_duplicate": "Две функции с одним именем",
 }
 
 EN = {
@@ -654,6 +664,24 @@ EN = {
     "node.data.list_edit": "List edit",
     "node.data.text_op": "Text tools",
     "node.flow.foreach": "For each",
+    "choice.chat": "next chat message",
+    "choice.this": "this run",
+    "choice.waiting": "waits of this trigger",
+    "port.error": "error",
+    "port.message": "reason",
+    "port.received": "received",
+    "port.timeout": "timed out",
+    "prop.same_viewer": "Only the same viewer",
+    "events.deny_function": "There is no function with this name",
+    "events.deny_duplicate": "Two functions share this name",
+    "node.data.reroute": "Reroute",
+    "node.flow.reroute": "Reroute",
+    "node.flow.stop": "Stop",
+    "node.flow.try": "Try",
+    "node.flow.wait_event": "Wait for event",
+    "node.function.define": "Function",
+    "node.function.return": "Return",
+    "node.function.call": "Call function",
 }
 
 

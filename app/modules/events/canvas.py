@@ -16,7 +16,7 @@ from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
 
 from app import paths
 from app.modules import logging_manager as logm
-from app.modules.events import nodes
+from app.modules.events import nodes, nodes_flow
 from app.modules.events.actions import actions
 from app.modules.events.bus import bus
 from app.modules.events.event import brief, make_event
@@ -27,8 +27,15 @@ FORMAT = 1
 MAX_STEPS = 1000
 MAX_WAITS = 100
 MAX_DATA_DEPTH = 50
+MAX_CALL_DEPTH = 8
+MAX_SEEN = 300
 HISTORY_KEEP = 30
 HISTORY_EVERY = 60.0
+
+
+def nodes_data_text(value: Any) -> str:
+    text = nodes.nodes_data.as_text(value)
+    return text if len(text) <= 40 else text[:39] + "…"
 
 
 def _file():
@@ -205,9 +212,14 @@ def problems(doc: Dict[str, Any]) -> Dict[str, List[str]]:
     """node id -> what is wrong with it (shown on the board)."""
     found: Dict[str, List[str]] = collections.defaultdict(list)
     by_id = {n["id"]: n for n in doc["nodes"]}
+    defined = collections.Counter(nodes_flow.function_names(doc))
     for node in doc["nodes"]:
         if node["type"] not in nodes.TYPES:
             found[node["id"]].append("unknown")
+        elif node["type"] == "function.call" and not defined[str(node["props"].get("name") or "")]:
+            found[node["id"]].append("function")
+        elif node["type"] == "function.define" and defined[str(node["props"].get("name") or "")] > 1:
+            found[node["id"]].append("duplicate")
     for link in doc["links"]:
         a, b = by_id.get(link["from"][0]), by_id.get(link["to"][0])
         ta, tb = nodes.TYPES.get(a["type"]) if a else None, nodes.TYPES.get(b["type"]) if b else None
@@ -232,6 +244,10 @@ class Run:
         self.values = nodes._event_values(event)
         self.outs: Dict[Tuple[str, str], Any] = {}
         self.locals: Dict[str, Any] = {}
+        self.seen: Dict[str, str] = {}
+        self.finished = False
+        self.returned: Any = None
+        self.depth = 0
         self.steps = 0
         self.path: List[str] = []
         self.error = ""
@@ -246,6 +262,12 @@ class Run:
 
     def set_out(self, node: Dict[str, Any], port: str, value: Any) -> None:
         self.outs[(node["id"], port)] = value
+        self._note(node["id"], port, value)
+
+    def _note(self, node_id: str, port: str, value: Any) -> None:
+        """What travelled out of a port, kept short for the board to show on the wire after the run."""
+        if len(self.seen) < MAX_SEEN:
+            self.seen[f"{node_id}|{port}"] = nodes_data_text(value)
 
     def value(self, node: Dict[str, Any], port: str, depth: int = 0) -> Any:
         link = self._links_in.get((node["id"], port))
@@ -261,15 +283,20 @@ class Run:
         if kind is None:
             return None
         if source["id"] == self.trigger["id"] or kind.category == "trigger":
-            return self.values.get(link[1], self.values.get("data", {}).get(link[1]))
+            result = self.values.get(link[1], self.values.get("data", {}).get(link[1]))
+            self._note(source["id"], link[1], result)
+            return result
         if kind.compute is not None:
             try:
                 if kind.ported:
-                    return kind.compute(_Scoped(self, depth + 1), source, link[1])
-                return kind.compute(_Scoped(self, depth + 1), source)
+                    result = kind.compute(_Scoped(self, depth + 1), source, link[1])
+                else:
+                    result = kind.compute(_Scoped(self, depth + 1), source)
             except Exception:
                 _LOGGER.exception("Event node %s failed", source["type"])
                 return None
+            self._note(source["id"], link[1], result)
+            return result
         return None
 
     def act(self, node: Dict[str, Any], name: str, props: Dict[str, Any]) -> None:
@@ -298,6 +325,25 @@ class Run:
     def wait(self, node: Dict[str, Any], port: str, seconds: float) -> None:
         self.engine.schedule(self, node, port, seconds)
 
+    def find_function(self, name: str) -> Optional[Dict[str, Any]]:
+        return next((n for n in self.doc["nodes"] if n["type"] == "function.define"
+                     and str(n["props"].get("name") or "") == name and active(self.doc, n)), None)
+
+    def call(self, start: Dict[str, Any], args: Dict[str, Any]) -> Any:
+        """Runs a function to its end (or its return) and hands back what it returned."""
+        if self.depth >= MAX_CALL_DEPTH:
+            self.error = self.error or "functions call each other too deep"
+            return None
+        child = Run(self.engine, self.doc, self.event, start)
+        child.depth, child.steps = self.depth + 1, self.steps
+        child.values = {**self.values, **args}
+        child.path = [start["id"]]
+        child.follow(start, "exec")
+        self.steps = child.steps
+        self.path.extend(child.path)
+        self.error = self.error or child.error
+        return child.returned
+
     def follow(self, node: Dict[str, Any], port: str) -> None:
         """Runs everything wired after this output, depth first, without recursion
         (a wiring loop must not overflow the stack before MAX_STEPS stops it)."""
@@ -305,7 +351,7 @@ class Run:
         while stack:
             node_id, in_port = stack.pop()
             ports = self._step(node_id, in_port)
-            if ports is None or self.broken:
+            if ports is None or self.broken or self.finished:
                 return
             current = self._by_id[node_id]
             targets: List[Tuple[str, str]] = []
@@ -322,7 +368,7 @@ class Run:
     def _step(self, node_id: str, port: str) -> Optional[List[str]]:
         """Runs one node; [] when it leads nowhere, None when the run has to stop."""
         node = self._by_id.get(node_id)
-        if node is None or not active(self.doc, node):
+        if node is None or not active(self.doc, node) or self.finished:
             return []
         self.steps += 1
         if self.steps > MAX_STEPS:
@@ -369,6 +415,7 @@ class Engine:
         self.log: Deque[Dict[str, Any]] = collections.deque(maxlen=200)
         self._variables: Optional[Dict[str, Any]] = None
         self._waits = 0
+        self._pending: List[Dict[str, Any]] = []
         self._listeners: List[Callable[[], None]] = []
         self._unsubscribe: Optional[Callable[[], None]] = None
         self._ticker: Optional[threading.Thread] = None
@@ -425,8 +472,60 @@ class Engine:
 
         keys.configure([n for n in self.doc["nodes"] if n["type"] == "trigger.key" and active(self.doc, n)])
 
+    def await_event(self, run: Run, node: Dict[str, Any], kind: str, name: str, same_viewer: bool,
+                    seconds: float) -> None:
+        with self._lock:
+            if self._waits >= MAX_WAITS:
+                run.error = run.error or "too many waits"
+                return
+            self._waits += 1
+            entry = {"run": run, "node": node, "kind": kind, "name": name, "trigger": run.trigger["id"],
+                     "viewer": (run.event.get("user") or {}).get("login", "") if same_viewer else None}
+
+            def timed_out() -> None:
+                with self._lock:
+                    if entry in self._pending:
+                        self._pending.remove(entry)
+                        self._resume(entry, "timeout", None)
+
+            entry["timer"] = threading.Timer(max(0.0, min(seconds, 24 * 3600)), timed_out)
+            entry["timer"].daemon = True
+            self._pending.append(entry)
+            entry["timer"].start()
+
+    def cancel_waiting(self, trigger_id: Optional[str]) -> None:
+        with self._lock:
+            for entry in [e for e in self._pending if trigger_id is None or e["trigger"] == trigger_id]:
+                entry["timer"].cancel()
+                self._pending.remove(entry)
+                self._waits -= 1
+
+    def _resume(self, entry: Dict[str, Any], port: str, event: Optional[Dict[str, Any]]) -> None:
+        self._waits -= 1
+        run, node = entry["run"], entry["node"]
+        if self.by_id.get(node["id"]) is None:
+            return
+        run.doc, run.steps, run.broken, run.finished = self.doc, 0, False, False
+        run.path = [node["id"]]
+        run.set_out(node, "text", (event or {}).get("text") or "")
+        run.follow(node, port)
+        self._record(run)
+
+    def _wake(self, event: Dict[str, Any]) -> None:
+        for entry in list(self._pending):
+            if entry["kind"] == "custom":
+                hit = event.get("type") == "custom." + entry["name"]
+            else:
+                hit = event.get("type") in ("chat.message", "chat.command") and (
+                    entry["viewer"] is None or (event.get("user") or {}).get("login") == entry["viewer"])
+            if hit:
+                entry["timer"].cancel()
+                self._pending.remove(entry)
+                self._resume(entry, "received", event)
+
     def handle(self, event: Dict[str, Any]) -> None:
         with self._lock:
+            self._wake(event)
             doc = self.doc
             for node in doc["nodes"]:
                 kind = nodes.TYPES.get(node["type"])
@@ -462,7 +561,7 @@ class Engine:
     def _record(self, run: Run) -> None:
         self.log.appendleft({"time": time.time(), "trigger": run.trigger["id"], "type": run.trigger["type"],
                              "event": brief(run.event), "path": list(run.path), "error": run.error,
-                             "test": bool(run.event.get("test"))})
+                             "test": bool(run.event.get("test")), "values": dict(run.seen)})
         self._changed()
 
     def note(self, text: str) -> None:
@@ -477,18 +576,26 @@ class Engine:
                 return
             self._waits += 1
 
+        entry: Dict[str, Any] = {"trigger": run.trigger["id"]}
+
         def later() -> None:
             with self._lock:
+                if entry not in self._pending:
+                    return
+                self._pending.remove(entry)
                 self._waits -= 1
                 if self.by_id.get(node["id"]) is None:
                     return
-                run.doc, run.steps, run.broken = self.doc, 0, False
+                run.doc, run.steps, run.broken, run.finished = self.doc, 0, False, False
                 run.path = [node["id"]]
                 run.follow(node, port)
                 self._record(run)
 
         timer = threading.Timer(max(0.0, min(seconds, 24 * 3600)), later)
         timer.daemon = True
+        entry["timer"] = timer
+        with self._lock:
+            self._pending.append(entry)
         timer.start()
 
     def test(self, node_id: str) -> Optional[Run]:

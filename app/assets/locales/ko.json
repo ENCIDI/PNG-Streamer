@@ -1010,5 +1010,15 @@
  "choice.regex_match": "패턴과 일치",
  "choice.regex_get": "패턴으로 찾기",
  "prop.b": "설정 1",
- "prop.c": "설정 2"
+ "prop.c": "설정 2",
+ "choice.chat": "다음 채팅 메시지",
+ "choice.this": "이번 실행",
+ "choice.waiting": "이 트리거의 대기",
+ "port.error": "오류",
+ "port.message": "사유",
+ "port.received": "수신",
+ "port.timeout": "시간 초과",
+ "prop.same_viewer": "같은 시청자만",
+ "events.deny_function": "이 이름의 함수가 없습니다",
+ "events.deny_duplicate": "같은 이름의 함수가 둘 있습니다"
 }

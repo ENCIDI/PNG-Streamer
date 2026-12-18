@@ -1010,5 +1010,15 @@
  "choice.regex_match": "coincide con el patrón",
  "choice.regex_get": "buscar por patrón",
  "prop.b": "Ajuste 1",
- "prop.c": "Ajuste 2"
+ "prop.c": "Ajuste 2",
+ "choice.chat": "siguiente mensaje del chat",
+ "choice.this": "esta ejecución",
+ "choice.waiting": "esperas de este disparador",
+ "port.error": "error",
+ "port.message": "motivo",
+ "port.received": "recibido",
+ "port.timeout": "tiempo agotado",
+ "prop.same_viewer": "Solo el mismo espectador",
+ "events.deny_function": "No existe ninguna función con ese nombre",
+ "events.deny_duplicate": "Dos funciones comparten el nombre"
 }

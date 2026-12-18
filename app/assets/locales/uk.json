@@ -1010,5 +1010,15 @@
  "choice.regex_match": "підходить під шаблон",
  "choice.regex_get": "знайти за шаблоном",
  "prop.b": "Параметр 1",
- "prop.c": "Параметр 2"
+ "prop.c": "Параметр 2",
+ "choice.chat": "наступне повідомлення в чаті",
+ "choice.this": "цей запуск",
+ "choice.waiting": "очікування цього тригера",
+ "port.error": "помилка",
+ "port.message": "причина",
+ "port.received": "дочекались",
+ "port.timeout": "час вийшов",
+ "prop.same_viewer": "Лише той самий глядач",
+ "events.deny_function": "Функції з такою назвою немає",
+ "events.deny_duplicate": "Дві функції з однією назвою"
 }

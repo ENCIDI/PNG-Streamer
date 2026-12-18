@@ -202,7 +202,7 @@ def _foreach(ctx, node, port):
         if ctx.broken:
             ctx.broken = False
             break
-        if ctx.halted:
+        if ctx.halted or ctx.finished:
             break
     return ["done"]
 

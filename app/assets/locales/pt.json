@@ -1010,5 +1010,15 @@
  "choice.regex_match": "corresponde ao padrão",
  "choice.regex_get": "buscar por padrão",
  "prop.b": "Ajuste 1",
- "prop.c": "Ajuste 2"
+ "prop.c": "Ajuste 2",
+ "choice.chat": "próxima mensagem do chat",
+ "choice.this": "esta execução",
+ "choice.waiting": "esperas deste gatilho",
+ "port.error": "erro",
+ "port.message": "motivo",
+ "port.received": "recebido",
+ "port.timeout": "tempo esgotado",
+ "prop.same_viewer": "Apenas o mesmo espectador",
+ "events.deny_function": "Não há função com este nome",
+ "events.deny_duplicate": "Duas funções têm o mesmo nome"
 }

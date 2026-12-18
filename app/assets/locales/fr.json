@@ -1010,5 +1010,15 @@
  "choice.regex_match": "correspond au motif",
  "choice.regex_get": "chercher par motif",
  "prop.b": "Réglage 1",
- "prop.c": "Réglage 2"
+ "prop.c": "Réglage 2",
+ "choice.chat": "prochain message du chat",
+ "choice.this": "cette exécution",
+ "choice.waiting": "attentes de ce déclencheur",
+ "port.error": "erreur",
+ "port.message": "motif",
+ "port.received": "reçu",
+ "port.timeout": "délai dépassé",
+ "prop.same_viewer": "Seulement le même spectateur",
+ "events.deny_function": "Aucune fonction ne porte ce nom",
+ "events.deny_duplicate": "Deux fonctions portent le même nom"
 }
