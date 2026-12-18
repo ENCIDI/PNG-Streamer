@@ -137,6 +137,12 @@ def test_web_routes(data):
         assert first["type"] == "widget" and first["widget"]["kind"] == "alert"
     assert client.get(f"/api/widget/{widget['id']}?name=Ann&amount=5").json()["ok"]
     assert client.get("/api/widget/nope").status_code == 404
+    widget["slug"] = "web-alert"
+    store.save(widget)
+    assert client.get("/w/web-alert").status_code == 200 and client.get("/w/Web-Alert").status_code == 200
+    with client.websocket_connect("/w/web-alert/ws") as ws:
+        assert ws.receive_json()["widget"]["id"] == widget["id"]
+    assert client.get("/api/widget/web-alert?name=Ann").json()["ok"]
 
 
 def test_qt_drawing_matches_the_layout(qt_app):
@@ -268,3 +274,36 @@ def test_parallel_widgets_play_at_once(data):
     widgets.attach(widget["id"], seen.append)
     assert [widgets.show(widget["id"], {"name": n}) for n in "abcd"] == [True, True, True, False]
     assert len([m for m in seen if m["type"] == "show"]) == 3
+
+
+def test_markers_fire_events_and_own_address_opens_the_widget(data):
+    from app.modules.events.bus import bus
+    from app.modules.widgets import store as widget_store
+
+    widget = store.new_widget("Tomato", "alert")
+    widget["clip"]["duration"] = 400
+    widget["clip"]["markers"] = [{"t": 20, "name": "hit"}]
+    widget["slug"] = "tomato"
+    widget["elements"].append({"id": "pic", "type": "image", "x": 0, "y": 0, "pool": "a.png,../b.png"})
+    store.save(widget)
+    assert store.load(widget["id"])["slug"] == "tomato" and store.find("tomato") == widget["id"]
+    assert store.find(widget["id"]) == widget["id"] and store.find("nope") is None and store.find("../x") is None
+    assert store.slug_free("tomato", widget["id"]) and not store.slug_free("tomato", "other") and not store.slug_free("Bad Name!", "x")
+    assert store.load(widget["id"])["elements"][-1]["pool"] == "a.png,b.png"
+    assert store.duplicate(widget["id"])["slug"] == ""
+    seen = []
+    unsubscribe = bus.subscribe(seen.append, ("widget.marker",))
+    shown = []
+    data.attach(widget["id"], shown.append)
+    assert data.show("tomato", {"name": "Ann", "amount": 3})
+    deadline = time.time() + 3
+    while not seen and time.time() < deadline:
+        time.sleep(0.02)
+    unsubscribe()
+    assert seen and seen[0]["data"] == {"widget": widget["id"], "marker": "hit"} and seen[0]["user"]["name"] == "Ann"
+    picked = [m for m in shown if m["type"] == "show"][0]["elements"][-1]["asset"]
+    assert picked in ("a.png", "b.png")
+    from app.modules.events import nodes
+
+    assert nodes._marker_match({"widget": widget["id"], "marker": "hit"}, seen[0], {}) and not nodes._marker_match(
+        {"widget": widget["id"], "marker": "other"}, seen[0], {})

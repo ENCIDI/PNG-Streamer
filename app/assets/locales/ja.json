@@ -953,5 +953,12 @@
  "widgets.to_start": "先頭へ",
  "widgets.to_end": "末尾へ",
  "widgets.play": "再生 / 一時停止",
- "widgets.dims": "幅と高さ"
+ "widgets.dims": "幅と高さ",
+ "widgets.slug": "アドレス",
+ "widgets.slug_hint": "リンクの独自名: /w/名前。空欄ならランダムなコード",
+ "widgets.slug_taken": "このアドレスは使用中か、使えない文字を含みます（a–z、0–9、-、_）",
+ "widgets.pool": "ランダム画像",
+ "widgets.pool_none": "選択…",
+ "widgets.pool_count": "{n} 個選択",
+ "prop.marker": "マーカー"
 }

@@ -953,5 +953,12 @@
  "widgets.to_start": "回到开头",
  "widgets.to_end": "跳到结尾",
  "widgets.play": "播放 / 暂停",
- "widgets.dims": "宽度和高度"
+ "widgets.dims": "宽度和高度",
+ "widgets.slug": "地址",
+ "widgets.slug_hint": "链接里的自定义名称：/w/名称。留空则用随机代码",
+ "widgets.slug_taken": "地址已被占用或含有无效字符（a–z、0–9、-、_）",
+ "widgets.pool": "随机图像",
+ "widgets.pool_none": "选择…",
+ "widgets.pool_count": "已选 {n} 张",
+ "prop.marker": "标记"
 }

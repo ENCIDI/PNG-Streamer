@@ -953,5 +953,12 @@
  "widgets.to_start": "Ao início",
  "widgets.to_end": "Ao fim",
  "widgets.play": "Reproduzir / pausa",
- "widgets.dims": "Largura e altura"
+ "widgets.dims": "Largura e altura",
+ "widgets.slug": "Endereço",
+ "widgets.slug_hint": "Seu nome no link: /w/nome. Vazio usa o código aleatório",
+ "widgets.slug_taken": "Endereço em uso ou com caracteres inválidos (a–z, 0–9, - e _)",
+ "widgets.pool": "Imagem aleatória",
+ "widgets.pool_none": "escolher…",
+ "widgets.pool_count": "{n} escolhidas",
+ "prop.marker": "Marcador"
 }

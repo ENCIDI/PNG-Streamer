@@ -953,5 +953,12 @@
  "widgets.to_start": "처음으로",
  "widgets.to_end": "끝으로",
  "widgets.play": "재생 / 일시정지",
- "widgets.dims": "너비와 높이"
+ "widgets.dims": "너비와 높이",
+ "widgets.slug": "주소",
+ "widgets.slug_hint": "링크에 쓸 이름: /w/이름. 비우면 임의의 코드",
+ "widgets.slug_taken": "이미 사용 중이거나 잘못된 문자가 있습니다 (a–z, 0–9, -, _)",
+ "widgets.pool": "무작위 이미지",
+ "widgets.pool_none": "선택…",
+ "widgets.pool_count": "{n}개 선택",
+ "prop.marker": "마커"
 }

@@ -574,10 +574,7 @@ def api_sequence(key: str, request: Request):
 def widget_runtime(widget_id: str) -> Response:
     from app.modules.widgets import store
 
-    try:
-        if store.load(widget_id) is None:
-            return Response(status_code=404)
-    except ValueError:
+    if store.find(widget_id) is None:
         return Response(status_code=404)
     return HTMLResponse((_PANEL_ASSETS / "widget.html").read_text(encoding="utf-8"))
 
@@ -587,7 +584,7 @@ def widget_asset_file(widget_id: str, name: str) -> Response:
     from app.modules.widgets import store
 
     try:
-        path = store.asset_path(widget_id, name)
+        path = store.asset_path(store.find(widget_id) or widget_id, name)
     except ValueError:
         path = None
     if path is None:
@@ -600,6 +597,7 @@ async def widget_runtime_socket(websocket: WebSocket, widget_id: str) -> None:
     from app.modules.widgets import store
     from app.modules.widgets.runtime import widgets
 
+    widget_id = store.find(widget_id) or widget_id
     try:
         known = store.load(widget_id) is not None
     except ValueError:

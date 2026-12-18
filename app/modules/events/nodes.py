@@ -150,6 +150,12 @@ def _custom_match(props, event, state) -> bool:
     return event.get("type") == "custom." + str(props.get("name") or "").strip()
 
 
+def _marker_match(props, event, state) -> bool:
+    data = event.get("data") or {}
+    wanted = str(props.get("marker") or "").strip()
+    return str(data.get("widget") or "") == str(props.get("widget") or "") and (not wanted or wanted == data.get("marker"))
+
+
 def _key_match(props, event, state) -> bool:
     data = event.get("data") or {}
     if event.get("source") != "keyboard":
@@ -236,6 +242,8 @@ trigger("trigger.api", ("api.event",), [("exec", "exec"), ("data", "any")], [_pr
         _name_match)
 trigger("trigger.custom", (), [("exec", "exec"), ("data", "any")], [_prop("name", "event_name", "my-event")],
         _custom_match)
+trigger("trigger.widget_marker", ("widget.marker",), USER_OUT + [("text", "text"), ("amount", "number")],
+        [_prop("widget", "widget", ""), _prop("marker", "widget_marker", "")], _marker_match)
 trigger("trigger.timer", ("timer",), [("exec", "exec")],
         [_prop("seconds", "number", 60), _prop("jitter", "number", 0)])
 trigger("trigger.mic", ("mic",), [("exec", "exec"), ("level", "number")],

@@ -953,5 +953,12 @@
  "widgets.to_start": "Na początek",
  "widgets.to_end": "Na koniec",
  "widgets.play": "Odtwarzaj / pauza",
- "widgets.dims": "Szerokość i wysokość"
+ "widgets.dims": "Szerokość i wysokość",
+ "widgets.slug": "Adres",
+ "widgets.slug_hint": "Własna nazwa w linku: /w/nazwa. Puste = losowy kod",
+ "widgets.slug_taken": "Adres zajęty lub ma niedozwolone znaki (a–z, 0–9, - i _)",
+ "widgets.pool": "Losowy obraz",
+ "widgets.pool_none": "wybierz…",
+ "widgets.pool_count": "wybrano: {n}",
+ "prop.marker": "Znacznik"
 }

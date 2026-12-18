@@ -31,7 +31,7 @@ _ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
 ELEMENT_DEFAULTS: Dict[str, Dict[str, Any]] = {
     "text": {"template": "{name}", "font": "Inter", "size": 48, "bold": True, "italic": False, "color": "#FFFFFF",
              "stroke": "#000000", "stroke_width": 0, "shadow": True, "align": "center", "w": 600, "h": 80},
-    "image": {"asset": "", "fit": "contain", "w": 300, "h": 300},
+    "image": {"asset": "", "pool": "", "fit": "contain", "w": 300, "h": 300},
     "shape": {"fill": "#16181E", "fill_opacity": 85, "radius": 16, "border": "#C8F65A", "border_width": 0,
               "w": 400, "h": 120},
     "progress": {"value": "{fields.current}", "max": "{fields.goal}", "fill": "#C8F65A", "back": "#16181E",
@@ -92,6 +92,8 @@ def normalize_element(raw: Any) -> Optional[Dict[str, Any]]:
     for key in ("asset",):
         if key in element:
             element[key] = Path(element[key]).name
+    if "pool" in element:
+        element["pool"] = ",".join(n for n in (Path(p.strip()).name for p in element["pool"].split(",")) if n)
     return element
 
 
@@ -104,6 +106,7 @@ def normalize(raw: Any, widget_id: str = "") -> Dict[str, Any]:
         "name": str(raw.get("name") or ""),
         "size": [int(_number(size[0], 1920, 16, 7680)), int(_number(size[1], 1080, 16, 4320))],
         "kind": raw.get("kind") if raw.get("kind") in ("alert", "overlay") else "alert",
+        "slug": str(raw.get("slug") or "").strip().lower() if _ID.match(str(raw.get("slug") or "").strip().lower()) else "",
         "gap": int(_number(raw.get("gap"), 500, 0, 30000)),
         "queue": int(_number(raw.get("queue"), 30, 1, 500)),
         "parallel": bool(raw.get("parallel", False)),
@@ -151,6 +154,26 @@ def new_widget(name: str, kind: str = "alert") -> Dict[str, Any]:
     return widget
 
 
+def find(name: str) -> Optional[str]:
+    """The id of the widget a link names: its id or its own address."""
+    name = str(name or "").strip().lower()
+    if not _ID.match(name):
+        return None
+    if (folder(name) / "widget.json").is_file():
+        return name
+    return next((w["id"] for w in list_widgets() if w["slug"] == name), None)
+
+
+def slug_free(slug: str, widget_id: str) -> bool:
+    slug = slug.strip().lower()
+    if not slug:
+        return True
+    if not _ID.match(slug):
+        return False
+    other = find(slug)
+    return other is None or other == widget_id
+
+
 def load(widget_id: str) -> Optional[Dict[str, Any]]:
     try:
         raw = json.loads((folder(widget_id) / "widget.json").read_text(encoding="utf-8"))
@@ -191,6 +214,7 @@ def duplicate(widget_id: str) -> Optional[Dict[str, Any]]:
     shutil.copytree(folder(widget_id), folder(copy_id))
     widget = copy.deepcopy(widget)
     widget["id"] = copy_id
+    widget["slug"] = ""
     widget["name"] = (widget["name"] or widget_id) + " 2"
     save(widget)
     return widget
@@ -244,6 +268,7 @@ def import_pack(source: Path) -> Optional[Dict[str, Any]]:
         with zipfile.ZipFile(source) as pack:
             raw = json.loads(pack.read("widget.json").decode("utf-8"))
             widget = normalize(raw, "w" + secrets.token_hex(4))
+            widget["slug"] = ""
             target = assets_dir(widget["id"])
             target.mkdir(parents=True, exist_ok=True)
             for info in pack.infolist():

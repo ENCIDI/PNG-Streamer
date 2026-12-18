@@ -953,5 +953,12 @@
  "widgets.to_start": "Zum Anfang",
  "widgets.to_end": "Zum Ende",
  "widgets.play": "Abspielen / Pause",
- "widgets.dims": "Breite und Höhe"
+ "widgets.dims": "Breite und Höhe",
+ "widgets.slug": "Adresse",
+ "widgets.slug_hint": "Eigener Name im Link: /w/name. Leer = zufälliger Code",
+ "widgets.slug_taken": "Adresse vergeben oder ungültige Zeichen (a–z, 0–9, - und _)",
+ "widgets.pool": "Zufälliges Bild",
+ "widgets.pool_none": "auswählen…",
+ "widgets.pool_count": "{n} gewählt",
+ "prop.marker": "Marke"
 }

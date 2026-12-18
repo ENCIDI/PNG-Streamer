@@ -953,5 +953,12 @@
  "widgets.to_start": "All'inizio",
  "widgets.to_end": "Alla fine",
  "widgets.play": "Riproduci / pausa",
- "widgets.dims": "Larghezza e altezza"
+ "widgets.dims": "Larghezza e altezza",
+ "widgets.slug": "Indirizzo",
+ "widgets.slug_hint": "Il tuo nome nel link: /w/nome. Vuoto = codice casuale",
+ "widgets.slug_taken": "Indirizzo occupato o con caratteri non validi (a–z, 0–9, - e _)",
+ "widgets.pool": "Immagine casuale",
+ "widgets.pool_none": "scegli…",
+ "widgets.pool_count": "{n} scelte",
+ "prop.marker": "Marcatore"
 }

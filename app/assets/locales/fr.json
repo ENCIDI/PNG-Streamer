@@ -953,5 +953,12 @@
  "widgets.to_start": "Au début",
  "widgets.to_end": "À la fin",
  "widgets.play": "Lecture / pause",
- "widgets.dims": "Largeur et hauteur"
+ "widgets.dims": "Largeur et hauteur",
+ "widgets.slug": "Adresse",
+ "widgets.slug_hint": "Votre propre nom dans le lien : /w/nom. Vide = code aléatoire",
+ "widgets.slug_taken": "Adresse prise ou caractères invalides (a–z, 0–9, - et _)",
+ "widgets.pool": "Image aléatoire",
+ "widgets.pool_none": "choisir…",
+ "widgets.pool_count": "{n} choisies",
+ "prop.marker": "Repère"
 }

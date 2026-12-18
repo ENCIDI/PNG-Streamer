@@ -953,5 +953,12 @@
  "widgets.to_start": "Al inicio",
  "widgets.to_end": "Al final",
  "widgets.play": "Reproducir / pausa",
- "widgets.dims": "Ancho y alto"
+ "widgets.dims": "Ancho y alto",
+ "widgets.slug": "Dirección",
+ "widgets.slug_hint": "Tu propio nombre en el enlace: /w/nombre. Vacío usa el código aleatorio",
+ "widgets.slug_taken": "La dirección está ocupada o tiene caracteres no válidos (a–z, 0–9, - y _)",
+ "widgets.pool": "Imagen aleatoria",
+ "widgets.pool_none": "elegir…",
+ "widgets.pool_count": "{n} elegidas",
+ "prop.marker": "Marca"
 }

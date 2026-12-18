@@ -953,5 +953,12 @@
  "widgets.to_start": "На початок",
  "widgets.to_end": "У кінець",
  "widgets.play": "Грати / пауза",
- "widgets.dims": "Ширина й висота"
+ "widgets.dims": "Ширина й висота",
+ "widgets.slug": "Адреса",
+ "widgets.slug_hint": "Власна назва в посиланні: /w/назва. Порожньо — випадковий код",
+ "widgets.slug_taken": "Адреса зайнята або містить недозволені символи (a–z, 0–9, - і _)",
+ "widgets.pool": "Випадкове зображення",
+ "widgets.pool_none": "обрати…",
+ "widgets.pool_count": "обрано: {n}",
+ "prop.marker": "Мітка"
 }

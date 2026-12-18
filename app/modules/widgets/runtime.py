@@ -2,11 +2,14 @@
 (goals, counters) just follow their fields. Every open copy of a widget in OBS
 gets the same messages at the same time."""
 import itertools
+import random
 import threading
 from typing import Any, Callable, Dict, List, Optional
 
 from app.modules import logging_manager as logm
 from app.modules.events.actions import actions
+from app.modules.events.bus import bus
+from app.modules.events.event import make_event, make_user
 from app.modules.events.nodes import fill_template
 from app.modules.widgets import animate, store
 
@@ -127,6 +130,7 @@ class Widgets:
             self._send(self._channel(widget_id), self.state_message(widget))
 
     def show(self, widget_id: str, data: Optional[Dict[str, Any]] = None) -> bool:
+        widget_id = store.find(widget_id) or widget_id
         widget = store.load(widget_id)
         if widget is None:
             return False
@@ -148,8 +152,31 @@ class Widgets:
         return True
 
     def _message(self, widget: Dict[str, Any], data: Dict[str, Any]) -> Dict[str, Any]:
-        return {"type": "show", "id": next(self._ids), "elements": resolve(widget, data),
+        elements = resolve(widget, data)
+        for element in elements:
+            pool = [name for name in str(element.get("pool") or "").split(",") if name]
+            if element["type"] == "image" and pool:
+                element["asset"] = random.choice(pool)
+        self._markers(widget, data)
+        return {"type": "show", "id": next(self._ids), "elements": elements,
                 "anim": animate.bake(widget, animate.offsets_for(widget)), "loop": "once"}
+
+    def _markers(self, widget: Dict[str, Any], data: Dict[str, Any]) -> None:
+        """Every marker of the clip becomes an event when the playing reaches it."""
+        for marker in widget["clip"]["markers"]:
+            timer = threading.Timer(marker["t"] / 1000.0, self._marker_event, (widget["id"], marker["name"], dict(data)))
+            timer.daemon = True
+            timer.start()
+
+    @staticmethod
+    def _marker_event(widget_id: str, name: str, data: Dict[str, Any]) -> None:
+        try:
+            amount = float(data["amount"]) if data.get("amount") not in (None, "") else None
+        except (TypeError, ValueError):
+            amount = None
+        user = make_user(name=str(data["name"])) if data.get("name") else None
+        bus.publish(make_event("widgets", "widget.marker", user=user, text=str(data.get("text") or ""), amount=amount,
+                               data={"widget": widget_id, "marker": name}))
 
     def _burst(self, channel: _Channel, widget: Dict[str, Any], data: Dict[str, Any]) -> bool:
         """Parallel widgets play every show at once, up to the queue size at the same time."""

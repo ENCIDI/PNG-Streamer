@@ -127,6 +127,13 @@ RU = {
     "widgets.to_end": "В конец",
     "widgets.play": "Играть / пауза",
     "widgets.dims": "Ширина и высота",
+    "widgets.slug": "Адрес",
+    "widgets.slug_hint": "Своё имя в ссылке: /w/имя. Пусто — случайный код",
+    "widgets.slug_taken": "Адрес занят или в нём недопустимые символы (a–z, 0–9, - и _)",
+    "widgets.pool": "Случайная картинка",
+    "widgets.pool_none": "выбрать…",
+    "widgets.pool_count": "выбрано: {n}",
+    "prop.marker": "Метка",
 }
 
 EN = {
@@ -256,4 +263,11 @@ EN = {
     "widgets.to_end": "To end",
     "widgets.play": "Play / pause",
     "widgets.dims": "Width and height",
+    "widgets.slug": "Address",
+    "widgets.slug_hint": "Your own name in the link: /w/name. Empty uses the random code",
+    "widgets.slug_taken": "The address is taken or has invalid characters (a–z, 0–9, - and _)",
+    "widgets.pool": "Random image",
+    "widgets.pool_none": "choose…",
+    "widgets.pool_count": "{n} chosen",
+    "prop.marker": "Marker",
 }

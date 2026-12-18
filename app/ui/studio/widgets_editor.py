@@ -663,6 +663,27 @@ class Properties(QWidget):
         combo.currentIndexChanged.connect(lambda _: setter(combo.currentData()))
         return combo
 
+    def _pool(self, element: Dict[str, Any]) -> QWidget:
+        """Pick one of several images at random on every show."""
+        chosen = {n for n in element["pool"].split(",") if n}
+        button = QPushButton(i18n.t("widgets.pool_count", n=len(chosen)) if chosen else i18n.t("widgets.pool_none"))
+        menu = QMenu(button)
+        for name in store.assets(self.model.widget["id"]):
+            if Path(name).suffix.lower() not in store.IMAGE_SUFFIXES:
+                continue
+            action = menu.addAction(name)
+            action.setCheckable(True)
+            action.setChecked(name in chosen)
+
+            def toggled(on: bool, n=name) -> None:
+                now = set(chosen)
+                now.add(n) if on else now.discard(n)
+                self._set(element["id"], "pool", ",".join(sorted(now)))
+
+            action.toggled.connect(toggled)
+        button.setMenu(menu)
+        return button
+
     def _animated(self, element_id: str, prop: str, field: QWidget) -> QWidget:
         """The field with a key button: filled on a key, outlined while the property is animated."""
         box = QWidget()
@@ -688,6 +709,7 @@ class Properties(QWidget):
         add(i18n.t("widgets.kind"), self._combo([(i18n.t("widgets.kind_alert"), "alert"),
                                                  (i18n.t("widgets.kind_overlay"), "overlay")], widget["kind"],
                                                 lambda v: self._set_widget("kind", v)))
+        add(i18n.t("widgets.slug"), self._slug(widget))
         size = QWidget()
         row = QHBoxLayout(size)
         row.setContentsMargins(0, 0, 0, 0)
@@ -714,6 +736,26 @@ class Properties(QWidget):
         add(i18n.t("widgets.variants"), self._text_block(format_variants(widget["variants"]),
                                                           lambda text: self._set_widget("variants", parse_variants(text))))
         self.form.addRow("", muted(i18n.t("widgets.variants_hint"), "faint", wrap=True))
+
+    def _slug(self, widget: Dict[str, Any]) -> QLineEdit:
+        line = QLineEdit(widget["slug"])
+        line.setPlaceholderText(widget["id"])
+        line.setToolTip(i18n.t("widgets.slug_hint"))
+
+        def done() -> None:
+            text = line.text().strip().lower()
+            if text == widget["slug"]:
+                return
+            if not store.slug_free(text, widget["id"]):
+                line.setText(widget["slug"])
+                line.setToolTip(i18n.t("widgets.slug_taken"))
+                self.editor.notify(i18n.t("widgets.slug_taken"))
+                return
+            self._set_widget("slug", text)
+            self.editor.model.save_now()
+
+        line.editingFinished.connect(done)
+        return line
 
     def _text_block(self, text: str, setter) -> QPlainTextEdit:
         edit = QPlainTextEdit(text)
@@ -753,6 +795,7 @@ class Properties(QWidget):
                                                      [(a, a) for a in store.assets(self.model.widget["id"])],
                                                      element["asset"], set_("asset")))
         if element["type"] == "image":
+            add(i18n.t("widgets.pool"), self._pool(element))
             add(i18n.t("widgets.fit"), self._combo([(i18n.t(f"widgets.fit_{f}"), f) for f in ("contain", "cover", "stretch")],
                                                    element["fit"], set_("fit")))
         if element["type"] == "sound":
@@ -973,7 +1016,7 @@ class WidgetsEditor(QWidget):
             self.url.clear()
             return
         port = sm.load_settings()["settings"].get("server-port", 8642)
-        self.url.setText(f"http://127.0.0.1:{port}/w/{widget['id']}")
+        self.url.setText(f"http://127.0.0.1:{port}/w/{widget['slug'] or widget['id']}")
         for name in store.assets(widget["id"]):
             self.assets.addItem(name)
         item = self.list.currentItem()
@@ -1036,6 +1079,12 @@ class WidgetsEditor(QWidget):
         for path in paths_:
             store.import_asset(widget["id"], Path(path))
         self._refresh_side()
+
+    def notify(self, text: str) -> None:
+        window = self.window()
+        bar = getattr(window, "statusBar", None)
+        if callable(bar):
+            bar().showMessage(text, 4000)
 
     def _copy_url(self) -> None:
         from PySide6.QtGui import QGuiApplication

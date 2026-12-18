@@ -456,6 +456,7 @@ EN = {
     "node.trigger.gift": "Gift subs",
     "node.trigger.cheer": "Cheer",
     "node.trigger.raid": "Raid",
+    "node.trigger.widget_marker": "Widget marker",
     "node.trigger.reward": "Reward redeemed",
     "node.trigger.donation": "Donation",
     "node.trigger.twitch_other": "Channel event",

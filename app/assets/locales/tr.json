@@ -953,5 +953,12 @@
  "widgets.to_start": "Başa",
  "widgets.to_end": "Sona",
  "widgets.play": "Oynat / duraklat",
- "widgets.dims": "Genişlik ve yükseklik"
+ "widgets.dims": "Genişlik ve yükseklik",
+ "widgets.slug": "Adres",
+ "widgets.slug_hint": "Bağlantıda kendi adınız: /w/ad. Boşsa rastgele kod",
+ "widgets.slug_taken": "Adres kullanımda veya geçersiz karakter var (a–z, 0–9, - ve _)",
+ "widgets.pool": "Rastgele görsel",
+ "widgets.pool_none": "seç…",
+ "widgets.pool_count": "{n} seçili",
+ "prop.marker": "İşaret"
 }

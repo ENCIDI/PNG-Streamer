@@ -1086,7 +1086,7 @@ class Library(QTreeWidget):
         drag.exec(Qt.CopyAction)
 
 
-EDITABLE = ("param", "reward", "event_name", "variable", "sequence", "widget_field")
+EDITABLE = ("param", "reward", "event_name", "variable", "sequence", "widget_field", "widget_marker")
 
 
 class CommitEdit(QPlainTextEdit):
@@ -1371,7 +1371,7 @@ class Inspector(QWidget):
             picked.changed.connect(lambda text: self._set(node_id, key, text))
             return picked
         if kind in ("param", "image_profile", "sound_profile", "reward", "event_name", "variable", "sequence",
-                    "widget_field"):
+                    "widget_field", "widget_marker"):
             combo = Combo()
             combo.setEditable(kind in EDITABLE)
             combo.set_items(self._choices(node, kind), value)
@@ -1435,6 +1435,11 @@ class Inspector(QWidget):
 
             found = store.load(str(node["props"].get("widget") or "")) or {}
             return [(name, name) for name in sorted(found.get("fields") or {})]
+        if kind == "widget_marker":
+            from app.modules.widgets import store
+
+            found = store.load(str(node["props"].get("widget") or "")) or {"clip": {"markers": []}}
+            return [(name, name) for name in sorted({m["name"] for m in found["clip"]["markers"]})]
         if kind == "sequence":
             from app.modules.studio_bridge import sequence_names
 
