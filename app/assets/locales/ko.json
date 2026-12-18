@@ -970,7 +970,7 @@
  "events.deny_port": "해당 포트가 없습니다",
  "events.deny_missing": "노드를 찾을 수 없습니다",
  "events.export_group": "그룹 내보내기 (.pgg)",
- "events.import_group": "그룹 가져오기 (.pgg)",
+ "events.import_group": "템플릿 가져오기 (.pgg)",
  "events.export_pick": "먼저 목록이나 보드에서 그룹을 선택하세요",
  "events.import_bad": "그룹 파일이 아니거나 손상되었습니다",
  "events.group_filter": "PNGStreamer 그룹 (*.pgg)",
@@ -1025,5 +1025,15 @@
  "grid.event_buttons": "이벤트 버튼",
  "events.template_boss": "채팅 보스",
  "events.template_auction": "경매",
- "events.template_votes": "예/아니오 투표"
+ "events.template_votes": "예/아니오 투표",
+ "events.save_template": "그룹을 내 템플릿으로 저장",
+ "events.my_templates": "내 템플릿",
+ "events.my_templates_empty": "아직 비어 있습니다. 그룹을 저장하거나 파일을 가져오세요",
+ "events.template_saved": "'내 템플릿'에 저장했습니다",
+ "events.template_added": "템플릿을 '내 템플릿'에 추가했습니다",
+ "events.template_rename": "이름 바꾸기",
+ "events.template_export": "내보내기 (.pgg)",
+ "events.template_delete": "템플릿 삭제",
+ "events.template_delete_ask": "템플릿 '{name}'을(를) 삭제할까요? 만들어진 위젯은 그대로 남습니다.",
+ "events.template_name": "템플릿 이름"
 }

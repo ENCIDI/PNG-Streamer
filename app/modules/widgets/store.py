@@ -262,12 +262,12 @@ def export(widget_id: str, destination: Path) -> Path:
     return destination
 
 
-def import_pack(source: Path) -> Optional[Dict[str, Any]]:
+def import_pack(source: Path, widget_id: str = "") -> Optional[Dict[str, Any]]:
     """A .pgw file -> a new widget; paths inside the zip never leave its assets folder."""
     try:
         with zipfile.ZipFile(source) as pack:
             raw = json.loads(pack.read("widget.json").decode("utf-8"))
-            widget = normalize(raw, "w" + secrets.token_hex(4))
+            widget = normalize(raw, widget_id or "w" + secrets.token_hex(4))
             widget["slug"] = ""
             target = assets_dir(widget["id"])
             target.mkdir(parents=True, exist_ok=True)

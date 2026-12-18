@@ -970,7 +970,7 @@
  "events.deny_port": "Düğümde böyle bir bağlantı noktası yok",
  "events.deny_missing": "Düğüm bulunamadı",
  "events.export_group": "Grubu dışa aktar (.pgg)",
- "events.import_group": "Grubu içe aktar (.pgg)",
+ "events.import_group": "Şablonu içe aktar (.pgg)",
  "events.export_pick": "Önce listeden veya panodan bir grup seçin",
  "events.import_bad": "Bu bir grup dosyası değil ya da bozuk",
  "events.group_filter": "PNGStreamer grubu (*.pgg)",
@@ -1025,5 +1025,15 @@
  "grid.event_buttons": "Olay düğmeleri",
  "events.template_boss": "Sohbet patronu",
  "events.template_auction": "Açık artırma",
- "events.template_votes": "Evet/hayır oyu"
+ "events.template_votes": "Evet/hayır oyu",
+ "events.save_template": "Grubu kendi şablonun olarak kaydet",
+ "events.my_templates": "Şablonlarım",
+ "events.my_templates_empty": "Henüz boş: bir grup kaydedin veya dosya içe aktarın",
+ "events.template_saved": "«Şablonlarım» içine kaydedildi",
+ "events.template_added": "Şablon «Şablonlarım» içine eklendi",
+ "events.template_rename": "Yeniden adlandır",
+ "events.template_export": "Dışa aktar (.pgg)",
+ "events.template_delete": "Şablonu sil",
+ "events.template_delete_ask": "«{name}» şablonu silinsin mi? Oluşturduğu widget'lar kalır.",
+ "events.template_name": "Şablon adı"
 }

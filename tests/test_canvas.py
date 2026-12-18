@@ -885,3 +885,22 @@ def test_a_plain_wait_does_not_break_event_handling(board, monkeypatch):
     FakeTimer.fire()
     FakeTimer.fire()
     assert [c[1]["text"] for c in calls] == ["later", "later"] and engine._pending == [] and engine._waits == 0
+
+
+def test_template_files_are_checked_before_they_are_kept(env):
+    import json
+
+    from app.modules.events import templates
+
+    sm.init_storage()
+    good = {templates.KEY: 1, "group": {"title": "Ünï!", "size": [300, 200]}, "nodes": [node("a", "trigger.follow")],
+            "links": []}
+    assert templates.add(json.dumps(good)) == "template" or templates.list_user()
+    assert templates.parse("not json") is None and templates.parse("{}") is None
+    assert templates.parse(json.dumps({**good, "nodes": []})) is None
+    assert templates.parse(json.dumps({**good, "group": {"size": [0, 5]}})) is None
+    big = {**good, "nodes": [node(f"n{i}", "trigger.follow") for i in range(templates.MAX_NODES + 1)]}
+    assert templates.parse(json.dumps(big)) is None
+    assert templates.read("../x") is None and not templates.remove("../x")
+    evil = {**good, "widgets": {"../evil": "AAAA", "ok": "###"}}
+    assert templates.install_widgets(templates.parse(json.dumps(evil))["widgets"]) == []

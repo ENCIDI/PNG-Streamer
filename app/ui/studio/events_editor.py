@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.modules import logic_manager as lm, slots, storage_manager as sm
-from app.modules.events import canvas, examples, keys, nodes
+from app.modules.events import canvas, examples, keys, nodes, templates
 from app.modules.widgets import examples as widget_examples
 from app.modules.plugins.host import localized, plugins
 from app.modules.twitch.account import account
@@ -249,20 +249,22 @@ class BoardModel(QObject):
         for node in inside:
             node["x"], node["y"] = node["x"] - x, node["y"] - y
         frame = {k: group[k] for k in ("title", "color", "fill", "border", "radius")}
-        return json.dumps({"pngstreamer-events-group": 1, "group": {**frame, "size": [w, h]}, "nodes": inside,
-                           "links": links}, ensure_ascii=False, indent=1)
+        return json.dumps({templates.KEY: 1, "group": {**frame, "size": [w, h]}, "nodes": inside, "links": links,
+                           "widgets": templates.widgets_payload(templates.widget_ids(inside))},
+                          ensure_ascii=False, indent=1)
+
+    def save_template(self, group_id: str, title: str) -> Optional[str]:
+        text = self.export_group(group_id)
+        return templates.add(text, title) if text is not None else None
 
     def import_group(self, text: str, offset: QPointF) -> Optional[str]:
         """Brings a saved group in: new ids for everything, wires kept when they are still allowed."""
-        try:
-            data = json.loads(text)
-            frame = data["group"]
-            width, height = (float(v) for v in frame["size"])
-            raw_nodes = [n for n in data.get("nodes") or [] if isinstance(n, dict) and n.get("id") and n.get("type")]
-        except (ValueError, KeyError, TypeError):
+        data = templates.parse(text)
+        if data is None:
             return None
-        if not isinstance(data, dict) or "pngstreamer-events-group" not in data:
-            return None
+        frame, raw_nodes = data["group"], data["nodes"]
+        width, height = (float(v) for v in frame["size"])
+        templates.install_widgets(data["widgets"])
         mapping = {n["id"]: new_id("n") for n in raw_nodes}
         group_id = new_id("g")
 
@@ -1029,6 +1031,8 @@ class BoardView(QGraphicsView):
         point = self.mapToScene(event.position().toPoint())
         if kind.startswith("template:"):
             self.insert_template(kind.split(":", 1)[1], point)
+        elif kind.startswith("usertemplate:"):
+            self.insert_user_template(kind.split(":", 1)[1], point)
         elif kind in nodes.TYPES:
             self._add_at(kind, point)
         event.acceptProposedAction()
@@ -1046,6 +1050,16 @@ class BoardView(QGraphicsView):
         if added:
             self.group_selection()
             self.model.edit(lambda doc: doc["groups"][-1].update(title=i18n.t(f"events.template_{name}")))
+
+    def insert_user_template(self, template_id: str, point: QPointF) -> None:
+        data = templates.read(template_id)
+        if data is None:
+            return
+        group_id = self.model.import_group(json.dumps(data), point)
+        self.rebuild()
+        if group_id is not None:
+            self.model.select([("group", group_id)])
+            self.rebuild()
 
     def show_values(self, values: Dict[str, str]) -> None:
         """Puts what travelled along each wire in the last run on the wire itself."""
@@ -1159,6 +1173,8 @@ class Library(QTreeWidget):
         self.setDragEnabled(True)
         self.setDragDropMode(QAbstractItemView.DragOnly)
         self.itemDoubleClicked.connect(self._double)
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self.menu_for)
         self._text = ""
         self.plugins_changed.connect(lambda: self.fill(self._text))
         listener = self.plugins_changed.emit
@@ -1184,16 +1200,56 @@ class Library(QTreeWidget):
                 item.setData(0, Qt.UserRole, kind)
                 head.addChild(item)
             head.setExpanded(True)
-        templates = [n for n in TEMPLATES if not needle or needle in i18n.t(f"events.template_{n}").casefold()]
-        if templates:
+        ready = [n for n in TEMPLATES if not needle or needle in i18n.t(f"events.template_{n}").casefold()]
+        if ready:
             head = QTreeWidgetItem([i18n.t("events.templates")])
             head.setFlags(Qt.ItemIsEnabled)
             self.addTopLevelItem(head)
-            for name in templates:
+            for name in ready:
                 item = QTreeWidgetItem([i18n.t(f"events.template_{name}")])
                 item.setData(0, Qt.UserRole, f"template:{name}")
                 head.addChild(item)
             head.setExpanded(True)
+        own = [t for t in templates.list_user() if not needle or needle in t["title"].casefold()]
+        if own or not needle:
+            head = QTreeWidgetItem([i18n.t("events.my_templates")])
+            head.setFlags(Qt.ItemIsEnabled)
+            self.addTopLevelItem(head)
+            for entry in own:
+                item = QTreeWidgetItem([entry["title"]])
+                item.setData(0, Qt.UserRole, f"usertemplate:{entry['id']}")
+                head.addChild(item)
+            if not own:
+                hint = QTreeWidgetItem([i18n.t("events.my_templates_empty")])
+                hint.setFlags(Qt.NoItemFlags)
+                head.addChild(hint)
+            head.setExpanded(True)
+
+    def menu_for(self, point) -> None:
+        item = self.itemAt(point)
+        kind = item.data(0, Qt.UserRole) if item is not None else None
+        if not kind or not str(kind).startswith("usertemplate:"):
+            return
+        template_id = str(kind).split(":", 1)[1]
+        menu = QMenu(self)
+        rename = menu.addAction(i18n.t("events.template_rename"))
+        export = menu.addAction(i18n.t("events.template_export"))
+        delete = menu.addAction(i18n.t("events.template_delete"))
+        chosen = menu.exec(self.viewport().mapToGlobal(point))
+        if chosen is rename:
+            title = dialogs.prompt_text(self.window(), i18n.t("events.template_name"), item.text(0))
+            if title and templates.rename(template_id, title):
+                self.fill(self._text)
+        elif chosen is export:
+            path, _ = QFileDialog.getSaveFileName(self.window(), i18n.t("events.template_export"),
+                                                  f"{item.text(0)}{templates.EXTENSION}", i18n.t("events.group_filter"))
+            if path:
+                templates.export(template_id, Path(path))
+        elif chosen is delete and dialogs.confirm(self.window(), i18n.t("events.template_delete"),
+                                                  i18n.t("events.template_delete_ask", name=item.text(0)),
+                                                  i18n.t("common.delete"), danger=True):
+            templates.remove(template_id)
+            self.fill(self._text)
 
     def _double(self, item, column) -> None:
         kind = item.data(0, Qt.UserRole)
@@ -1688,7 +1744,8 @@ class EventsEditor(QWidget):
         bar_layout.setContentsMargins(8, 3, 8, 3)
         bar_layout.setSpacing(4)
         for icon, tip, slot in (("grid", "events.add_group", self.board.group_selection),
-                                ("upload", "events.import_group", self._import_group),
+                                ("folder", "events.save_template", self._save_template),
+                                ("upload", "events.import_group", self._import_template),
                                 ("download", "events.export_group", self._export_group),
                                 ("edit", "events.add_note",
                                  lambda: self.board.add_note(self.board.mapToScene(self.board.viewport().rect().center()))),
@@ -1782,6 +1839,8 @@ class EventsEditor(QWidget):
         point = self.board.mapToScene(self.board.viewport().rect().center())
         if kind.startswith("template:"):
             self.board.insert_template(kind.split(":", 1)[1], point)
+        elif kind.startswith("usertemplate:"):
+            self.board.insert_user_template(kind.split(":", 1)[1], point)
         else:
             self.board._add_at(kind, point)
 
@@ -1804,18 +1863,37 @@ class EventsEditor(QWidget):
         if path:
             Path(path).write_text(text, encoding="utf-8")
 
-    def _import_group(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self.window(), i18n.t("events.import_group"), "",
-                                              i18n.t("events.group_filter"))
-        if not path:
+    def _save_template(self) -> None:
+        group_id = self._chosen_group()
+        if not group_id:
+            QToolTip.showText(QCursor.pos(), i18n.t("events.export_pick"), self)
             return
+        group = self.model.item("groups", group_id)
+        title = dialogs.prompt_text(self.window(), i18n.t("events.template_name"),
+                                    group["title"] or i18n.t("events.group_title"))
+        if title and self.model.save_template(group_id, title):
+            self.library.fill(self.search.text())
+            QToolTip.showText(QCursor.pos(), i18n.t("events.template_saved"), self)
+
+    def import_template_file(self, path: str) -> Optional[str]:
         try:
             text = Path(path).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             text = ""
-        point = self.board.mapToScene(self.board.viewport().rect().center())
-        if self.model.import_group(text, point) is None:
+        template_id = templates.add(text)
+        if template_id is not None:
+            self.library.fill(self.search.text())
+        return template_id
+
+    def _import_template(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self.window(), i18n.t("events.import_group"), "",
+                                              i18n.t("events.group_filter"))
+        if not path:
+            return
+        if self.import_template_file(path) is None:
             QToolTip.showText(QCursor.pos(), i18n.t("events.import_bad"), self)
+        else:
+            QToolTip.showText(QCursor.pos(), i18n.t("events.template_added"), self)
 
     def _fill_groups(self) -> None:
         self.groups.blockSignals(True)

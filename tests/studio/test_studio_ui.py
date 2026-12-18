@@ -1147,3 +1147,55 @@ def test_big_templates_bring_their_widget_and_valid_wires(application, qt_app):
         assert len(editor.model.doc["nodes"]) > before + 20 and store.find(name) == name
     assert canvas.problems(editor.model.doc) == {}
     window.close()
+
+
+def test_user_templates_save_import_insert_and_carry_their_widget(application, qt_app, tmp_path):
+    from PySide6.QtCore import QPointF
+
+    from app.modules.events import canvas, templates
+    from app.modules.widgets import examples as widget_examples, store
+
+    window = _studio(application, qt_app, "bouncy")
+    window.show_mode("events")
+    qt_app.processEvents()
+    editor = window.mode_editors["events"]
+    editor.board.insert_template("votes", QPointF(0, 0))
+    group_id = editor.model.doc["groups"][-1]["id"]
+    assert templates.list_user() == []
+    template_id = editor.model.save_template(group_id, "My vote")
+    assert template_id == "my-vote" and [t["title"] for t in templates.list_user()] == ["My vote"]
+    assert editor.model.save_template(group_id, "My vote") == "my-vote-2"
+    saved = templates.read(template_id)
+    assert set(saved["widgets"]) == {"votes"} and len(saved["nodes"]) > 20
+
+    editor.library.fill("")
+    top = [editor.library.topLevelItem(i).text(0) for i in range(editor.library.topLevelItemCount())]
+    assert i18n_text("events.my_templates") in top
+    own = [editor.library.topLevelItem(i) for i in range(editor.library.topLevelItemCount())
+           if editor.library.topLevelItem(i).text(0) == i18n_text("events.my_templates")][0]
+    assert own.childCount() == 2 and own.child(0).data(0, 0x0100).startswith("usertemplate:")
+
+    import shutil
+
+    shutil.rmtree(store.folder("votes"))
+    assert store.find("votes") is None
+    before = len(editor.model.doc["nodes"])
+    editor.board.insert_user_template(template_id, QPointF(5000, 0))
+    assert len(editor.model.doc["nodes"]) == before + len(saved["nodes"]) and store.find("votes") == "votes"
+    assert {p for found in canvas.problems(editor.model.doc).values() for p in found} == {"duplicate"}
+
+    exported = tmp_path / "out.pgg"
+    assert templates.export(template_id, exported) and templates.remove("my-vote-2")
+    assert editor.import_template_file(str(exported)) == "my-vote-2"
+    assert editor.import_template_file(str(tmp_path / "missing.pgg")) is None
+    (tmp_path / "bad.pgg").write_text('{"nodes": []}', encoding="utf-8")
+    assert editor.import_template_file(str(tmp_path / "bad.pgg")) is None
+    assert templates.rename("my-vote-2", "Renamed") and templates.list_user()[0]["title"] == "My vote"
+    assert widget_examples.ensure("votes") == "votes"
+    window.close()
+
+
+def i18n_text(key):
+    from app.ui import i18n
+
+    return i18n.t(key)

@@ -970,7 +970,7 @@
  "events.deny_port": "Le nœud n'a pas ce port",
  "events.deny_missing": "Nœud introuvable",
  "events.export_group": "Exporter le groupe (.pgg)",
- "events.import_group": "Importer un groupe (.pgg)",
+ "events.import_group": "Importer un modèle (.pgg)",
  "events.export_pick": "Choisissez d'abord un groupe dans la liste ou sur le plan",
  "events.import_bad": "Ce n'est pas un fichier de groupe, ou il est endommagé",
  "events.group_filter": "Groupe PNGStreamer (*.pgg)",
@@ -1025,5 +1025,15 @@
  "grid.event_buttons": "Boutons d'événements",
  "events.template_boss": "Boss du chat",
  "events.template_auction": "Enchères",
- "events.template_votes": "Vote oui/non"
+ "events.template_votes": "Vote oui/non",
+ "events.save_template": "Enregistrer le groupe comme modèle perso",
+ "events.my_templates": "Mes modèles",
+ "events.my_templates_empty": "Vide pour l'instant : enregistrez un groupe ou importez un fichier",
+ "events.template_saved": "Enregistré dans « Mes modèles »",
+ "events.template_added": "Le modèle a été ajouté à « Mes modèles »",
+ "events.template_rename": "Renommer",
+ "events.template_export": "Exporter (.pgg)",
+ "events.template_delete": "Supprimer le modèle",
+ "events.template_delete_ask": "Supprimer le modèle « {name} » ? Les widgets qu'il a créés restent.",
+ "events.template_name": "Nom du modèle"
 }

@@ -970,7 +970,7 @@
  "events.deny_port": "Węzeł nie ma takiego portu",
  "events.deny_missing": "Nie znaleziono węzła",
  "events.export_group": "Eksportuj grupę (.pgg)",
- "events.import_group": "Importuj grupę (.pgg)",
+ "events.import_group": "Importuj szablon (.pgg)",
  "events.export_pick": "Najpierw wybierz grupę z listy lub na planszy",
  "events.import_bad": "To nie jest plik grupy lub jest uszkodzony",
  "events.group_filter": "Grupa PNGStreamer (*.pgg)",
@@ -1025,5 +1025,15 @@
  "grid.event_buttons": "Przyciski zdarzeń",
  "events.template_boss": "Boss czatu",
  "events.template_auction": "Aukcja",
- "events.template_votes": "Głosowanie tak/nie"
+ "events.template_votes": "Głosowanie tak/nie",
+ "events.save_template": "Zapisz grupę jako własny szablon",
+ "events.my_templates": "Moje szablony",
+ "events.my_templates_empty": "Na razie pusto: zapisz grupę lub zaimportuj plik",
+ "events.template_saved": "Zapisano w „Moje szablony”",
+ "events.template_added": "Szablon dodano do „Moje szablony”",
+ "events.template_rename": "Zmień nazwę",
+ "events.template_export": "Eksportuj (.pgg)",
+ "events.template_delete": "Usuń szablon",
+ "events.template_delete_ask": "Usunąć szablon „{name}”? Utworzone przez niego widżety zostaną.",
+ "events.template_name": "Nazwa szablonu"
 }

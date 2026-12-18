@@ -970,7 +970,7 @@
  "events.deny_port": "节点没有该端口",
  "events.deny_missing": "未找到节点",
  "events.export_group": "导出分组 (.pgg)",
- "events.import_group": "导入分组 (.pgg)",
+ "events.import_group": "导入模板 (.pgg)",
  "events.export_pick": "请先在列表或画布上选择一个分组",
  "events.import_bad": "不是分组文件，或文件已损坏",
  "events.group_filter": "PNGStreamer 分组 (*.pgg)",
@@ -1025,5 +1025,15 @@
  "grid.event_buttons": "事件按钮",
  "events.template_boss": "聊天首领",
  "events.template_auction": "拍卖",
- "events.template_votes": "是/否投票"
+ "events.template_votes": "是/否投票",
+ "events.save_template": "将分组保存为自己的模板",
+ "events.my_templates": "我的模板",
+ "events.my_templates_empty": "暂无内容：保存分组或导入文件",
+ "events.template_saved": "已保存到“我的模板”",
+ "events.template_added": "模板已添加到“我的模板”",
+ "events.template_rename": "重命名",
+ "events.template_export": "导出 (.pgg)",
+ "events.template_delete": "删除模板",
+ "events.template_delete_ask": "删除模板“{name}”？它创建的小部件会保留。",
+ "events.template_name": "模板名称"
 }

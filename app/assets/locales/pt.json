@@ -970,7 +970,7 @@
  "events.deny_port": "O nó não tem essa porta",
  "events.deny_missing": "Nó não encontrado",
  "events.export_group": "Exportar o grupo (.pgg)",
- "events.import_group": "Importar um grupo (.pgg)",
+ "events.import_group": "Importar um modelo (.pgg)",
  "events.export_pick": "Primeiro escolha um grupo na lista ou no quadro",
  "events.import_bad": "Não é um arquivo de grupo ou está danificado",
  "events.group_filter": "Grupo do PNGStreamer (*.pgg)",
@@ -1025,5 +1025,15 @@
  "grid.event_buttons": "Botões de eventos",
  "events.template_boss": "Chefe do chat",
  "events.template_auction": "Leilão",
- "events.template_votes": "Votação sim/não"
+ "events.template_votes": "Votação sim/não",
+ "events.save_template": "Salvar o grupo como modelo próprio",
+ "events.my_templates": "Meus modelos",
+ "events.my_templates_empty": "Vazio por enquanto: salve um grupo ou importe um arquivo",
+ "events.template_saved": "Salvo em «Meus modelos»",
+ "events.template_added": "O modelo foi adicionado a «Meus modelos»",
+ "events.template_rename": "Renomear",
+ "events.template_export": "Exportar (.pgg)",
+ "events.template_delete": "Excluir o modelo",
+ "events.template_delete_ask": "Excluir o modelo «{name}»? Os widgets que ele criou permanecem.",
+ "events.template_name": "Nome do modelo"
 }

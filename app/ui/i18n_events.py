@@ -258,7 +258,7 @@ RU = {
     "events.deny_port": "У ноды нет такого порта",
     "events.deny_missing": "Нода не найдена",
     "events.export_group": "Экспортировать группу (.pgg)",
-    "events.import_group": "Импортировать группу (.pgg)",
+    "events.import_group": "Импортировать шаблон (.pgg)",
     "events.export_pick": "Сначала выберите группу в списке или на поле",
     "events.import_bad": "Это не файл группы или он повреждён",
     "events.group_filter": "Группа PNGStreamer (*.pgg)",
@@ -312,6 +312,16 @@ RU = {
     "events.template_boss": "Босс чата",
     "events.template_auction": "Аукцион",
     "events.template_votes": "Голосование да/нет",
+    "events.save_template": "Сохранить группу как свой шаблон",
+    "events.my_templates": "Мои шаблоны",
+    "events.my_templates_empty": "Пока пусто: сохраните группу или импортируйте файл",
+    "events.template_saved": "Сохранено в «Мои шаблоны»",
+    "events.template_added": "Шаблон добавлен в «Мои шаблоны»",
+    "events.template_rename": "Переименовать",
+    "events.template_export": "Экспортировать (.pgg)",
+    "events.template_delete": "Удалить шаблон",
+    "events.template_delete_ask": "Удалить шаблон «{name}»? Виджеты, которые он создал, останутся.",
+    "events.template_name": "Название шаблона",
 }
 
 EN = {
@@ -619,7 +629,7 @@ EN = {
     "events.deny_port": "The node has no such port",
     "events.deny_missing": "The node was not found",
     "events.export_group": "Export the group (.pgg)",
-    "events.import_group": "Import a group (.pgg)",
+    "events.import_group": "Import a template (.pgg)",
     "events.export_pick": "First pick a group in the list or on the board",
     "events.import_bad": "This is not a group file, or it is damaged",
     "events.group_filter": "PNGStreamer group (*.pgg)",
@@ -688,6 +698,16 @@ EN = {
     "events.template_boss": "Chat boss",
     "events.template_auction": "Auction",
     "events.template_votes": "Yes/no vote",
+    "events.save_template": "Save the group as your own template",
+    "events.my_templates": "My templates",
+    "events.my_templates_empty": "Empty so far: save a group or import a file",
+    "events.template_saved": "Saved to My templates",
+    "events.template_added": "The template was added to My templates",
+    "events.template_rename": "Rename",
+    "events.template_export": "Export (.pgg)",
+    "events.template_delete": "Delete the template",
+    "events.template_delete_ask": "Delete the template “{name}”? The widgets it created stay.",
+    "events.template_name": "Template name",
 }
 
 

@@ -970,7 +970,7 @@
  "events.deny_port": "El nodo no tiene ese puerto",
  "events.deny_missing": "No se encontró el nodo",
  "events.export_group": "Exportar el grupo (.pgg)",
- "events.import_group": "Importar un grupo (.pgg)",
+ "events.import_group": "Importar una plantilla (.pgg)",
  "events.export_pick": "Primero elija un grupo en la lista o en el tablero",
  "events.import_bad": "No es un archivo de grupo o está dañado",
  "events.group_filter": "Grupo de PNGStreamer (*.pgg)",
@@ -1025,5 +1025,15 @@
  "grid.event_buttons": "Botones de eventos",
  "events.template_boss": "Jefe del chat",
  "events.template_auction": "Subasta",
- "events.template_votes": "Votación sí/no"
+ "events.template_votes": "Votación sí/no",
+ "events.save_template": "Guardar el grupo como plantilla propia",
+ "events.my_templates": "Mis plantillas",
+ "events.my_templates_empty": "Vacío por ahora: guarde un grupo o importe un archivo",
+ "events.template_saved": "Guardado en «Mis plantillas»",
+ "events.template_added": "La plantilla se añadió a «Mis plantillas»",
+ "events.template_rename": "Renombrar",
+ "events.template_export": "Exportar (.pgg)",
+ "events.template_delete": "Eliminar la plantilla",
+ "events.template_delete_ask": "¿Eliminar la plantilla «{name}»? Los widgets que creó se quedan.",
+ "events.template_name": "Nombre de la plantilla"
 }

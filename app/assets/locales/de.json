@@ -970,7 +970,7 @@
  "events.deny_port": "Der Knoten hat diesen Anschluss nicht",
  "events.deny_missing": "Knoten nicht gefunden",
  "events.export_group": "Gruppe exportieren (.pgg)",
- "events.import_group": "Gruppe importieren (.pgg)",
+ "events.import_group": "Vorlage importieren (.pgg)",
  "events.export_pick": "Wählen Sie zuerst eine Gruppe in der Liste oder auf dem Feld",
  "events.import_bad": "Das ist keine Gruppendatei oder sie ist beschädigt",
  "events.group_filter": "PNGStreamer-Gruppe (*.pgg)",
@@ -1025,5 +1025,15 @@
  "grid.event_buttons": "Ereignis-Schaltflächen",
  "events.template_boss": "Chat-Boss",
  "events.template_auction": "Auktion",
- "events.template_votes": "Ja/Nein-Abstimmung"
+ "events.template_votes": "Ja/Nein-Abstimmung",
+ "events.save_template": "Gruppe als eigene Vorlage speichern",
+ "events.my_templates": "Meine Vorlagen",
+ "events.my_templates_empty": "Noch leer: Gruppe speichern oder Datei importieren",
+ "events.template_saved": "In „Meine Vorlagen“ gespeichert",
+ "events.template_added": "Die Vorlage wurde zu „Meine Vorlagen“ hinzugefügt",
+ "events.template_rename": "Umbenennen",
+ "events.template_export": "Exportieren (.pgg)",
+ "events.template_delete": "Vorlage löschen",
+ "events.template_delete_ask": "Vorlage „{name}“ löschen? Die von ihr erstellten Widgets bleiben.",
+ "events.template_name": "Name der Vorlage"
 }

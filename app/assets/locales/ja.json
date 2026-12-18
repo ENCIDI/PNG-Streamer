@@ -970,7 +970,7 @@
  "events.deny_port": "そのポートはありません",
  "events.deny_missing": "ノードが見つかりません",
  "events.export_group": "グループを書き出す (.pgg)",
- "events.import_group": "グループを読み込む (.pgg)",
+ "events.import_group": "テンプレートを読み込む (.pgg)",
  "events.export_pick": "先にリストまたはボード上でグループを選んでください",
  "events.import_bad": "グループのファイルではないか、壊れています",
  "events.group_filter": "PNGStreamer グループ (*.pgg)",
@@ -1025,5 +1025,15 @@
  "grid.event_buttons": "イベントボタン",
  "events.template_boss": "チャットのボス",
  "events.template_auction": "オークション",
- "events.template_votes": "はい/いいえ投票"
+ "events.template_votes": "はい/いいえ投票",
+ "events.save_template": "グループを自分のテンプレートとして保存",
+ "events.my_templates": "マイテンプレート",
+ "events.my_templates_empty": "まだ空です。グループを保存するかファイルを読み込んでください",
+ "events.template_saved": "「マイテンプレート」に保存しました",
+ "events.template_added": "テンプレートを「マイテンプレート」に追加しました",
+ "events.template_rename": "名前を変更",
+ "events.template_export": "書き出す (.pgg)",
+ "events.template_delete": "テンプレートを削除",
+ "events.template_delete_ask": "テンプレート「{name}」を削除しますか？作成されたウィジェットは残ります。",
+ "events.template_name": "テンプレート名"
 }
