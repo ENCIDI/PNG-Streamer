@@ -603,3 +603,66 @@ def test_every_graph_template_is_valid_and_wires_its_data():
         for n in doc["nodes"]:
             text = n["props"].get("text")
             assert not (isinstance(text, str) and "{" in text), name
+
+
+def test_lists_text_tools_and_foreach(board):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.chat_command", command="!go"),
+        node("sp", "data.split", separator=","),
+        node("each", "flow.foreach"),
+        node("up", "data.text_op", op="upper"),
+        node("say", "action.chat", text=""),
+        node("edit", "data.list_edit", op="add", item="d"),
+        node("n", "data.list_op", op="length"),
+        node("j", "data.join", separator="+"),
+        node("fin", "action.chat", text=""),
+        node("txt", "data.text", template="{a}/{b}"),
+    ], [link("t", "exec", "each"), {"from": ["t", "argument"], "to": ["sp", "text"]},
+        {"from": ["sp", "list"], "to": ["each", "list"]}, link("each", "body", "say"),
+        {"from": ["each", "item"], "to": ["up", "a"]}, {"from": ["up", "result"], "to": ["say", "text"]},
+        link("each", "done", "fin"), {"from": ["sp", "list"], "to": ["edit", "list"]},
+        {"from": ["edit", "list"], "to": ["n", "list"]}, {"from": ["edit", "list"], "to": ["j", "list"]},
+        {"from": ["n", "result"], "to": ["txt", "a"]}, {"from": ["j", "text"], "to": ["txt", "b"]},
+        {"from": ["txt", "text"], "to": ["fin", "text"]}])
+    engine.handle(say("!go a, b ,c"))
+    assert [c[1]["text"] for c in calls] == ["A", "B", "C", "4/a+b+c+d"]
+
+
+def test_text_and_number_operations(board):
+    engine, calls = board
+    ops = [("replace", {"a": "hello world", "b": "world", "c": "you"}, "hello you"),
+           ("substring", {"a": "abcdef", "b": "2", "c": "3"}, "bcd"),
+           ("format", {"a": "1234567.891", "b": "2", "c": ","}, "1,234,567.89"),
+           ("regex_get", {"a": "order #42 ok", "b": r"#(\d+)", "c": ""}, "42"),
+           ("regex_match", {"a": "abc", "b": "[", "c": ""}, False),
+           ("contains", {"a": "Hello", "b": "ELL", "c": ""}, True),
+           ("trim", {"a": "  x ", "b": "", "c": ""}, "x"), ("length", {"a": "four", "b": "", "c": ""}, 4)]
+    for index, (op, props, expected) in enumerate(ops):
+        ctx_node = node(f"o{index}", "data.text_op", op=op, **props)
+        load(engine, [ctx_node])
+        run = canvas.Run(engine, engine.doc, make_event("x", "y"), ctx_node)
+        assert run.value({"id": "probe"}, "x") is None
+        assert nodes.TYPES["data.text_op"].compute(run, ctx_node) == expected, op
+    math_node = node("m", "data.math", op="clamp", a=150, value=10, high=100)
+    load(engine, [math_node])
+    run = canvas.Run(engine, engine.doc, make_event("x", "y"), math_node)
+    assert nodes.TYPES["data.math"].compute(run, math_node) == 100
+    math_node["props"].update(op="sqrt", a=81)
+    assert nodes.TYPES["data.math"].compute(run, math_node) == 9
+
+
+def test_list_variable_and_run_scope(board):
+    engine, calls = board
+    load(engine, [
+        node("t", "trigger.follow"),
+        node("add", "data.variable", name="queue", type="list", op="append", value=["x"], scope="global"),
+        node("add2", "data.variable", name="queue", type="list", op="append", value=["y"], scope="global"),
+        node("tmp", "data.variable", name="tmp", type="number", op="add", value=5, scope="run"),
+    ], [link("t", "exec", "add"), link("add", "exec", "add2"), link("add2", "exec", "tmp")])
+    engine.handle(make_event("twitch", "follow", make_user("1", "fan")))
+    engine.handle(make_event("twitch", "follow", make_user("2", "fan2")))
+    assert engine.variable("queue") == ["x", "y", "x", "y"]
+    assert engine.variable("tmp", None) is None
+    assert nodes.compatible("list", "list") and nodes.compatible("list", "text") and not nodes.compatible("list", "number")
+    assert nodes.compatible("any", "list") and not nodes.compatible("text", "list")

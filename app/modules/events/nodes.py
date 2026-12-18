@@ -12,6 +12,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.modules.events import keys as keys_module
+from app.modules.events import nodes_data
 
 CATEGORIES = ("trigger", "flow", "data", "action")
 
@@ -80,6 +81,9 @@ def ports_for(node: Dict[str, Any]) -> Tuple[List[Port], List[Port]]:
     inputs = list(kind.inputs)
     if node["type"] == "action.avatar" and props.get("mode") != "set":
         inputs = [p for p in inputs if p[0] != "value"]
+    hidden = nodes_data.hidden_inputs(node["type"], props)
+    if hidden:
+        inputs = [p for p in inputs if p[0] not in hidden]
     return inputs, outputs
 
 
@@ -94,6 +98,8 @@ def port_label(node: Dict[str, Any], name: str) -> Optional[str]:
 def compatible(out_type: str, in_type: str) -> bool:
     if out_type == "exec" or in_type == "exec":
         return out_type == in_type
+    if "list" in (out_type, in_type) and "any" not in (out_type, in_type):
+        return out_type == in_type or in_type == "text"
     return "any" in (out_type, in_type) or out_type == in_type or in_type == "text" or (
         out_type == "bool" and in_type == "number")
 
@@ -450,6 +456,8 @@ def fill_template(template: str, values: Dict[str, Any]) -> str:
             return match.group(0)
         if isinstance(value, float) and value.is_integer():
             value = int(value)
+        if isinstance(value, list):
+            return nodes_data.as_text(value)
         return str(value)
 
     return _FIELD.sub(one, str(template or ""))
@@ -476,8 +484,9 @@ VARIABLE_KINDS = {
     "number": (_number, ("set", "add", "subtract", "multiply"), 0),
     "text": (lambda value: "" if value is None else str(value), ("set", "append"), ""),
     "bool": (_truthy, ("set", "toggle"), False),
+    "list": (nodes_data.to_list, ("set", "append", "remove", "clear"), []),
 }
-VARIABLE_OPS = ("set", "add", "subtract", "multiply", "append", "toggle")
+VARIABLE_OPS = ("set", "add", "subtract", "multiply", "append", "toggle", "remove", "clear")
 LEGACY_VARIABLES = {"var.number": "number", "var.text": "text", "var.bool": "bool", "action.set_number": "number",
                     "action.set_text": "text", "action.set_bool": "bool", "action.variable": "number"}
 LEGACY_SIMPLE = {
@@ -554,6 +563,13 @@ def _write_variable(ctx, node, port):
                          "multiply": current * operand}.get(op, operand))
     elif kind == "text":
         result = current + operand if op == "append" else operand
+    elif kind == "list":
+        if op == "append":
+            result = current + operand
+        elif op == "remove":
+            result = [i for i in current if not any(_same(i, nodes_data.as_text(o)) for o in operand)]
+        else:
+            result = [] if op == "clear" else operand
     else:
         result = (not current) if op == "toggle" else operand
     ctx.set_variable(props.get("name") or "", props.get("scope") or "global", result)
@@ -602,6 +618,14 @@ def _math(ctx, node):
             return math.ceil(a)
         if op == "abs":
             return abs(a)
+        if op == "sqrt":
+            return _whole(math.sqrt(a)) if a >= 0 else 0
+        if op == "sign":
+            return (a > 0) - (a < 0)
+        if op == "clamp":
+            third = ctx.value(node, "c")
+            high = _number(props.get("high") if third is None else third)
+            return _whole(min(max(a, min(b, high)), max(b, high)))
         if op == "random":
             low, high = int(min(a, b)), int(max(a, b))
             return random.randint(low, high)
@@ -660,9 +684,11 @@ data_node("data.compare", [("a", "any"), ("b", "any")], [("result", "bool")],
            _prop("value", "text", "")], _compare)
 data_node("data.logic", [("a", "bool"), ("b", "bool")], [("result", "bool")],
           [_prop("op", "choice", "and", choices=("and", "or", "xor", "not"))], _logic)
-MATH_OPS = ("+", "-", "*", "/", "mod", "pow", "min", "max", "round", "floor", "ceil", "abs", "random")
-data_node("data.math", [("a", "number"), ("b", "number")], [("result", "number")],
-          [_prop("op", "choice", "+", choices=MATH_OPS), _prop("a", "number", 0), _prop("value", "number", 1)], _math)
+MATH_OPS = ("+", "-", "*", "/", "mod", "pow", "min", "max", "round", "floor", "ceil", "abs", "random", "clamp", "sqrt",
+            "sign")
+data_node("data.math", [("a", "number"), ("b", "number"), ("c", "number")], [("result", "number")],
+          [_prop("op", "choice", "+", choices=MATH_OPS), _prop("a", "number", 0), _prop("value", "number", 1),
+           _prop("high", "number", 100, when={"op": ("clamp",)})], _math)
 data_node("data.viewer", [("user", "user")], [("result", "bool"), ("name", "text"), ("login", "text"), ("id", "text")],
           [_prop("role", "choice", "subs", choices=ROLES + ("broadcaster",))], _viewer, ported=True)
 data_node("data.field", [("data", "any")], [("value", "any")], [_prop("path", "text", "")], _field)
@@ -672,7 +698,7 @@ register(NodeType(
     "data.variable", "data", inputs=EXEC_IN + [("value", "any")], outputs=[("exec", "exec"), ("value", "any")],
     props=[_prop("name", "variable", "score"), _prop("type", "choice", "number", choices=tuple(VARIABLE_KINDS)),
            _prop("op", "choice", "set", choices=VARIABLE_OPS, by_type={k: v[1] for k, v in VARIABLE_KINDS.items()}),
-           _prop("value", "typed", None), _prop("scope", "choice", "global", choices=("global", "user"))],
+           _prop("value", "typed", None), _prop("scope", "choice", "global", choices=("global", "user", "run"))],
     run=_write_variable, compute=_read_variable))
 data_node("data.pick", [], [("text", "text")], [_prop("lines", "text", "one\ntwo\nthree")],
           lambda ctx, node: random.choice([line for line in str(node["props"].get("lines") or "").splitlines()
@@ -731,3 +757,6 @@ action_modes("action.widget", "do", {"show": "widget.show", "set": "widget.set"}
              [_prop("widget", "widget", ""), _prop("field", "widget_field", "current", when={"do": ("set",)}),
               _prop("mode", "choice", "add", choices=("set", "add"), when={"do": ("set",)}),
               _prop("value", "number", 1, when={"do": ("set",)})])
+
+
+nodes_data.register_all()

@@ -231,6 +231,7 @@ class Run:
         self.state = engine.state
         self.values = nodes._event_values(event)
         self.outs: Dict[Tuple[str, str], Any] = {}
+        self.locals: Dict[str, Any] = {}
         self.steps = 0
         self.path: List[str] = []
         self.error = ""
@@ -279,9 +280,14 @@ class Run:
             self.error = self.error or f"{node['type']}"
 
     def variable(self, name: str, scope: str, default: Any = 0) -> Any:
+        if scope == "run":
+            return self.locals.get(name, default)
         return self.engine.variable(self._var_key(name, scope), default)
 
     def set_variable(self, name: str, scope: str, value: Any, add: bool = False) -> None:
+        if scope == "run":
+            self.locals[name] = value
+            return
         self.engine.set_variable(self._var_key(name, scope), value, add)
 
     def _var_key(self, name: str, scope: str) -> str:

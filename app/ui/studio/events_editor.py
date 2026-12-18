@@ -39,7 +39,7 @@ PORT_R = 5.5
 MIME = "application/x-pngstreamer-node"
 CATEGORY_COLORS = {"trigger": "#C8F65A", "flow": "#5AC8FA", "data": "#B58CFF", "action": "#FFB547", "missing": "#6B7080"}
 TYPE_COLORS = {"exec": "#E8EAF0", "text": "#FF7AC6", "number": "#5AC8FA", "bool": "#FF6B6B", "user": "#FFB547",
-               "any": "#8A90A0"}
+               "list": "#B58CFF", "any": "#8A90A0"}
 HANDLE_REACH = 7
 MIN_FRAME = (120.0, 60.0)
 RESIZE_CURSORS = {(1, 0, 0): Qt.SizeHorCursor, (0, 1, 0): Qt.SizeVerCursor, (1, 1, 1): Qt.SizeFDiagCursor,
@@ -1475,6 +1475,11 @@ class Inspector(QWidget):
                     node_id, key, combo.currentData() if combo.currentText() == combo.itemText(combo.currentIndex())
                     else combo.currentText()))
             return combo
+        if kind == "list":
+            edit = CommitEdit(chr(10).join(nodes.nodes_data.as_text(i) for i in nodes.nodes_data.to_list(value)))
+            edit.setFixedHeight(64)
+            edit.committed.connect(lambda: self._set(node_id, key, nodes.nodes_data.to_list(edit.toPlainText())))
+            return edit
         if key in ("template", "lines", "cases") or (key == "text" and node["type"].startswith("action.")):
             edit = CommitEdit(str(value or ""))
             edit.setFixedHeight(64)
