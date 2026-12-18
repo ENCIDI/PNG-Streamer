@@ -536,8 +536,6 @@ def _write_variable(ctx, node, port):
     convert, ops, initial = VARIABLE_KINDS[kind]
     incoming = ctx.value(node, "value")
     operand = convert(incoming if incoming is not None else props.get("value"))
-    if kind == "text" and isinstance(operand, str) and "{" in operand:
-        operand = fill_template(operand, ctx.values)
     op = props.get("op") if props.get("op") in ops else "set"
     current = convert(ctx.variable(props.get("name") or "", props.get("scope") or "global", initial))
     if kind == "number":
@@ -636,7 +634,7 @@ def _time(ctx, node, port):
 
 
 def _text(ctx, node):
-    values = dict(ctx.values)
+    values: Dict[str, Any] = {}
     for name in ("a", "b", "c"):
         value = ctx.value(node, name)
         if value is not None:
@@ -645,7 +643,7 @@ def _text(ctx, node):
 
 
 data_node("data.text", [("a", "any"), ("b", "any"), ("c", "any")], [("text", "text")],
-          [_prop("template", "text", "{name}: {text}")], _text)
+          [_prop("template", "text", "{a}: {b}")], _text)
 data_node("data.compare", [("a", "any"), ("b", "any")], [("result", "bool")],
           [_prop("op", "choice", "=", choices=("=", "!=", "<", ">", "<=", ">=", "contains", "starts")),
            _prop("value", "text", "")], _compare)
@@ -676,9 +674,6 @@ def _fill(ctx, node, inputs: List[Port]) -> Dict[str, Any]:
         value = ctx.value(node, port_name)
         if value is not None:
             values[port_name] = value
-    for key, value in list(values.items()):
-        if isinstance(value, str) and "{" in value:
-            values[key] = fill_template(value, ctx.values)
     return values
 
 
@@ -713,13 +708,13 @@ action_modes("action.avatar", "mode", {"fire": "avatar.fire", "set": "avatar.set
               _prop("sequence", "sequence", "", when={"mode": ("sequence",)})])
 action_modes("action.profile", "kind", {"image": "profile.image", "sound": "profile.sound"}, [],
              [SLOT, _prop("profile", "profile", "")])
-action("action.chat", "chat.send", [("text", "text")], [_prop("text", "text", "{name}, thanks!")])
+action("action.chat", "chat.send", [("text", "text")], [_prop("text", "text", "Thanks!")])
 action("action.reward", "reward.settle", [], [_prop("result", "choice", "fulfill", choices=("fulfill", "refund"))])
 action("action.publish", "event.publish", [("data", "any")], [_prop("name", "event_name", "my-event")])
-action("action.log", "event.log", [("text", "text")], [_prop("text", "text", "{name}")])
+action("action.log", "event.log", [("text", "text")], [_prop("text", "text", "Event")])
 action_modes("action.speech", "do", {"say": "tts.say", "skip": "tts.control", "clear": "tts.control",
                                      "pause": "tts.control"}, [("text", "text")],
-             [_prop("text", "text", "{name}: {text}", when={"do": ("say",)}),
+             [_prop("text", "text", "Hello", when={"do": ("say",)}),
               _prop("voice", "voice", "", when={"do": ("say",)})])
 action_modes("action.widget", "do", {"show": "widget.show", "set": "widget.set"}, [("text", "text"), ("value", "any")],
              [_prop("widget", "widget", ""), _prop("field", "widget_field", "current", when={"do": ("set",)}),

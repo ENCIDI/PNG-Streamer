@@ -931,10 +931,12 @@ def _template_subs():
 
 
 def _template_raid():
-    text = "{name}, " + ("спасибо за рейд!" if i18n.get_language() == "ru" else "thanks for the raid!")
+    text = "{a}, " + ("спасибо за рейд!" if i18n.get_language() == "ru" else "thanks for the raid!")
     return ([{"id": "t", "type": "trigger.raid", "x": 0, "y": 0, "props": {"minimum": 0}},
-             {"id": "m", "type": "action.chat", "x": 260, "y": 0, "props": {"text": text}}],
-            [{"from": ["t", "exec"], "to": ["m", "exec"]}])
+             {"id": "s", "type": "data.text", "x": 260, "y": 120, "props": {"template": text}},
+             {"id": "m", "type": "action.chat", "x": 520, "y": 0, "props": {"text": ""}}],
+            [{"from": ["t", "exec"], "to": ["m", "exec"]}, {"from": ["t", "name"], "to": ["s", "a"]},
+             {"from": ["s", "text"], "to": ["m", "text"]}])
 
 
 TEMPLATES = {"tomato": _template_tomato, "key": _template_key, "subs": _template_subs, "raid": _template_raid}
@@ -1006,7 +1008,6 @@ class Library(QTreeWidget):
 
 
 EDITABLE = ("param", "reward", "event_name", "variable", "sequence", "widget_field")
-TEMPLATE_FIELDS = ("name", "text", "amount", "currency", "argument", "reward", "key", "user.login", "user.id")
 
 
 class CommitEdit(QPlainTextEdit):
@@ -1299,7 +1300,7 @@ class Inspector(QWidget):
             edit = CommitEdit(str(value or ""))
             edit.setFixedHeight(64)
             edit.committed.connect(lambda: self._set(node_id, key, edit.toPlainText()))
-            if key == "cases" or key == "lines":
+            if key != "template":
                 return edit
             holder = QWidget()
             column = QVBoxLayout(holder)
@@ -1315,8 +1316,7 @@ class Inspector(QWidget):
     def _insert_menu(self, node: Dict[str, Any], edit: "CommitEdit") -> QWidget:
         combo = Combo()
         combo.setFocusPolicy(Qt.NoFocus)
-        names = list(TEMPLATE_FIELDS) + (["a", "b", "c"] if node["type"] == "data.text" else [])
-        combo.set_items([(i18n.t("events.insert_field"), "")] + [("{" + n + "}", n) for n in names], "")
+        combo.set_items([(i18n.t("events.insert_field"), "")] + [("{" + n + "}", n) for n in ("a", "b", "c")], "")
 
         def insert(_: int) -> None:
             name = combo.currentData()

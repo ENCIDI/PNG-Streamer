@@ -49,10 +49,10 @@ def test_command_cooldown_and_template(board):
         node("t", "trigger.chat_command", command="!tomato, !помидор"),
         node("c", "flow.cooldown", seconds=30, scope="user"),
         node("f", "action.avatar_fire", slot=1, param="tomato"),
-        node("m", "action.chat", text="{name}, wait {a} s"),
-        node("txt", "data.text", template="{name}, wait {a} s"),
+        node("m", "action.chat", text=""),
+        node("txt", "data.text", template="{a}, wait {b} s"),
     ], [link("t", "exec", "c"), link("c", "passed", "f"), link("c", "blocked", "m"),
-        {"from": ["c", "remaining"], "to": ["txt", "a"]}, {"from": ["txt", "text"], "to": ["m", "text"]}])
+        {"from": ["t", "name"], "to": ["txt", "a"]}, {"from": ["c", "remaining"], "to": ["txt", "b"]}, {"from": ["txt", "text"], "to": ["m", "text"]}])
     engine.handle(say("!tomato"))
     engine.handle(say("!помидор"))
     engine.handle(say("!tomato", "other"))
@@ -123,9 +123,10 @@ def test_variables_persist_per_user(board):
     load(engine, [node("t", "trigger.chat_command", command="!hug"),
                   node("v", "action.variable", name="hugs", mode="add", value=1, scope="user"),
                   node("read", "data.variable", name="hugs", scope="user"),
-                  node("txt", "data.text", template="{name}: {a}"),
+                  node("txt", "data.text", template="{a}: {b}"),
                   node("m", "action.chat")],
-         [link("t", "exec", "v"), link("v", "exec", "m"), {"from": ["read", "value"], "to": ["txt", "a"]},
+         [link("t", "exec", "v"), link("v", "exec", "m"), {"from": ["t", "name"], "to": ["txt", "a"]},
+          {"from": ["read", "value"], "to": ["txt", "b"]},
           {"from": ["txt", "text"], "to": ["m", "text"]}])
     for login in ("ann", "ann", "bob"):
         engine.handle(say("!hug", login))
@@ -238,7 +239,7 @@ def test_typed_variables_keep_their_kind(board):
         node("t", "trigger.chat_command", command="!go"),
         node("n", "data.variable", type="number", name="score", op="add", value=5),
         node("n2", "data.variable", type="number", name="score", op="multiply", value=3),
-        node("s", "data.variable", type="text", name="last", op="set", value="{name}"),
+        node("s", "data.variable", type="text", name="last", op="set", value="ann"),
         node("s2", "data.variable", type="text", name="last", op="append", value="!"),
         node("b", "data.variable", type="bool", name="flag", op="toggle"),
         node("rn", "data.variable", type="number", name="score"),
@@ -256,7 +257,7 @@ def test_typed_variables_keep_their_kind(board):
         {"from": ["fresh", "value"], "to": ["txt2", "a"]}, {"from": ["txt2", "text"], "to": ["m2", "text"]}])
     engine.handle(say("!go", "ann"))
     engine.handle(say("!go", "ann"))
-    assert [c[1]["text"] for c in calls if c[0] == "chat.send"][::2] == ["15|Ann!|True", "60|Ann!|False"]
+    assert [c[1]["text"] for c in calls if c[0] == "chat.send"][::2] == ["15|ann!|True", "60|ann!|False"]
     assert [c[1]["text"] for c in calls if c[0] == "chat.send"][1::2] == ["start", "start"]
 
 
@@ -504,8 +505,10 @@ def test_ban_event_from_twitch_and_its_trigger(board):
                                      "ends_at": "2020-07-15T18:25:11.17106713Z", "is_permanent": False})
     assert (ban["type"], ban["amount"]) == ("ban", 0) and (timeout["type"], timeout["amount"]) == ("timeout", 600)
     engine, calls = board
-    load(engine, [node("t", "trigger.ban", what="timeout"), node("m", "action.chat", text="{name} {amount}")],
-         [link("t", "exec", "m")])
+    load(engine, [node("t", "trigger.ban", what="timeout"), node("m", "action.chat", text=""),
+                  node("txt", "data.text", template="{a} {b}")],
+         [link("t", "exec", "m"), {"from": ["t", "name"], "to": ["txt", "a"]},
+          {"from": ["t", "amount"], "to": ["txt", "b"]}, {"from": ["txt", "text"], "to": ["m", "text"]}])
     engine.handle(ban)
     engine.handle(timeout)
     assert _chat_texts(calls) == ["Bob 600"]
@@ -577,3 +580,13 @@ def test_random_combination_is_hit_with_its_modifier(board, monkeypatch):
     assert calls == []
     engine.handle(_press("Z", "Alt"))
     assert [c[1]["text"] for c in calls] == ["hit"]
+
+
+def test_event_data_reaches_text_only_through_wires(board):
+    engine, calls = board
+    load(engine, [node("t", "trigger.chat_command", command="!hi"), node("m", "action.chat", text="{name} {text}"),
+                  node("txt", "data.text", template="{name}|{a}")],
+         [link("t", "exec", "m"), {"from": ["t", "name"], "to": ["txt", "a"]}])
+    engine.handle(say("!hi", "ann"))
+    assert _chat_texts(calls) == ["{name} {text}"]
+    assert canvas.nodes.fill_template("{name}|{a}", {"a": "ann"}) == "{name}|ann"

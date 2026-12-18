@@ -589,7 +589,7 @@ def test_inspector_follows_the_selection_and_saves_typed_text(application, qt_ap
     key = nodes.TYPES["action.chat"].props[0]["id"]
     from PySide6.QtWidgets import QPlainTextEdit
 
-    field = inspector.form.itemAt(0, QFormLayout.FieldRole).widget().findChild(QPlainTextEdit)
+    field = inspector.form.itemAt(0, QFormLayout.FieldRole).widget()
     field.setFocus()
     qt_app.processEvents()
     field.setPlainText("hello chat")
@@ -599,7 +599,7 @@ def test_inspector_follows_the_selection_and_saves_typed_text(application, qt_ap
     assert model.node(first)["props"][key] == "hello chat"
     model.select([("node", first)])
     qt_app.processEvents()
-    again = inspector.form.itemAt(0, QFormLayout.FieldRole).widget().findChild(QPlainTextEdit)
+    again = inspector.form.itemAt(0, QFormLayout.FieldRole).widget()
     assert again.toPlainText() == "hello chat"
     editor.close()
 
@@ -776,18 +776,19 @@ def test_inspector_uses_capture_and_pickers_instead_of_typing(application, qt_ap
     qt_app.processEvents()
     combo = fields()[i18n.t("prop.name")]
     assert [combo.itemData(i) for i in range(combo.count())] == ["score"]
-    chat = model.add_node("action.chat", QPointF(0, 600))
+    chat = model.add_node("data.text", QPointF(0, 600))
     model.select([("node", chat)])
     qt_app.processEvents()
-    holder = fields()[i18n.t("prop.text")]
+    holder = fields()[i18n.t("prop.template")]
     from PySide6.QtWidgets import QPlainTextEdit
 
     edit = holder.findChild(QPlainTextEdit)
     inserter = holder.findChildren(type(combo))[0]
     edit.setPlainText("hi ")
     edit.moveCursor(edit.textCursor().MoveOperation.End)
-    inserter.setCurrentIndex(inserter.findData("name"))
-    assert edit.toPlainText() == "hi {name}" and inserter.currentIndex() == 0
+    inserter.setCurrentIndex(inserter.findData("a"))
+    assert [inserter.itemData(i) for i in range(1, inserter.count())] == ["a", "b", "c"]
+    assert edit.toPlainText() == "hi {a}" and inserter.currentIndex() == 0
     editor.close()
 
 
