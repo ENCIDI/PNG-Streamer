@@ -424,6 +424,7 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         for index, row in enumerate(self._rows):
             row.index_label.setText(str(index + 1))
         self.empty_label.setVisible(not self._rows)
+        self.drop_hint.setVisible(bool(self._rows))
 
     def _changed(self, *args) -> None:
         if self._loading:
@@ -579,7 +580,7 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         self.import_button.setText(" " + i18n.t("images.import"))
         self.folder_button.setToolTip(i18n.t("images.open_folder"))
         self.add_button.setText(" " + i18n.t("images.add_frame"))
-        self.empty_label.setText(i18n.t("images.no_frames"))
+        self.empty_label.setText(i18n.t("images.drop_hint"))
         self.drop_hint.setText(i18n.t("images.drop_hint"))
         self.blink_card.set_title(i18n.t("images.blink"))
         self.blink_hint.setText(i18n.t("images.blink_hint"))

@@ -254,7 +254,7 @@
  "panel_ui.reset_text": "Il link e il codice QR cambieranno. I dispositivi connessi dovranno scansionare il nuovo codice.",
  "panel_ui.reset_title": "Disconnettere tutti i dispositivi?",
  "panel_ui.scan": "Scansiona il codice QR con la fotocamera del telefono o apri il link:",
- "panel_ui.server_off": "Avvia il server nella schermata Avvio per aprire il pannello.",
+ "panel_ui.server_off": "Server spento: il pannello non si aprirà.",
  "panel_ui.title": "Pannello web",
  "preview.empty": "Questo profilo non ha fotogrammi",
  "preview.frame": "Fotogramma {index}  ·  da {level}",
@@ -333,7 +333,7 @@
  "stream.preview": "Anteprima dell'overlay",
  "stream.preview_live": "Messaggi reali della chat con le tue impostazioni.",
  "stream.preview_sample": "Messaggi di esempio: quelli reali appariranno qui quando ce ne saranno in chat. La diretta sullo sfondo è un segnaposto: in OBS l'overlay è trasparente.",
- "stream.steps": "1. Attiva l'accesso qui sopra e avvia il server nella schermata Avvio.\n2. Scansiona il codice QR con la fotocamera del telefono: il telefono deve essere sulla stessa rete Wi-Fi.\n3. Aggiungi la pagina alla schermata Home: il pannello si apre come un'app e lo schermo resta acceso.\n4. Disponi i pulsanti nella scheda Layout: le modifiche appaiono subito sul telefono.",
+ "stream.steps": "1. Attiva l'accesso qui sopra e avvia il server.\n2. Scansiona il codice QR con la fotocamera del telefono: il telefono deve essere sulla stessa rete Wi-Fi.\n3. Aggiungi la pagina alla schermata Home: il pannello si apre come un'app e lo schermo resta acceso.\n4. Disponi i pulsanti nella scheda Layout: le modifiche appaiono subito sul telefono.",
  "stream.steps_title": "Come connettersi",
  "stream.tab_connect": "Connessione",
  "stream.tab_layout": "Layout",
@@ -899,5 +899,6 @@
  "events.group_fit": "Adatta al contenuto",
  "events.group_fit_hint": "Adatta il riquadro ai nodi al suo interno",
  "rewards.go_settings": "Accedi nelle Impostazioni",
- "events.pick_empty": "Vuoto: scrivi un nome"
+ "events.pick_empty": "Vuoto: scrivi un nome",
+ "panel_ui.start_server": "Avvia server"
 }

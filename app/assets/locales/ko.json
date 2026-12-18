@@ -254,7 +254,7 @@
  "panel_ui.reset_text": "링크와 QR 코드가 바뀝니다. 연결된 기기는 새 코드를 다시 스캔해야 합니다.",
  "panel_ui.reset_title": "모든 기기의 연결을 해제할까요?",
  "panel_ui.scan": "휴대폰 카메라로 QR 코드를 스캔하거나 링크를 여세요:",
- "panel_ui.server_off": "패널을 열려면 실행 화면에서 서버를 시작하세요.",
+ "panel_ui.server_off": "서버가 꺼져 있어 패널이 열리지 않습니다.",
  "panel_ui.title": "웹 패널",
  "preview.empty": "이 프로필에는 프레임이 없습니다",
  "preview.frame": "프레임 {index}  ·  {level}부터",
@@ -333,7 +333,7 @@
  "stream.preview": "오버레이 미리보기",
  "stream.preview_live": "내 설정이 적용된 실제 채팅 메시지.",
  "stream.preview_sample": "샘플 메시지입니다 — 채팅에 메시지가 오면 실제 메시지가 여기에 표시됩니다. 뒤의 방송 화면은 예시일 뿐이며, OBS에서 오버레이는 투명합니다.",
- "stream.steps": "1. 위에서 접근을 켜고 실행 화면에서 서버를 시작하세요.\n2. 휴대폰 카메라로 QR 코드를 스캔하세요 — 휴대폰이 같은 Wi-Fi에 있어야 합니다.\n3. 페이지를 홈 화면에 추가하세요 — 패널이 앱처럼 열리고 화면이 켜진 상태로 유지됩니다.\n4. 레이아웃 탭에서 버튼을 배치하세요 — 변경 사항이 휴대폰에 바로 반영됩니다.",
+ "stream.steps": "1. 위에서 접근을 켜고 서버를 시작하세요.\n2. 휴대폰 카메라로 QR 코드를 스캔하세요 — 휴대폰이 같은 Wi-Fi에 있어야 합니다.\n3. 페이지를 홈 화면에 추가하세요 — 패널이 앱처럼 열리고 화면이 켜진 상태로 유지됩니다.\n4. 레이아웃 탭에서 버튼을 배치하세요 — 변경 사항이 휴대폰에 바로 반영됩니다.",
  "stream.steps_title": "연결 방법",
  "stream.tab_connect": "연결",
  "stream.tab_layout": "레이아웃",
@@ -899,5 +899,6 @@
  "events.group_fit": "내용에 맞추기",
  "events.group_fit_hint": "프레임을 안의 노드에 맞게 조절",
  "rewards.go_settings": "설정에서 로그인",
- "events.pick_empty": "비어 있음 — 이름 입력"
+ "events.pick_empty": "비어 있음 — 이름 입력",
+ "panel_ui.start_server": "서버 시작"
 }

@@ -254,7 +254,7 @@
  "panel_ui.reset_text": "O link e o QR code vão mudar. Os dispositivos conectados terão de escanear o novo código.",
  "panel_ui.reset_title": "Desconectar todos os dispositivos?",
  "panel_ui.scan": "Escaneie o QR code com a câmera do celular ou abra o link:",
- "panel_ui.server_off": "Inicie o servidor na tela Início para abrir o painel.",
+ "panel_ui.server_off": "Servidor desligado: o painel não abrirá.",
  "panel_ui.title": "Painel web",
  "preview.empty": "Este perfil não tem quadros",
  "preview.frame": "Quadro {index}  ·  a partir de {level}",
@@ -333,7 +333,7 @@
  "stream.preview": "Prévia do overlay",
  "stream.preview_live": "Mensagens reais do chat com suas configurações.",
  "stream.preview_sample": "Mensagens de exemplo — as reais aparecem aqui assim que o chat tiver alguma. A live ao fundo é só ilustrativa: no OBS o overlay é transparente.",
- "stream.steps": "1. Ative o acesso acima e inicie o servidor na tela Início.\n2. Escaneie o QR code com a câmera do celular — o celular precisa estar no mesmo Wi-Fi.\n3. Adicione a página à tela inicial — o painel abre como um app e a tela fica ligada.\n4. Organize os botões na aba Layout — as mudanças aparecem no celular na hora.",
+ "stream.steps": "1. Ative o acesso acima e inicie o servidor.\n2. Escaneie o QR code com a câmera do celular — o celular precisa estar no mesmo Wi-Fi.\n3. Adicione a página à tela inicial — o painel abre como um app e a tela fica ligada.\n4. Organize os botões na aba Layout — as mudanças aparecem no celular na hora.",
  "stream.steps_title": "Como conectar",
  "stream.tab_connect": "Conectar",
  "stream.tab_layout": "Layout",
@@ -899,5 +899,6 @@
  "events.group_fit": "Ajustar ao conteúdo",
  "events.group_fit_hint": "Ajustar o quadro aos nós dentro dele",
  "rewards.go_settings": "Entrar nas Configurações",
- "events.pick_empty": "Vazio: digite um nome"
+ "events.pick_empty": "Vazio: digite um nome",
+ "panel_ui.start_server": "Iniciar servidor"
 }

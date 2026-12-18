@@ -80,6 +80,10 @@ class PanelCard(Card):
         right.addLayout(buttons)
         self.server_note = muted("", "danger", wrap=True)
         right.addWidget(self.server_note)
+        self.start_server = QPushButton()
+        self.start_server.setObjectName("primary")
+        self.start_server.clicked.connect(lambda: state.start_server())
+        right.addWidget(self.start_server, 0, Qt.AlignLeft)
 
         right.addStretch()
         details.addLayout(right, 1)
@@ -122,6 +126,7 @@ class PanelCard(Card):
             self._show_url()
         self.server_note.setText("" if self.state.server_running() else i18n.t("panel_ui.server_off"))
         self.server_note.setVisible(not self.state.server_running())
+        self.start_server.setVisible(not self.state.server_running())
 
     def retranslate(self) -> None:
         self.set_title(i18n.t("panel_ui.title"))
@@ -129,6 +134,7 @@ class PanelCard(Card):
         self.switch.set_text(i18n.t("panel_ui.enable"), i18n.t("panel_ui.enable_hint"))
         self.copy.setText(" " + i18n.t("panel_ui.copy"))
         self.reset.setText(i18n.t("panel_ui.reset"))
+        self.start_server.setText(i18n.t("panel_ui.start_server"))
 
         self.refresh()
 

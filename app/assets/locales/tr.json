@@ -254,7 +254,7 @@
  "panel_ui.reset_text": "Bağlantı ve QR kodu değişecek. Bağlı cihazların yeni kodu taraması gerekecek.",
  "panel_ui.reset_title": "Tüm cihazların bağlantısı kesilsin mi?",
  "panel_ui.scan": "QR kodunu telefon kameranızla tarayın veya bağlantıyı açın:",
- "panel_ui.server_off": "Paneli açmak için Başlat ekranında sunucuyu başlatın.",
+ "panel_ui.server_off": "Sunucu kapalı — panel açılmaz.",
  "panel_ui.title": "Web paneli",
  "preview.empty": "Bu profilde kare yok",
  "preview.frame": "Kare {index}  ·  {level} itibarıyla",
@@ -333,7 +333,7 @@
  "stream.preview": "Overlay önizlemesi",
  "stream.preview_live": "Ayarlarınızla gerçek sohbet mesajları.",
  "stream.preview_sample": "Örnek mesajlar — sohbette mesaj olunca gerçekleri burada görünür. Arkadaki yayın temsilidir: OBS'de overlay saydamdır.",
- "stream.steps": "1. Yukarıdan erişimi açın ve Başlat ekranında sunucuyu başlatın.\n2. QR kodunu telefon kameranızla tarayın — telefon aynı Wi-Fi'da olmalı.\n3. Sayfayı ana ekrana ekleyin — panel bir uygulama gibi açılır ve ekran açık kalır.\n4. Düğmeleri Düzen sekmesinde yerleştirin — değişiklikler telefonda hemen görünür.",
+ "stream.steps": "1. Yukarıdan erişimi açın ve sunucuyu başlatın.\n2. QR kodunu telefon kameranızla tarayın — telefon aynı Wi-Fi'da olmalı.\n3. Sayfayı ana ekrana ekleyin — panel bir uygulama gibi açılır ve ekran açık kalır.\n4. Düğmeleri Düzen sekmesinde yerleştirin — değişiklikler telefonda hemen görünür.",
  "stream.steps_title": "Nasıl bağlanılır",
  "stream.tab_connect": "Bağlan",
  "stream.tab_layout": "Düzen",
@@ -899,5 +899,6 @@
  "events.group_fit": "İçeriğe sığdır",
  "events.group_fit_hint": "Çerçeveyi içindeki düğümlere göre ayarla",
  "rewards.go_settings": "Ayarlar'da giriş yap",
- "events.pick_empty": "Boş — ad yazın"
+ "events.pick_empty": "Boş — ad yazın",
+ "panel_ui.start_server": "Sunucuyu başlat"
 }

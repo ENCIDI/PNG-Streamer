@@ -254,7 +254,7 @@
  "panel_ui.reset_text": "Le lien et le QR code vont changer. Les appareils connectés devront scanner le nouveau code.",
  "panel_ui.reset_title": "Déconnecter tous les appareils ?",
  "panel_ui.scan": "Scannez le QR code avec l'appareil photo de votre téléphone ou ouvrez le lien :",
- "panel_ui.server_off": "Démarrez le serveur dans l'écran Lancement pour ouvrir le panneau.",
+ "panel_ui.server_off": "Serveur éteint : le panneau ne s'ouvrira pas.",
  "panel_ui.title": "Panneau web",
  "preview.empty": "Ce profil n'a aucune image",
  "preview.frame": "Image {index}  ·  dès {level}",
@@ -333,7 +333,7 @@
  "stream.preview": "Aperçu de l'overlay",
  "stream.preview_live": "Vrais messages du chat avec vos réglages.",
  "stream.preview_sample": "Messages d'exemple — les vrais apparaîtront ici dès que le chat en aura. Le stream derrière est fictif : dans OBS, l'overlay est transparent.",
- "stream.steps": "1. Activez l'accès ci-dessus et démarrez le serveur dans l'écran Lancement.\n2. Scannez le QR code avec l'appareil photo du téléphone — il doit être sur le même Wi-Fi.\n3. Ajoutez la page à l'écran d'accueil — le panneau s'ouvre comme une application et l'écran reste allumé.\n4. Organisez les boutons dans l'onglet Disposition — les changements apparaissent aussitôt sur le téléphone.",
+ "stream.steps": "1. Activez l'accès ci-dessus et démarrez le serveur.\n2. Scannez le QR code avec l'appareil photo du téléphone — il doit être sur le même Wi-Fi.\n3. Ajoutez la page à l'écran d'accueil — le panneau s'ouvre comme une application et l'écran reste allumé.\n4. Organisez les boutons dans l'onglet Disposition — les changements apparaissent aussitôt sur le téléphone.",
  "stream.steps_title": "Comment se connecter",
  "stream.tab_connect": "Connexion",
  "stream.tab_layout": "Disposition",
@@ -899,5 +899,6 @@
  "events.group_fit": "Ajuster au contenu",
  "events.group_fit_hint": "Ajuster le cadre aux nœuds qu'il contient",
  "rewards.go_settings": "Se connecter dans les Réglages",
- "events.pick_empty": "Vide : saisissez un nom"
+ "events.pick_empty": "Vide : saisissez un nom",
+ "panel_ui.start_server": "Démarrer le serveur"
 }

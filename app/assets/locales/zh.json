@@ -254,7 +254,7 @@
  "panel_ui.reset_text": "链接和二维码将会改变。已连接的设备需要重新扫描新的二维码。",
  "panel_ui.reset_title": "断开所有设备？",
  "panel_ui.scan": "用手机相机扫描二维码，或打开链接：",
- "panel_ui.server_off": "请在“启动”界面启动服务器以打开面板。",
+ "panel_ui.server_off": "服务器已关闭——面板无法打开。",
  "panel_ui.title": "网页面板",
  "preview.empty": "此配置文件没有帧",
  "preview.frame": "帧 {index}  ·  从 {level} 起",
@@ -333,7 +333,7 @@
  "stream.preview": "叠加层预览",
  "stream.preview_live": "使用你的设置显示真实的聊天消息。",
  "stream.preview_sample": "示例消息 — 聊天中有消息后，真实消息会显示在这里。背景中的直播画面只是示意：在 OBS 中叠加层是透明的。",
- "stream.steps": "1. 在上方开启访问，并在“启动”界面启动服务器。\n2. 用手机相机扫描二维码 — 手机必须连接同一个 Wi-Fi。\n3. 将页面添加到主屏幕 — 面板会像应用一样打开，屏幕保持常亮。\n4. 在“布局”选项卡中排列按钮 — 更改会立即同步到手机。",
+ "stream.steps": "1. 开启上方的访问权限并启动服务器。\n2. 用手机相机扫描二维码 — 手机必须连接同一个 Wi-Fi。\n3. 将页面添加到主屏幕 — 面板会像应用一样打开，屏幕保持常亮。\n4. 在“布局”选项卡中排列按钮 — 更改会立即同步到手机。",
  "stream.steps_title": "如何连接",
  "stream.tab_connect": "连接",
  "stream.tab_layout": "布局",
@@ -899,5 +899,6 @@
  "events.group_fit": "适应内容",
  "events.group_fit_hint": "按内部节点调整边框大小",
  "rewards.go_settings": "在设置中登录",
- "events.pick_empty": "空——请输入名称"
+ "events.pick_empty": "空——请输入名称",
+ "panel_ui.start_server": "启动服务器"
 }

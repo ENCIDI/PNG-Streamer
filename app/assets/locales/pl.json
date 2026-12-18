@@ -254,7 +254,7 @@
  "panel_ui.reset_text": "Link i kod QR zmienią się. Połączone urządzenia będą musiały zeskanować nowy kod.",
  "panel_ui.reset_title": "Rozłączyć wszystkie urządzenia?",
  "panel_ui.scan": "Zeskanuj kod QR aparatem telefonu lub otwórz link:",
- "panel_ui.server_off": "Uruchom serwer na ekranie Start, aby otworzyć panel.",
+ "panel_ui.server_off": "Serwer wyłączony — panel się nie otworzy.",
  "panel_ui.title": "Panel webowy",
  "preview.empty": "Ten profil nie ma klatek",
  "preview.frame": "Klatka {index}  ·  od {level}",
@@ -333,7 +333,7 @@
  "stream.preview": "Podgląd nakładki",
  "stream.preview_live": "Prawdziwe wiadomości z czatu z twoimi ustawieniami.",
  "stream.preview_sample": "Przykładowe wiadomości — prawdziwe pojawią się tutaj, gdy ktoś napisze na czacie. Tło streamu jest umowne: w OBS nakładka jest przezroczysta.",
- "stream.steps": "1. Włącz dostęp powyżej i uruchom serwer na ekranie Start.\n2. Zeskanuj kod QR aparatem telefonu — telefon musi być w tej samej sieci Wi-Fi.\n3. Dodaj stronę do ekranu głównego — panel otworzy się jak aplikacja, a ekran nie będzie gasnął.\n4. Rozmieść przyciski na karcie Układ — zmiany od razu pojawią się na telefonie.",
+ "stream.steps": "1. Włącz dostęp powyżej i uruchom serwer.\n2. Zeskanuj kod QR aparatem telefonu — telefon musi być w tej samej sieci Wi-Fi.\n3. Dodaj stronę do ekranu głównego — panel otworzy się jak aplikacja, a ekran nie będzie gasnął.\n4. Rozmieść przyciski na karcie Układ — zmiany od razu pojawią się na telefonie.",
  "stream.steps_title": "Jak połączyć",
  "stream.tab_connect": "Połączenie",
  "stream.tab_layout": "Układ",
@@ -899,5 +899,6 @@
  "events.group_fit": "Dopasuj do zawartości",
  "events.group_fit_hint": "Dopasuj ramkę do węzłów w środku",
  "rewards.go_settings": "Zaloguj się w Ustawieniach",
- "events.pick_empty": "Pusto — wpisz nazwę"
+ "events.pick_empty": "Pusto — wpisz nazwę",
+ "panel_ui.start_server": "Uruchom serwer"
 }
