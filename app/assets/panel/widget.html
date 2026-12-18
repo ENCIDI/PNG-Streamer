@@ -23,7 +23,7 @@
 <script>
 const id = location.pathname.split("/")[2];
 const stage = document.getElementById("stage");
-let widget = null, base = "", showing = null;
+let widget = null, base = "";
 
 function rgba(hex, opacity) {
   const v = hex.replace("#", "");
@@ -34,8 +34,7 @@ function rgba(hex, opacity) {
 function element(e) {
   const box = document.createElement("div");
   box.className = "el";
-  Object.assign(box.style, { left: `${e.x}px`, top: `${e.y}px`, width: `${e.w}px`, height: `${e.h}px`,
-    opacity: e.opacity / 100 });
+  Object.assign(box.style, { width: `${e.w}px`, height: `${e.h}px` });
   if (e.type === "text") {
     box.classList.add("text", e.align);
     box.textContent = e.text;
@@ -67,45 +66,89 @@ function element(e) {
   return box;
 }
 
-const MOVES = { slide_up: [0, 40], slide_down: [0, -40], slide_left: [40, 0], slide_right: [-40, 0] };
-function frames(type, entering) {
-  const visible = { opacity: 1, transform: "none" };
-  let hidden = { opacity: 0, transform: "none" };
-  if (type === "pop") hidden = { opacity: 0, transform: "scale(.6)" };
-  if (MOVES[type]) hidden = { opacity: 0, transform: `translate(${MOVES[type][0]}px, ${MOVES[type][1]}px)` };
-  if (type === "none") return null;
-  return entering ? [hidden, visible] : [visible, hidden];
-}
-function animate(node, anim, entering, delay) {
-  const f = frames(anim.type, entering);
-  if (!f || !anim.ms) return Promise.resolve();
-  return node.animate(f, { duration: anim.ms, delay: delay || 0, fill: "both", easing: entering ? "cubic-bezier(.2,.8,.2,1)" : "ease-in" }).finished;
+function sampleAt(values, position) {
+  const i = Math.floor(position), f = position - i;
+  const a = values[Math.min(i, values.length - 1)], b = values[Math.min(i + 1, values.length - 1)];
+  return typeof a === "number" && typeof b === "number" ? a + (b - a) * f : a;
 }
 
-function draw(elements) {
-  stage.replaceChildren(...elements.map(element));
+function pose(anim, id, t) {
+  const props = anim && anim.props[id];
+  if (!props) return null;
+  const position = Math.max(0, Math.min(t, anim.duration)) / 1000 * anim.fps;
+  const out = {};
+  for (const [name, values] of Object.entries(props)) out[name] = sampleAt(values, position);
+  return out;
 }
 
-async function show(message) {
-  showing = message.id;
+function apply(entry, values) {
+  const { e, box } = entry;
+  const v = Object.assign({ x: e.x, y: e.y, scale_x: 1, scale_y: 1, rotation: 0, opacity: e.opacity, visible: 1 }, values || {});
+  Object.assign(box.style, { left: `${v.x}px`, top: `${v.y}px`, opacity: v.opacity / 100,
+    transform: `rotate(${v.rotation}deg) scale(${v.scale_x}, ${v.scale_y})`,
+    transformOrigin: `${e.pivot_x}% ${e.pivot_y}%`, visibility: v.visible ? "visible" : "hidden" });
+  if (v.color) {
+    if (e.type === "text") box.style.color = v.color;
+    else if (e.type === "shape") box.style.background = rgba(v.color, e.fill_opacity / 100);
+    else if (e.type === "progress" && box.firstChild && box.firstChild.firstChild) box.firstChild.firstChild.style.background = v.color;
+  }
+  if (v.asset !== undefined && e.type === "image") {
+    let img = box.querySelector("img");
+    if (!img && v.asset) { img = document.createElement("img"); img.style.objectFit = { contain: "contain", cover: "cover", stretch: "fill" }[e.fit]; box.append(img); }
+    if (img) { const src = v.asset ? base + encodeURIComponent(v.asset) : ""; if (img.getAttribute("src") !== src) { src ? img.setAttribute("src", src) : img.removeAttribute("src"); } }
+  }
+}
+
+function clock(anim, loop, elapsed) {
+  const d = anim.duration;
+  if (loop === "loop") return elapsed % d;
+  if (loop === "pingpong") { const c = elapsed % (2 * d); return c <= d ? c : 2 * d - c; }
+  return Math.min(elapsed, d);
+}
+
+function run(entries, anim, loop, started, done) {
+  let alive = true;
+  const frame = (now) => {
+    if (!alive) return;
+    const elapsed = now - started;
+    const t = clock(anim, loop, elapsed);
+    for (const entry of entries) apply(entry, pose(anim, entry.e.id, t));
+    if (loop === "once" && elapsed >= anim.duration) { finish(); return; }
+    requestAnimationFrame(frame);
+  };
+  const finish = () => { if (!alive) return; alive = false; if (done) done(); };
+  requestAnimationFrame(frame);
+  if (loop === "once") setTimeout(finish, anim.duration + 80);
+  return () => { alive = false; };
+}
+
+function build(elements, anim, started) {
+  const entries = elements.map((e) => ({ e, box: element(e) }));
+  for (const entry of entries) apply(entry, pose(anim, entry.e.id, 0));
+  return entries;
+}
+
+let overlayStop = null, overlayStart = 0;
+function drawOverlay(elements) {
+  const entries = build(elements, widget.anim, overlayStart);
+  stage.replaceChildren(...entries.map((x) => x.box));
+  if (overlayStop) overlayStop();
+  overlayStop = run(entries, widget.anim, widget.anim.loop, overlayStart, null);
+}
+
+function show(message) {
   const layer = document.createElement("div");
   layer.style.position = "absolute"; layer.style.inset = "0";
-  const nodes = message.elements.map((e) => [e, element(e)]);
-  nodes.forEach(([, n]) => layer.append(n));
-  stage.replaceChildren(layer);
-  animate(layer, message.enter, true);
-  for (const [e, n] of nodes) {
+  const entries = build(message.elements, message.anim);
+  entries.forEach((x) => layer.append(x.box));
+  stage.append(layer);
+  for (const { e } of entries) {
     if (e.type === "sound" && e.asset) {
       const audio = new Audio(base + encodeURIComponent(e.asset)); audio.volume = e.volume / 100;
       setTimeout(() => audio.play().catch(() => {}), e.delay);
     }
-    animate(n, e.enter, true, e.delay);
   }
-  const longest = Math.max(message.enter.ms, ...message.elements.map((e) => e.delay + e.enter.ms));
-  await new Promise((r) => setTimeout(r, longest + message.duration));
-  if (showing !== message.id) return;
-  await Promise.all(nodes.map(([e, n]) => animate(n, e.exit, false)).concat([animate(layer, message.exit, false)]));
-  if (showing === message.id) stage.replaceChildren();
+  run(entries, message.anim, "once", performance.now(), () => layer.remove());
 }
 
 function connect() {
@@ -113,11 +156,11 @@ function connect() {
   ws.onmessage = (event) => {
     const m = JSON.parse(event.data);
     if (m.type === "widget") {
-      widget = m.widget; base = m.assets;
+      widget = m.widget; widget.anim = m.anim; base = m.assets;
       stage.style.width = `${widget.size[0]}px`; stage.style.height = `${widget.size[1]}px`;
-      if (widget.kind === "overlay") draw(m.elements); else if (showing === null) stage.replaceChildren();
+      if (widget.kind === "overlay") { overlayStart = performance.now(); drawOverlay(m.elements); } else stage.replaceChildren();
     } else if (m.type === "update") {
-      draw(m.elements);
+      drawOverlay(m.elements);
     } else if (m.type === "show") {
       show(m);
     }

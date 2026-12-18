@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPixmap, QTextLayout, QTextOption
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPixmap, QTextLayout,
+                           QTextOption, QTransform)
 
 from app.modules.widgets import store
 
@@ -152,22 +153,70 @@ def paint_element(p: QPainter, widget_id: str, element: Dict[str, Any], cache: A
     p.restore()
 
 
-def paint_widget(p: QPainter, widget: Dict[str, Any], elements: List[Dict[str, Any]], cache: AssetCache) -> None:
+COLOR_FIELD = {"text": "color", "shape": "fill", "progress": "fill"}
+
+
+def posed(element: Dict[str, Any], pose: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The element with its animated colour, image and opacity applied (position and transform stay apart)."""
+    if not pose:
+        return element
+    made = dict(element)
+    if "opacity" in pose:
+        made["opacity"] = pose["opacity"]
+    if "color" in pose and element["type"] in COLOR_FIELD:
+        made[COLOR_FIELD[element["type"]]] = pose["color"]
+    if "asset" in pose and element["type"] == "image":
+        made["asset"] = pose["asset"]
+    return made
+
+
+def pose_origin(element: Dict[str, Any], pose: Optional[Dict[str, Any]]) -> QPointF:
+    pose = pose or {}
+    return QPointF(pose.get("x", element["x"]), pose.get("y", element["y"]))
+
+
+def pose_transform(element: Dict[str, Any], pose: Optional[Dict[str, Any]]) -> QTransform:
+    """Rotation and scale about the element's pivot, in the element's own coordinates."""
+    pose = pose or {}
+    px, py = element["w"] * element.get("pivot_x", 50) / 100.0, element["h"] * element.get("pivot_y", 50) / 100.0
+    transform = QTransform()
+    transform.translate(px, py)
+    transform.rotate(pose.get("rotation", 0.0))
+    transform.scale(pose.get("scale_x", 1.0), pose.get("scale_y", 1.0))
+    transform.translate(-px, -py)
+    return transform
+
+
+def paint_posed(p: QPainter, widget_id: str, element: Dict[str, Any], pose: Optional[Dict[str, Any]],
+                cache: AssetCache) -> None:
+    if pose and not pose.get("visible", 1):
+        return
+    origin = pose_origin(element, pose)
+    p.save()
+    p.translate(origin)
+    p.setTransform(pose_transform(element, pose), True)
+    paint_element(p, widget_id, {**posed(element, pose), "x": 0, "y": 0}, cache)
+    p.restore()
+
+
+def paint_widget(p: QPainter, widget: Dict[str, Any], elements: List[Dict[str, Any]], cache: AssetCache,
+                 poses: Optional[Dict[str, Dict[str, Any]]] = None) -> None:
     p.setRenderHint(QPainter.Antialiasing)
     p.setRenderHint(QPainter.SmoothPixmapTransform)
     p.setRenderHint(QPainter.TextAntialiasing)
     for element in elements:
-        paint_element(p, widget["id"], element, cache)
+        paint_posed(p, widget["id"], element, (poses or {}).get(element["id"]), cache)
 
 
-def render(widget: Dict[str, Any], elements: List[Dict[str, Any]], cache: Optional[AssetCache] = None):
+def render(widget: Dict[str, Any], elements: List[Dict[str, Any]], cache: Optional[AssetCache] = None,
+           poses: Optional[Dict[str, Dict[str, Any]]] = None):
     """The widget as a transparent QImage (for tests and thumbnails)."""
     from PySide6.QtGui import QImage
 
     image = QImage(widget["size"][0], widget["size"][1], QImage.Format_ARGB32_Premultiplied)
     image.fill(Qt.transparent)
     painter = QPainter(image)
-    paint_widget(painter, widget, elements, cache or AssetCache())
+    paint_widget(painter, widget, elements, cache or AssetCache(), poses)
     painter.end()
     return image
 

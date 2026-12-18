@@ -3,8 +3,9 @@ properties of the widget or of the selected element. Saved at once; open copies
 in OBS redraw by themselves."""
 import copy
 import json
+import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QKeySequence, QPainter, QPen
@@ -16,13 +17,16 @@ from PySide6.QtWidgets import (
 
 from app.modules import storage_manager as sm
 from app.modules.chat_style import FONTS
-from app.modules.widgets import runtime, store
+from app.modules.widgets import animate, runtime, store
 from app.ui import i18n, icons, theme
-from app.ui.studio.widget_render import AssetCache, paint_element
+from app.ui.studio.widget_timeline import WidgetTimelinePanel, prop_name
+from app.ui.studio.widget_render import COLOR_FIELD, AssetCache, paint_element, pose_origin, pose_transform, posed
 from app.ui.widgets import dialogs
 from app.ui.widgets.common import ColorButton, Combo, muted
 
 HANDLE = 10
+KEY_EPSILON = 1.0
+KeyRef = Tuple[str, str, float]
 UNDO_LIMIT = 80
 COLOR_KEYS = ("color", "stroke", "fill", "border", "back")
 
@@ -81,11 +85,23 @@ def parse_fields(text: str) -> Dict[str, Any]:
 class WidgetModel(QObject):
     changed = Signal()
     selection = Signal()
+    time_changed = Signal()
+    playing_changed = Signal()
+    keys_changed = Signal()
 
     def __init__(self) -> None:
         super().__init__()
         self.widget: Optional[Dict[str, Any]] = None
         self.selected: Optional[str] = None
+        self.time = 0.0
+        self.playing = False
+        self.autokey = False
+        self.keys: List[KeyRef] = []
+        self._direction = 1
+        self._last_tick = 0.0
+        self._clock = QTimer(self)
+        self._clock.setInterval(16)
+        self._clock.timeout.connect(self._tick)
         self._undo: List[str] = []
         self._redo: List[str] = []
         self._merge = ""
@@ -96,12 +112,17 @@ class WidgetModel(QObject):
 
     def open(self, widget_id: Optional[str]) -> None:
         self.save_now()
+        self.pause()
         self.widget = store.load(widget_id) if widget_id else None
         self.selected = None
+        self.time = 0.0
+        self.keys = []
         self._undo.clear()
         self._redo.clear()
         self.changed.emit()
         self.selection.emit()
+        self.time_changed.emit()
+        self.keys_changed.emit()
 
     def element(self, element_id: Optional[str]) -> Optional[Dict[str, Any]]:
         if self.widget is None:
@@ -147,6 +168,206 @@ class WidgetModel(QObject):
             self.selected = element_id
             self.selection.emit()
 
+    def clip(self) -> Dict[str, Any]:
+        return self.widget["clip"]
+
+    def duration(self) -> float:
+        return float(self.widget["clip"]["duration"]) if self.widget else 0.0
+
+    def set_time(self, ms: float) -> None:
+        ms = max(0.0, min(self.duration(), float(ms)))
+        if ms != self.time:
+            self.time = ms
+            self.time_changed.emit()
+
+    def play(self) -> None:
+        if self.widget is None:
+            return
+        if self.time >= self.duration():
+            self.time = 0.0
+        self.playing, self._direction, self._last_tick = True, 1, time.monotonic()
+        self._clock.start()
+        self.playing_changed.emit()
+
+    def pause(self) -> None:
+        if self.playing:
+            self.playing = False
+            self._clock.stop()
+            self.playing_changed.emit()
+
+    def toggle_play(self) -> None:
+        self.pause() if self.playing else self.play()
+
+    def _tick(self) -> None:
+        now = time.monotonic()
+        step = (now - self._last_tick) * 1000.0 * self._direction
+        self._last_tick = now
+        end, mode = self.duration(), self.clip()["loop"]
+        position = self.time + step
+        if mode == "loop":
+            position %= max(end, 1.0)
+        elif mode == "pingpong" and (position > end or position < 0):
+            self._direction = -self._direction
+            position = max(0.0, min(end, end - (position - end) if position > end else -position))
+        elif position >= end or position < 0:
+            self.time = max(0.0, min(end, position))
+            self.time_changed.emit()
+            self.pause()
+            return
+        self.time = position
+        self.time_changed.emit()
+
+    def pose(self) -> Dict[str, Dict[str, Any]]:
+        return animate.pose(self.widget, self.time) if self.widget else {}
+
+    def value_at(self, element_id: str, prop: str) -> Any:
+        """What an element property shows at the playhead: its animated value or its resting one."""
+        current = self.pose().get(element_id, {})
+        if prop in current:
+            return current[prop]
+        element = self.element(element_id)
+        return animate.rest_values(element)[prop] if element else None
+
+    def has_track(self, element_id: str, prop: str) -> bool:
+        return self.widget is not None and any(t["node"] == element_id and t["prop"] == prop
+                                               for t in self.clip()["tracks"])
+
+    def key_at(self, element_id: str, prop: str, t: Optional[float] = None) -> bool:
+        if self.widget is None:
+            return False
+        t = self.time if t is None else t
+        return any(tr["node"] == element_id and tr["prop"] == prop and any(abs(k["t"] - t) <= KEY_EPSILON for k in tr["keys"])
+                   for tr in self.clip()["tracks"])
+
+    def select_keys(self, refs: List[KeyRef]) -> None:
+        self.keys = list(refs)
+        self.keys_changed.emit()
+
+    @staticmethod
+    def _track(widget: Dict[str, Any], element_id: str, prop: str, create: bool = False) -> Optional[Dict[str, Any]]:
+        found = next((t for t in widget["clip"]["tracks"] if t["node"] == element_id and t["prop"] == prop), None)
+        if found is None and create:
+            found = {"node": element_id, "prop": prop, "keys": [], "random": 0.0}
+            widget["clip"]["tracks"].append(found)
+        return found
+
+    def set_key(self, element_id: str, prop: str, value: Any, t: Optional[float] = None, ease: Any = None,
+                merge: str = "") -> None:
+        """A key at time t (the playhead by default); a new track also keeps the resting value at the start."""
+        if self.widget is None or self.element(element_id) is None:
+            return
+        at = max(0.0, min(self.duration(), self.time if t is None else float(t)))
+        rest = animate.rest_values(self.element(element_id))[prop]
+
+        def change(widget: Dict[str, Any]) -> None:
+            fresh = self._track(widget, element_id, prop) is None
+            track = self._track(widget, element_id, prop, True)
+            if fresh and at > KEY_EPSILON:
+                track["keys"].append({"t": 0.0, "v": rest, "ease": "linear"})
+            for key in track["keys"]:
+                if abs(key["t"] - at) <= KEY_EPSILON:
+                    key["v"] = value
+                    if ease is not None:
+                        key["ease"] = ease
+                    return
+            track["keys"].append({"t": at, "v": value, "ease": ease or "linear"})
+            track["keys"].sort(key=lambda k: k["t"])
+
+        self.edit(change, merge=merge)
+
+    def set_prop(self, element_id: str, prop: str, value: Any, merge: str = "") -> None:
+        """Edit an animatable property: a key when it is animated (or auto-key is on), else its resting value."""
+        element = self.element(element_id)
+        if element is None:
+            return
+        based = prop in ("x", "y", "opacity", "color", "asset")
+        if prop in animate.ANIM_PROPS and (self.has_track(element_id, prop) or self.autokey or not based):
+            self.set_key(element_id, prop, value, merge=merge)
+            return
+        field = COLOR_FIELD.get(element["type"], "color") if prop == "color" else prop
+        self.edit(lambda widget: self.element(element_id).__setitem__(field, value), merge=merge or f"{element_id}:{field}")
+
+    def toggle_key(self, element_id: str, prop: str) -> None:
+        if self.key_at(element_id, prop):
+            self.delete_keys([(element_id, prop, self.time)])
+        else:
+            self.set_key(element_id, prop, self.value_at(element_id, prop))
+
+    def delete_keys(self, refs: List[KeyRef]) -> None:
+        def change(widget: Dict[str, Any]) -> None:
+            for element_id, prop, t in refs:
+                track = self._track(widget, element_id, prop)
+                if track is not None:
+                    track["keys"] = [k for k in track["keys"] if abs(k["t"] - t) > KEY_EPSILON]
+            widget["clip"]["tracks"] = [t for t in widget["clip"]["tracks"] if t["keys"]]
+
+        self.edit(change)
+        self.select_keys([])
+
+    def move_keys(self, refs: List[KeyRef], delta: float, merge: str = "") -> List[KeyRef]:
+        low = min(t for _, _, t in refs) + delta
+        high = max(t for _, _, t in refs) + delta
+        delta += -low if low < 0 else (self.duration() - high if high > self.duration() else 0)
+        moved = [(e, p, t + delta) for e, p, t in refs]
+
+        def change(widget: Dict[str, Any]) -> None:
+            for element_id, prop, t in refs:
+                track = self._track(widget, element_id, prop)
+                for key in track["keys"] if track else ():
+                    if abs(key["t"] - t) <= KEY_EPSILON:
+                        key["t"] = t + delta
+                        break
+            for track in widget["clip"]["tracks"]:
+                track["keys"].sort(key=lambda k: k["t"])
+
+        self.edit(change, merge=merge)
+        return moved
+
+    def set_ease(self, refs: List[KeyRef], ease: Any, merge: str = "") -> None:
+        def change(widget: Dict[str, Any]) -> None:
+            for element_id, prop, t in refs:
+                track = self._track(widget, element_id, prop)
+                for key in track["keys"] if track else ():
+                    if abs(key["t"] - t) <= KEY_EPSILON:
+                        key["ease"] = ease
+
+        self.edit(change, merge=merge)
+
+    def delete_track(self, element_id: str, prop: str) -> None:
+        self.edit(lambda widget: widget["clip"].__setitem__("tracks", [
+            t for t in widget["clip"]["tracks"] if not (t["node"] == element_id and t["prop"] == prop)]))
+        self.select_keys([])
+
+    def set_jitter(self, element_id: str, prop: str, amount: float) -> None:
+        def change(widget: Dict[str, Any]) -> None:
+            track = self._track(widget, element_id, prop)
+            if track is not None:
+                track["random"] = amount
+
+        self.edit(change, merge=f"jitter:{element_id}:{prop}")
+
+    def add_marker(self, name: str, t: Optional[float] = None) -> None:
+        at = self.time if t is None else t
+        self.edit(lambda widget: widget["clip"]["markers"].append({"t": at, "name": name}))
+
+    def remove_marker(self, index: int) -> None:
+        self.edit(lambda widget: widget["clip"]["markers"].pop(index))
+
+    def rename_marker(self, index: int, name: str) -> None:
+        self.edit(lambda widget: widget["clip"]["markers"][index].__setitem__("name", name))
+
+    def move_marker(self, index: int, t: float, merge: str = "") -> None:
+        def change(widget: Dict[str, Any]) -> None:
+            widget["clip"]["markers"][index]["t"] = max(0.0, min(widget["clip"]["duration"], t))
+
+        self.edit(change, merge=merge)
+
+    def set_clip(self, key: str, value: Any) -> None:
+        self.edit(lambda widget: widget["clip"].__setitem__(key, value), merge=f"clip:{key}")
+
+    def apply_preset(self, element_id: str, name: str, start: float, length: float) -> None:
+        self.edit(lambda widget: animate.apply_preset(widget, element_id, name, start, length))
+
     def add_element(self, kind: str) -> None:
         if self.widget is None:
             return
@@ -186,15 +407,26 @@ class ElementItem(QGraphicsObject):
         self.setFlags(QGraphicsItem.ItemIsMovable | QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges)
         self.setPos(element["x"], element["y"])
         self._resizing = False
+        self.pose: Dict[str, Any] = {}
+
+    def apply_pose(self, pose: Optional[Dict[str, Any]]) -> None:
+        self.pose = pose or {}
+        self.setPos(pose_origin(self.element, self.pose))
+        self.setTransform(pose_transform(self.element, self.pose))
+        self.update()
 
     def boundingRect(self) -> QRectF:
         return QRectF(-2, -2, self.element["w"] + 4 + HANDLE, self.element["h"] + 4 + HANDLE)
 
     def paint(self, p: QPainter, option, widget=None) -> None:
         resolved = self.view.resolved.get(self.element["id"], self.element)
-        drawn = {**resolved, "x": 0, "y": 0}
-        paint_element(p, self.view.model.widget["id"], drawn, self.view.cache)
+        drawn = {**posed(resolved, self.pose), "x": 0, "y": 0}
+        if self.pose.get("visible", 1):
+            paint_element(p, self.view.model.widget["id"], drawn, self.view.cache)
         rect = QRectF(0, 0, self.element["w"], self.element["h"])
+        if not self.pose.get("visible", 1):
+            p.setPen(QPen(theme.color(theme.MUTED), 1, Qt.DotLine))
+            p.drawRect(rect)
         if self.element["type"] == "sound":
             p.setPen(QPen(theme.color(theme.MUTED), 1, Qt.DashLine))
             p.drawRoundedRect(rect, 8, 8)
@@ -240,8 +472,14 @@ class ElementItem(QGraphicsObject):
         w, h = self.element["w"], self.element["h"]
         model = self.view.model
         current = model.element(element_id)
-        if current is not None and (current["x"], current["y"], current["w"], current["h"]) != (x, y, w, h):
-            model.edit(lambda widget: model.element(element_id).update(x=x, y=y, w=w, h=h))
+        if current is None:
+            return
+        if (current["w"], current["h"]) != (w, h):
+            model.edit(lambda widget: model.element(element_id).update(w=w, h=h))
+        shown = animate.rest_values(current) | model.pose().get(element_id, {})
+        for prop, value in (("x", x), ("y", y)):
+            if round(shown[prop]) != value:
+                model.set_prop(element_id, prop, value)
 
 
 class WidgetView(QGraphicsView):
@@ -260,6 +498,7 @@ class WidgetView(QGraphicsView):
         self.scene_.selectionChanged.connect(self._selected)
         model.changed.connect(self.rebuild)
         model.selection.connect(self._sync_selection)
+        model.time_changed.connect(self.apply_poses)
 
     def drawBackground(self, p: QPainter, rect: QRectF) -> None:
         p.fillRect(rect, theme.color("#0B0C10"))
@@ -289,13 +528,21 @@ class WidgetView(QGraphicsView):
             return
         self.cache.clear()
         self.resolved = {e["id"]: e for e in runtime.resolve(widget, widget["sample"])}
+        poses = self.model.pose()
         self.scene_.setSceneRect(QRectF(-400, -400, widget["size"][0] + 800, widget["size"][1] + 800))
         for element in widget["elements"]:
             item = ElementItem(self, copy.deepcopy(element))
+            item.apply_pose(poses.get(element["id"]))
             self.scene_.addItem(item)
             self.items_[element["id"]] = item
         self._rebuilding = False
         self._sync_selection()
+        self.viewport().update()
+
+    def apply_poses(self) -> None:
+        poses = self.model.pose()
+        for element_id, item in self.items_.items():
+            item.apply_pose(poses.get(element_id))
         self.viewport().update()
 
     def _selected(self) -> None:
@@ -330,8 +577,11 @@ class WidgetView(QGraphicsView):
             step = 10 if event.modifiers() & Qt.ShiftModifier else 1
             dx, dy = moves[event.key()]
             element_id = element["id"]
-            self.model.edit(lambda widget: self.model.element(element_id).update(
-                x=element["x"] + dx * step, y=element["y"] + dy * step), merge=f"nudge:{element_id}")
+            shown = animate.rest_values(element) | self.model.pose().get(element_id, {})
+            if dx:
+                self.model.set_prop(element_id, "x", shown["x"] + dx * step, merge=f"nudge:{element_id}:x")
+            if dy:
+                self.model.set_prop(element_id, "y", shown["y"] + dy * step, merge=f"nudge:{element_id}:y")
             return
         super().keyPressEvent(event)
 
@@ -358,7 +608,13 @@ class Properties(QWidget):
         layout.addStretch()
         model.changed.connect(self.refresh)
         model.selection.connect(self.refresh)
+        model.time_changed.connect(self._time)
+        model.playing_changed.connect(self.refresh)
         self.refresh()
+
+    def _time(self) -> None:
+        if not self.model.playing:
+            self.refresh()
 
     def refresh(self) -> None:
         focused = self.focusWidget()
@@ -407,17 +663,21 @@ class Properties(QWidget):
         combo.currentIndexChanged.connect(lambda _: setter(combo.currentData()))
         return combo
 
-    def _animation(self, value: Dict[str, Any], setter) -> QWidget:
+    def _animated(self, element_id: str, prop: str, field: QWidget) -> QWidget:
+        """The field with a key button: filled on a key, outlined while the property is animated."""
         box = QWidget()
         row = QHBoxLayout(box)
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(6)
-        kind = self._combo([(i18n.t(f"widgets.anim_{a}"), a) for a in store.ANIMATIONS], value["type"],
-                           lambda v: setter({**value, "type": v}))
-        ms = self._number(value["ms"], 0, 5000, lambda v: setter({**value, "ms": int(v)}))
-        ms.setSuffix(" ms")
-        row.addWidget(kind, 1)
-        row.addWidget(ms)
+        row.setSpacing(4)
+        row.addWidget(field, 1)
+        button = QPushButton()
+        button.setObjectName("flat")
+        button.setFixedSize(26, 26)
+        on_key, animated = self.model.key_at(element_id, prop), self.model.has_track(element_id, prop)
+        button.setIcon(icons.icon("key", theme.ACCENT if on_key else (theme.TEXT if animated else theme.MUTED)))
+        button.setToolTip(i18n.t("widgets.key_here"))
+        button.clicked.connect(lambda _=False: self.model.toggle_key(element_id, prop))
+        row.addWidget(button)
         return box
 
     def _widget_fields(self, widget: Dict[str, Any]) -> None:
@@ -436,12 +696,16 @@ class Properties(QWidget):
         row.addWidget(self._number(widget["size"][1], 16, 4320, lambda v: self._set_widget("size", [widget["size"][0], v])))
         add(i18n.t("widgets.size"), size)
         if widget["kind"] == "alert":
-            add(i18n.t("widgets.duration"), self._number(widget["duration"] / 1000, 0.3, 120,
-                                                         lambda v: self._set_widget("duration", int(v * 1000)), 1))
-            add(i18n.t("widgets.gap"), self._number(widget["gap"] / 1000, 0, 30, lambda v: self._set_widget("gap", int(v * 1000)), 1))
-            add(i18n.t("widgets.queue"), self._number(widget["queue"], 1, 500, lambda v: self._set_widget("queue", v)))
-            add(i18n.t("widgets.enter"), self._animation(widget["enter"], lambda v: self._set_widget("enter", v)))
-            add(i18n.t("widgets.exit"), self._animation(widget["exit"], lambda v: self._set_widget("exit", v)))
+            parallel = QCheckBox(i18n.t("widgets.parallel"))
+            parallel.setToolTip(i18n.t("widgets.parallel_hint"))
+            parallel.setChecked(widget["parallel"])
+            parallel.toggled.connect(lambda on: self._set_widget("parallel", on))
+            add("", parallel)
+            if not widget["parallel"]:
+                add(i18n.t("widgets.gap"), self._number(widget["gap"] / 1000, 0, 30,
+                                                        lambda v: self._set_widget("gap", int(v * 1000)), 1))
+            add(i18n.t("widgets.queue_parallel" if widget["parallel"] else "widgets.queue"),
+                self._number(widget["queue"], 1, 500, lambda v: self._set_widget("queue", v)))
         sample = widget["sample"]
         add(i18n.t("widgets.sample"), self._text_block(
             "\n".join(f"{k}={v}" for k, v in sample.items()), lambda text: self._set_widget("sample", parse_fields(text))))
@@ -479,7 +743,12 @@ class Properties(QWidget):
             shadow.setChecked(element["shadow"])
             shadow.toggled.connect(set_("shadow"))
             add("", shadow)
-        if element["type"] in ("image", "sound"):
+        if element["type"] == "image":
+            combo = self._combo([(i18n.t("widgets.no_asset"), "")] + [(a, a) for a in store.assets(self.model.widget["id"])],
+                                self.model.value_at(element_id, "asset"),
+                                lambda value: self.model.set_prop(element_id, "asset", value or ""))
+            add(i18n.t("widgets.asset"), self._animated(element_id, "asset", combo))
+        if element["type"] == "sound":
             add(i18n.t("widgets.asset"), self._combo([(i18n.t("widgets.no_asset"), "")] +
                                                      [(a, a) for a in store.assets(self.model.widget["id"])],
                                                      element["asset"], set_("asset")))
@@ -496,24 +765,43 @@ class Properties(QWidget):
             add(i18n.t("widgets.value"), self._line(element["value"], set_("value")))
             add(i18n.t("widgets.max"), self._line(element["max"], set_("max")))
             add(i18n.t("widgets.radius"), self._number(element["radius"], 0, 2000, set_("radius")))
+        main_color = COLOR_FIELD.get(element["type"])
         for key in COLOR_KEYS:
-            if key in element:
+            if key in element and key != main_color:
                 button = ColorButton(element[key])
                 button.colorChanged.connect(set_(key))
                 add(i18n.t(f"widgets.color_{key}"), button)
+        if main_color:
+            button = ColorButton(self.model.value_at(element_id, "color"))
+            button.colorChanged.connect(lambda value: self.model.set_prop(element_id, "color", value.upper()))
+            add(i18n.t(f"widgets.color_{main_color}"), self._animated(element_id, "color", button))
         box = QWidget()
         grid = QGridLayout(box)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(6)
-        for index, key in enumerate(("x", "y", "w", "h")):
-            grid.addWidget(QLabel(key.upper()), index // 2, (index % 2) * 2)
-            grid.addWidget(self._number(element[key], -10000, 10000, set_(key)), index // 2, (index % 2) * 2 + 1)
-        add(i18n.t("widgets.box"), box)
-        add(i18n.t("widgets.opacity"), self._number(element["opacity"], 0, 100, set_("opacity")))
-        if self.model.widget["kind"] == "alert":
-            add(i18n.t("widgets.delay"), self._number(element["delay"] / 1000, 0, 30, lambda v: self._set(element_id, "delay", int(v * 1000)), 1))
-            add(i18n.t("widgets.enter"), self._animation(element["enter"], set_("enter")))
-            add(i18n.t("widgets.exit"), self._animation(element["exit"], set_("exit")))
+        for index, key in enumerate(("w", "h")):
+            grid.addWidget(QLabel(key.upper()), 0, index * 2)
+            grid.addWidget(self._number(element[key], 1, 10000, set_(key)), 0, index * 2 + 1)
+        add(i18n.t("widgets.dims"), box)
+        for prop, low, high, decimals in (("x", -20000, 20000, 0), ("y", -20000, 20000, 0), ("opacity", 0, 100, 0),
+                                          ("scale_x", -20, 20, 2), ("scale_y", -20, 20, 2),
+                                          ("rotation", -36000, 36000, 1)):
+            spin = QDoubleSpinBox()
+            spin.setRange(low, high)
+            spin.setDecimals(decimals)
+            spin.setValue(float(self.model.value_at(element_id, prop)))
+            spin.editingFinished.connect(lambda s=spin, p=prop: self.model.set_prop(element_id, p, s.value(), merge=f"{element_id}:{p}"))
+            add(prop_name(prop), self._animated(element_id, prop, spin))
+        pivot = QWidget()
+        pivot_grid = QGridLayout(pivot)
+        pivot_grid.setContentsMargins(0, 0, 0, 0)
+        for index, key in enumerate(("pivot_x", "pivot_y")):
+            pivot_grid.addWidget(QLabel("XY"[index]), 0, index * 2)
+            pivot_grid.addWidget(self._number(element[key], -200, 300, set_(key)), 0, index * 2 + 1)
+        add(i18n.t("widgets.pivot"), pivot)
+        if element["type"] == "sound":
+            add(i18n.t("widgets.delay"), self._number(element["delay"] / 1000, 0, 30,
+                                                      lambda v: self._set(element_id, "delay", int(v * 1000)), 1))
         order = QWidget()
         row = QHBoxLayout(order)
         row.setContentsMargins(0, 0, 0, 0)
@@ -602,7 +890,14 @@ class WidgetsEditor(QWidget):
         self.open_browser = self._tool("launch", "widgets.open_browser", self._open_browser)
         tools_layout.addWidget(self.open_browser)
         middle_layout.addWidget(tools)
-        middle_layout.addWidget(self.view, 1)
+        self.timeline = WidgetTimelinePanel(self.model)
+        self.stage = QSplitter(Qt.Vertical)
+        self.stage.setChildrenCollapsible(False)
+        self.stage.addWidget(self.view)
+        self.stage.addWidget(self.timeline)
+        self.stage.setSizes([440, 320])
+        self.stage.setStretchFactor(0, 1)
+        middle_layout.addWidget(self.stage, 1)
         self.empty = muted(i18n.t("widgets.none"), "faint", wrap=True)
         self.empty.setAlignment(Qt.AlignCenter)
         middle_layout.addWidget(self.empty, 1)
@@ -636,6 +931,7 @@ class WidgetsEditor(QWidget):
 
     def tour_targets(self, name: str) -> List[QWidget]:
         return {"list": [self.list], "tools": [self.toolbar], "view": [self.view, self.empty], "props": [self.side],
+                "timeline": [self.timeline],
                 "url": [self.url, self.copy, self.preview]}.get(name, [])
 
     def _tool(self, icon: str, tip: str, slot) -> QPushButton:
@@ -668,7 +964,7 @@ class WidgetsEditor(QWidget):
     def _refresh_side(self) -> None:
         widget = self.model.widget
         has = widget is not None
-        self.view.setVisible(has)
+        self.stage.setVisible(has)
         self.empty.setVisible(not has)
         for name in ("preview", "open_browser", "copy", "url"):
             getattr(self, name).setEnabled(has)

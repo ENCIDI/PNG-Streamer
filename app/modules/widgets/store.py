@@ -15,13 +15,13 @@ from typing import Any, Dict, List, Optional
 
 from app import paths
 from app.modules import logging_manager as logm
+from app.modules.widgets import animate
 
 _LOGGER = logm.get_logger(__name__)
 
 FORMAT = 1
 EXTENSION = ".pgw"
 ELEMENT_TYPES = ("text", "image", "shape", "progress", "sound")
-ANIMATIONS = ("none", "fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right")
 ALIGNS = ("left", "center", "right")
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 SOUND_SUFFIXES = {".mp3", ".ogg", ".wav"}
@@ -36,7 +36,7 @@ ELEMENT_DEFAULTS: Dict[str, Dict[str, Any]] = {
               "w": 400, "h": 120},
     "progress": {"value": "{fields.current}", "max": "{fields.goal}", "fill": "#C8F65A", "back": "#16181E",
                  "radius": 12, "w": 600, "h": 36},
-    "sound": {"asset": "", "volume": 80, "w": 64, "h": 64},
+    "sound": {"asset": "", "volume": 80, "delay": 0, "w": 64, "h": 64},
 }
 
 
@@ -62,12 +62,6 @@ def _number(value: Any, default: float, low: float, high: float) -> float:
     return max(low, min(high, number))
 
 
-def _animation(value: Any, default: str) -> Dict[str, Any]:
-    value = value if isinstance(value, dict) else {}
-    kind = value.get("type") if value.get("type") in ANIMATIONS else default
-    return {"type": kind, "ms": int(_number(value.get("ms"), 500, 0, 5000))}
-
-
 def normalize_element(raw: Any) -> Optional[Dict[str, Any]]:
     if not isinstance(raw, dict) or raw.get("type") not in ELEMENT_TYPES:
         return None
@@ -78,9 +72,8 @@ def normalize_element(raw: Any) -> Optional[Dict[str, Any]]:
                                "w": _number(raw.get("w"), defaults["w"], 1, 10000),
                                "h": _number(raw.get("h"), defaults["h"], 1, 10000),
                                "opacity": _number(raw.get("opacity"), 100, 0, 100),
-                               "enter": _animation(raw.get("enter"), "none"),
-                               "exit": _animation(raw.get("exit"), "none"),
-                               "delay": int(_number(raw.get("delay"), 0, 0, 30000)),
+                               "pivot_x": _number(raw.get("pivot_x"), 50, -200, 300),
+                               "pivot_y": _number(raw.get("pivot_y"), 50, -200, 300),
                                "name": str(raw.get("name") or "")}
     for key, default in defaults.items():
         if key in ("w", "h"):
@@ -111,17 +104,16 @@ def normalize(raw: Any, widget_id: str = "") -> Dict[str, Any]:
         "name": str(raw.get("name") or ""),
         "size": [int(_number(size[0], 1920, 16, 7680)), int(_number(size[1], 1080, 16, 4320))],
         "kind": raw.get("kind") if raw.get("kind") in ("alert", "overlay") else "alert",
-        "duration": int(_number(raw.get("duration"), 5000, 300, 120000)),
         "gap": int(_number(raw.get("gap"), 500, 0, 30000)),
         "queue": int(_number(raw.get("queue"), 30, 1, 500)),
-        "enter": _animation(raw.get("enter"), "fade"),
-        "exit": _animation(raw.get("exit"), "fade"),
+        "parallel": bool(raw.get("parallel", False)),
         "elements": [e for e in (normalize_element(x) for x in raw.get("elements") or []) if e is not None],
         "variants": [],
         "fields": {},
         "sample": raw.get("sample") if isinstance(raw.get("sample"), dict) else
         {"name": "Viewer", "amount": 500, "currency": "RUB", "text": "Hello!"},
     }
+    widget["clip"] = animate.normalize_clip(raw.get("clip"), [e["id"] for e in widget["elements"]], widget["kind"])
     for variant in raw.get("variants") or []:
         if not isinstance(variant, dict) or not isinstance(variant.get("when"), dict):
             continue
@@ -142,14 +134,19 @@ def new_widget(name: str, kind: str = "alert") -> Dict[str, Any]:
     elements = []
     if kind == "alert":
         elements = [
-            {"type": "shape", "x": 610, "y": 380, "w": 700, "h": 220, "radius": 24, "border_width": 2,
-             "enter": {"type": "pop", "ms": 400}, "exit": {"type": "fade", "ms": 300}},
-            {"type": "text", "x": 660, "y": 410, "w": 600, "h": 80, "template": "{name}", "size": 56,
-             "color": "#C8F65A", "enter": {"type": "slide_up", "ms": 450}, "delay": 100},
-            {"type": "text", "x": 660, "y": 500, "w": 600, "h": 70, "template": "{amount} {currency}", "size": 40,
-             "enter": {"type": "fade", "ms": 450}, "delay": 250},
+            {"id": "box", "type": "shape", "x": 610, "y": 380, "w": 700, "h": 220, "radius": 24, "border_width": 2},
+            {"id": "name", "type": "text", "x": 660, "y": 410, "w": 600, "h": 80, "template": "{name}", "size": 56,
+             "color": "#C8F65A"},
+            {"id": "amount", "type": "text", "x": 660, "y": 500, "w": 600, "h": 70, "template": "{amount} {currency}",
+             "size": 40},
         ]
-    widget = normalize({"name": name, "kind": kind, "elements": elements}, widget_id)
+    widget = normalize({"name": name, "kind": kind, "elements": elements, "clip": {"duration": 5000}}, widget_id)
+    if kind == "alert":
+        for element_id, preset, start, length in (("box", "pop_in", 0, 400), ("name", "slide_up", 100, 450),
+                                                  ("amount", "fade_in", 250, 450)):
+            animate.apply_preset(widget, element_id, preset, start, length)
+        for element in widget["elements"]:
+            animate.apply_preset(widget, element["id"], "fade_out", 4700, 300)
     save(widget)
     return widget
 

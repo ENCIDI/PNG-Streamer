@@ -514,6 +514,60 @@ def test_events_mode_edits_the_board(application, qt_app):
     window.close()
 
 
+def test_widget_timeline_keys_playback_and_preview(application, qt_app):
+    from app.ui.studio.widget_timeline import WidgetTimeline, WidgetTimelinePanel
+
+    window = _studio(application, qt_app, "bouncy")
+    window.show_mode("widgets")
+    qt_app.processEvents()
+    editor = window.mode_editors["widgets"]
+    editor._new("alert")
+    model = editor.model
+    assert editor.timeline.timeline is not None and isinstance(editor.timeline, WidgetTimelinePanel)
+    model.set_time(0)
+    model.set_prop("box", "rotation", 15)
+    assert model.has_track("box", "rotation") and model.key_at("box", "rotation")
+    model.set_time(1000)
+    model.set_prop("box", "rotation", 45)
+    assert model.value_at("box", "rotation") == 45
+    model.set_time(500)
+    assert model.value_at("box", "rotation") == 30
+    assert editor.view.items_["box"].pose["rotation"] == 30 and editor.view.items_["box"].transform().m12() != 0
+    model.set_prop("box", "x", 700)
+    assert model.element("box")["x"] == 700 and not model.has_track("box", "x")
+    model.autokey = True
+    model.set_prop("box", "x", 720)
+    assert model.has_track("box", "x") and model.key_at("box", "x")
+    model.autokey = False
+    refs = [("box", "rotation", 1000.0)]
+    model.select_keys(refs)
+    moved = model.move_keys(refs, 500)
+    model.set_time(500)
+    assert moved == [("box", "rotation", 1500.0)] and abs(model.value_at("box", "rotation") - 25) < 1e-6
+    model.set_ease(moved, "hold")
+    track = next(t for t in model.clip()["tracks"] if t["prop"] == "rotation")
+    assert [k["t"] for k in track["keys"]] == [0.0, 1500.0] and track["keys"][1]["ease"] == "hold"
+    model.delete_keys(moved)
+    assert [k["t"] for k in next(t for t in model.clip()["tracks"] if t["prop"] == "rotation")["keys"]] == [0.0]
+    model.add_marker("hit", 400)
+    model.rename_marker(0, "splat")
+    assert model.clip()["markers"] == [{"t": 400.0, "name": "splat"}]
+    model.set_clip("duration", 1200)
+    model.set_clip("loop", "loop")
+    model.set_time(1100)
+    model.play()
+    assert model.playing
+    model._last_tick -= 0.3
+    model._tick()
+    assert 0 <= model.time < 1200 and model.playing
+    model.pause()
+    timeline = editor.timeline.timeline
+    assert isinstance(timeline, WidgetTimeline) and any(r["kind"] == "track" for r in timeline.rows())
+    model.undo()
+    model.undo()
+    window.close()
+
+
 def test_widgets_mode_builds_a_widget(application, qt_app):
     from app.modules.widgets import store
 

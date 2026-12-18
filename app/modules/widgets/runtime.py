@@ -8,7 +8,7 @@ from typing import Any, Callable, Dict, List, Optional
 from app.modules import logging_manager as logm
 from app.modules.events.actions import actions
 from app.modules.events.nodes import fill_template
-from app.modules.widgets import store
+from app.modules.widgets import animate, store
 
 _LOGGER = logm.get_logger(__name__)
 
@@ -65,10 +65,8 @@ def resolve(widget: Dict[str, Any], data: Dict[str, Any]) -> List[Dict[str, Any]
 
 
 def timeline(widget: Dict[str, Any]) -> float:
-    """Seconds one alert takes on screen, entrances and exits included."""
-    longest = max([e["delay"] + e["enter"]["ms"] for e in widget["elements"]] + [widget["enter"]["ms"]])
-    leaving = max([e["exit"]["ms"] for e in widget["elements"]] + [widget["exit"]["ms"]])
-    return (longest + widget["duration"] + leaving) / 1000.0
+    """Seconds one alert takes on screen: the length of its clip."""
+    return widget["clip"]["duration"] / 1000.0
 
 
 class _Channel:
@@ -79,6 +77,7 @@ class _Channel:
         self.lock = threading.Condition()
         self.thread: Optional[threading.Thread] = None
         self.showing: Optional[Dict[str, Any]] = None
+        self.active = 0
 
 
 class Widgets:
@@ -117,9 +116,9 @@ class Widgets:
                 self.detach(channel.widget_id, push)
 
     def state_message(self, widget: Dict[str, Any]) -> Dict[str, Any]:
-        return {"type": "widget", "widget": {k: widget[k] for k in ("id", "size", "kind", "enter", "exit", "duration")},
+        return {"type": "widget", "widget": {k: widget[k] for k in ("id", "size", "kind")},
                 "elements": resolve(widget, widget["sample"] if widget["kind"] == "overlay" else {}),
-                "assets": f"/w/{widget['id']}/assets/"}
+                "anim": animate.bake(widget, animate.offsets_for(widget)), "assets": f"/w/{widget['id']}/assets/"}
 
     def refresh(self, widget_id: str) -> None:
         """After an edit: open copies redraw (overlays) or reload the description (alerts)."""
@@ -135,6 +134,8 @@ class Widgets:
         if widget["kind"] == "overlay":
             self._send(channel, {"type": "update", "elements": resolve(widget, data or {})})
             return True
+        if widget["parallel"]:
+            return self._burst(channel, widget, dict(data or {}))
         with channel.lock:
             if len(channel.queue) >= widget["queue"]:
                 return False
@@ -144,6 +145,27 @@ class Widgets:
                                                   daemon=True)
                 channel.thread.start()
             channel.lock.notify_all()
+        return True
+
+    def _message(self, widget: Dict[str, Any], data: Dict[str, Any]) -> Dict[str, Any]:
+        return {"type": "show", "id": next(self._ids), "elements": resolve(widget, data),
+                "anim": animate.bake(widget, animate.offsets_for(widget)), "loop": "once"}
+
+    def _burst(self, channel: _Channel, widget: Dict[str, Any], data: Dict[str, Any]) -> bool:
+        """Parallel widgets play every show at once, up to the queue size at the same time."""
+        with channel.lock:
+            if channel.active >= widget["queue"]:
+                return False
+            channel.active += 1
+        self._send(channel, self._message(widget, data))
+
+        def done() -> None:
+            with channel.lock:
+                channel.active = max(0, channel.active - 1)
+
+        timer = threading.Timer(timeline(widget), done)
+        timer.daemon = True
+        timer.start()
         return True
 
     def _play(self, channel: _Channel) -> None:
@@ -156,8 +178,7 @@ class Widgets:
             widget = store.load(channel.widget_id)
             if widget is None:
                 return
-            message = {"type": "show", "id": next(self._ids), "elements": resolve(widget, data),
-                       "duration": widget["duration"], "enter": widget["enter"], "exit": widget["exit"]}
+            message = self._message(widget, data)
             channel.showing = message
             self._send(channel, message)
             self._stop.wait(timeline(widget))

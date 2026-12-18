@@ -29,10 +29,10 @@ def test_new_alert_and_normalizing(data):
     assert loaded == widget and store.list_widgets()[0]["id"] == widget["id"]
     odd = store.normalize({"size": ["x", 99999], "elements": [{"type": "text", "size": "big", "align": "middle"},
                                                                {"type": "video"}, "junk"],
-                           "enter": {"type": "spin", "ms": 99999}})
+                           "clip": {"duration": "x", "loop": "bogus"}})
     assert odd["size"] == [1920, 4320] and len(odd["elements"]) == 1
     assert odd["elements"][0]["align"] == "center" and odd["elements"][0]["size"] == 48
-    assert odd["enter"] == {"type": "fade", "ms": 5000}
+    assert odd["clip"]["duration"] == 3000 and odd["clip"]["loop"] == "once"
     with pytest.raises(ValueError):
         store.folder("../evil")
 
@@ -64,13 +64,9 @@ def test_variant_text_format_round_trip():
 def test_alerts_queue_and_reach_every_copy(data, monkeypatch):
     widgets = data
     widget = store.new_widget("A", "alert")
-    widget["duration"] = 300
+    widget["clip"]["duration"] = 300
     widget["gap"] = 0
     widget["queue"] = 2
-    for element in widget["elements"]:
-        element["enter"] = element["exit"] = {"type": "none", "ms": 0}
-        element["delay"] = 0
-    widget["enter"] = widget["exit"] = {"type": "none", "ms": 0}
     store.save(widget)
     first, second = [], []
     widgets.attach(widget["id"], first.append)
@@ -224,3 +220,51 @@ def test_browser_page_looks_like_the_studio(data, qt_app, tmp_path):
             differ += (abs(a.red() - b.red()) + abs(a.green() - b.green()) + abs(a.blue() - b.blue())
                        + abs(a.alpha() - b.alpha())) > 120
     assert differ / total < 0.05, f"{100 * differ / total:.1f}% of the pixels differ"
+
+
+def test_clip_is_cleaned_and_baked_like_an_avatar_clip():
+    from app.modules.widgets import animate
+
+    widget = store.normalize({"elements": [{"id": "a", "type": "image", "x": 100, "y": 50}], "clip": {
+        "duration": 1000, "tracks": [
+            {"node": "a", "prop": "x", "keys": [{"t": 1000, "v": 500, "ease": "linear"}, {"t": 0, "v": 100}]},
+            {"node": "a", "prop": "color", "keys": [{"t": 0, "v": "#000000"}, {"t": 1000, "v": "#FFFFFF"}]},
+            {"node": "a", "prop": "asset", "keys": [{"t": 0, "v": "a.png"}, {"t": 500, "v": "../b.png"}]},
+            {"node": "ghost", "prop": "x", "keys": [{"t": 0, "v": 1}]},
+            {"node": "a", "prop": "nope", "keys": [{"t": 0, "v": 1}]}],
+        "markers": [{"t": 400, "name": "hit"}, {"t": 5, "name": " "}]}}, "wclip")
+    clip = widget["clip"]
+    assert [t["prop"] for t in clip["tracks"]] == ["x", "color", "asset"]
+    assert [k["t"] for k in clip["tracks"][0]["keys"]] == [0, 1000] and clip["markers"] == [{"t": 400.0, "name": "hit"}]
+    assert clip["tracks"][2]["keys"][1]["v"] == "b.png"
+    assert animate.pose(widget, 500)["a"]["x"] == 300 and animate.pose(widget, 500)["a"]["color"] == "#808080"
+    assert animate.pose(widget, 600)["a"]["asset"] == "b.png"
+    baked = animate.bake(widget)
+    assert baked["frames"] == 61 and baked["props"]["a"]["x"][30] == 300 and baked["props"]["a"]["x"][-1] == 500
+
+
+def test_random_offsets_and_presets():
+    from app.modules.widgets import animate
+    import random
+
+    widget = store.normalize({"size": [1000, 500], "elements": [{"id": "a", "type": "image", "x": 100, "y": 50,
+                                                                 "w": 80}], "clip": {"duration": 1000}}, "wp")
+    assert animate.apply_preset(widget, "a", "fly_across", 0, 1000) and not animate.apply_preset(widget, "a", "nope", 0, 1)
+    widget["clip"]["tracks"][0]["random"] = 40
+    store.save(widget)
+    widget = store.load("wp")
+    assert animate.pose(widget, 0)["a"]["x"] == -80 and animate.pose(widget, 1000)["a"]["x"] == 1000
+    offsets = animate.offsets_for(widget, random.Random(3))
+    assert 0 < abs(offsets[0]) <= 40
+    assert animate.pose(widget, 0, offsets)["a"]["x"] == -80 + offsets[0]
+
+
+def test_parallel_widgets_play_at_once(data):
+    widgets = data
+    widget = store.new_widget("P", "alert")
+    widget["parallel"], widget["queue"], widget["clip"]["duration"] = True, 3, 2000
+    store.save(widget)
+    seen = []
+    widgets.attach(widget["id"], seen.append)
+    assert [widgets.show(widget["id"], {"name": n}) for n in "abcd"] == [True, True, True, False]
+    assert len([m for m in seen if m["type"] == "show"]) == 3
