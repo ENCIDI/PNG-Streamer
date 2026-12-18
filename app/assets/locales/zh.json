@@ -911,5 +911,9 @@
  "events.template_sub_thanks": "感谢订阅",
  "events.template_chat_voice": "朗读聊天",
  "events.template_followers": "关注者计数",
- "events.template_donation": "屏幕显示打赏"
+ "events.template_donation": "屏幕显示打赏",
+ "events.from_wire": "来自连线",
+ "port.viewers": "观众",
+ "port.bits": "比特",
+ "port.gifts": "礼物"
 }

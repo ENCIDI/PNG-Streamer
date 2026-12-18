@@ -30,6 +30,8 @@ from app.ui.widgets.key_capture import KeyCapture, KeyList
 from app.ui.widgets.common import Combo, ColorButton, muted
 
 NODE_W = 210
+PORT_NAMES = {("trigger.raid", "amount"): "port.viewers", ("trigger.cheer", "amount"): "port.bits",
+              ("trigger.gift", "amount"): "port.gifts"}
 HEAD_H = 26
 ROW_H = 20
 PORT_R = 5.5
@@ -339,7 +341,7 @@ class NodeItem(QGraphicsObject):
             for name, kind in ports:
                 pos = self.port_pos(side, name)
                 self._paint_port(p, pos, kind)
-                label = nodes.port_label(self.node, name) or i18n.t(f"port.{name}")
+                label = nodes.port_label(self.node, name) or i18n.t(PORT_NAMES.get((self.node["type"], name), f"port.{name}"))
                 if name == "exec" and side == "in":
                     continue
                 p.setPen(theme.color(theme.MUTED))
@@ -1205,7 +1207,12 @@ class Inspector(QWidget):
             if not self._visible(node, prop):
                 continue
             label = localized(prop.get("label")) if prop.get("label") else i18n.t(f"prop.{prop['id']}")
-            self.form.addRow(label, self._field(node, prop))
+            field = self._field(node, prop)
+            if any(l["to"] == [node["id"], prop["id"]] for l in self.model.doc["links"]):
+                field.setEnabled(False)
+                field.setToolTip(i18n.t("events.from_wire"))
+                label = f"{label} ← {i18n.t('events.from_wire')}"
+            self.form.addRow(label, field)
 
     @staticmethod
     def _visible(node: Dict[str, Any], prop: Dict[str, Any]) -> bool:

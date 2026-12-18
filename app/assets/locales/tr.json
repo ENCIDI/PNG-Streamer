@@ -911,5 +911,9 @@
  "events.template_sub_thanks": "Abonelik teşekkürü",
  "events.template_chat_voice": "Sohbeti sesli oku",
  "events.template_followers": "Takipçi sayacı",
- "events.template_donation": "Ekranda bağış"
+ "events.template_donation": "Ekranda bağış",
+ "events.from_wire": "kablodan",
+ "port.viewers": "izleyici",
+ "port.bits": "bit",
+ "port.gifts": "hediye"
 }

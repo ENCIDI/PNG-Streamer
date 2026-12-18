@@ -911,5 +911,9 @@
  "events.template_sub_thanks": "Дякуємо за підписку",
  "events.template_chat_voice": "Чат уголос",
  "events.template_followers": "Лічильник підписників",
- "events.template_donation": "Донат на екрані"
+ "events.template_donation": "Донат на екрані",
+ "events.from_wire": "з дроту",
+ "port.viewers": "глядачів",
+ "port.bits": "бітсів",
+ "port.gifts": "подарунків"
 }

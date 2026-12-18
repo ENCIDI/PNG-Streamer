@@ -911,5 +911,9 @@
  "events.template_sub_thanks": "サブスクのお礼",
  "events.template_chat_voice": "チャットを読み上げ",
  "events.template_followers": "フォロワーカウンター",
- "events.template_donation": "画面に寄付を表示"
+ "events.template_donation": "画面に寄付を表示",
+ "events.from_wire": "ワイヤーから",
+ "port.viewers": "視聴者",
+ "port.bits": "ビッツ",
+ "port.gifts": "ギフト"
 }

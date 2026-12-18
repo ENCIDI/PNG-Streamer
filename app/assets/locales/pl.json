@@ -911,5 +911,9 @@
  "events.template_sub_thanks": "Podziękowanie za suba",
  "events.template_chat_voice": "Czat na głos",
  "events.template_followers": "Licznik obserwujących",
- "events.template_donation": "Donejt na ekranie"
+ "events.template_donation": "Donejt na ekranie",
+ "events.from_wire": "z przewodu",
+ "port.viewers": "widzowie",
+ "port.bits": "bity",
+ "port.gifts": "prezenty"
 }

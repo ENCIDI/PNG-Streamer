@@ -911,5 +911,9 @@
  "events.template_sub_thanks": "Danke für ein Abo",
  "events.template_chat_voice": "Chat vorlesen",
  "events.template_followers": "Follower-Zähler",
- "events.template_donation": "Spende auf dem Bildschirm"
+ "events.template_donation": "Spende auf dem Bildschirm",
+ "events.from_wire": "vom Draht",
+ "port.viewers": "Zuschauer",
+ "port.bits": "Bits",
+ "port.gifts": "Geschenke"
 }

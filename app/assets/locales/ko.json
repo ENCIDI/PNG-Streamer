@@ -911,5 +911,9 @@
  "events.template_sub_thanks": "구독 감사",
  "events.template_chat_voice": "채팅 읽어주기",
  "events.template_followers": "팔로워 카운터",
- "events.template_donation": "후원을 화면에 표시"
+ "events.template_donation": "후원을 화면에 표시",
+ "events.from_wire": "연결선에서",
+ "port.viewers": "시청자",
+ "port.bits": "비트",
+ "port.gifts": "선물"
 }

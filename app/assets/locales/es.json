@@ -911,5 +911,9 @@
  "events.template_sub_thanks": "Gracias por la suscripción",
  "events.template_chat_voice": "Chat en voz alta",
  "events.template_followers": "Contador de seguidores",
- "events.template_donation": "Donación en pantalla"
+ "events.template_donation": "Donación en pantalla",
+ "events.from_wire": "del cable",
+ "port.viewers": "espectadores",
+ "port.bits": "bits",
+ "port.gifts": "regalos"
 }
