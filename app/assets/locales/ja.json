@@ -1020,5 +1020,10 @@
  "port.timeout": "時間切れ",
  "prop.same_viewer": "同じ視聴者のみ",
  "events.deny_function": "この名前の関数はありません",
- "events.deny_duplicate": "同じ名前の関数が2つあります"
+ "events.deny_duplicate": "同じ名前の関数が2つあります",
+ "panel.event": "イベント",
+ "grid.event_buttons": "イベントボタン",
+ "events.template_boss": "チャットのボス",
+ "events.template_auction": "オークション",
+ "events.template_votes": "はい/いいえ投票"
 }

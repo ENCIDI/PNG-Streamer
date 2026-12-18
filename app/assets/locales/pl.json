@@ -1020,5 +1020,10 @@
  "port.timeout": "upłynął czas",
  "prop.same_viewer": "Tylko ten sam widz",
  "events.deny_function": "Nie ma funkcji o tej nazwie",
- "events.deny_duplicate": "Dwie funkcje mają tę samą nazwę"
+ "events.deny_duplicate": "Dwie funkcje mają tę samą nazwę",
+ "panel.event": "Zdarzenie",
+ "grid.event_buttons": "Przyciski zdarzeń",
+ "events.template_boss": "Boss czatu",
+ "events.template_auction": "Aukcja",
+ "events.template_votes": "Głosowanie tak/nie"
 }

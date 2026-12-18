@@ -1020,5 +1020,10 @@
  "port.timeout": "超时",
  "prop.same_viewer": "仅同一观众",
  "events.deny_function": "没有同名的函数",
- "events.deny_duplicate": "有两个同名函数"
+ "events.deny_duplicate": "有两个同名函数",
+ "panel.event": "事件",
+ "grid.event_buttons": "事件按钮",
+ "events.template_boss": "聊天首领",
+ "events.template_auction": "拍卖",
+ "events.template_votes": "是/否投票"
 }

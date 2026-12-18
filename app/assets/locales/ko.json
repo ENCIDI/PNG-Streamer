@@ -1020,5 +1020,10 @@
  "port.timeout": "시간 초과",
  "prop.same_viewer": "같은 시청자만",
  "events.deny_function": "이 이름의 함수가 없습니다",
- "events.deny_duplicate": "같은 이름의 함수가 둘 있습니다"
+ "events.deny_duplicate": "같은 이름의 함수가 둘 있습니다",
+ "panel.event": "이벤트",
+ "grid.event_buttons": "이벤트 버튼",
+ "events.template_boss": "채팅 보스",
+ "events.template_auction": "경매",
+ "events.template_votes": "예/아니오 투표"
 }

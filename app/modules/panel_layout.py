@@ -8,7 +8,7 @@ avatar offers) or {"pages": [page, ...]} where
 
 Item types and their own fields:
 
-    button    {"action": "param" | "sequence" | "profile" | "sound-profile", "target", "label", "color"}
+    button    {"action": "param" | "sequence" | "profile" | "sound-profile" | "event", "target", "label", "color"}
     slider    {"target": <number param id>, "label", "color"}
     label     {"text", "align": "left" | "center"}
     chat      Twitch chat
@@ -25,7 +25,7 @@ import secrets
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 ITEM_TYPES = ("button", "slider", "label", "chat", "profiles", "sounds", "meter", "avatar")
-BUTTON_ACTIONS = ("param", "sequence", "profile", "sound-profile")
+BUTTON_ACTIONS = ("param", "sequence", "profile", "sound-profile", "event")
 COLOR_NAMES = {"#C8F65A": "lime", "#FF6B6B": "red", "#FFB547": "orange", "#F5D547": "yellow",
                "#5AC8FA": "blue", "#B58CFF": "purple", "#FF7AC6": "pink"}
 COLORS = ("",) + tuple(COLOR_NAMES)
@@ -221,6 +221,8 @@ def _widget(item: Dict[str, Any], context: Dict[str, Any], lookup: Dict[str, Dic
             if sequence is None:
                 return None
             name, sub = sequence["name"], t("panel.sequence")
+        elif action == "event":
+            name, sub = str(target), t("panel.event")
         else:
             source = lookup["profiles" if action == "profile" else "sound_profiles"]
             try:

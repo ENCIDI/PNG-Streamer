@@ -361,3 +361,28 @@ def test_avatar_widget_in_the_panel(data):
     assert widget["kind"] == "avatar" and (widget["w"], widget["h"]) == (2, 2)
     page = TestClient(wm._APP, client=LOCAL).get("/panel").text
     assert '`/widget/${w.slot}` : "/widget"' in page, "the panel shows the OBS widget itself"
+
+
+def test_an_event_button_calls_the_event_api_and_reaches_the_canvas(data, monkeypatch):
+    from app.modules import panel_layout as pl
+    from app.modules.events.bus import bus
+
+    layout = {"pages": [{"name": "", "cols": 4, "items": [
+        {"id": "b1", "type": "button", "action": "event", "target": "votes-reset", "label": "", "color": "", "x": 0, "y": 0,
+         "w": 2, "h": 1}]}]}
+    widget = pl.resolve(layout, _CONTEXT, _t)["pages"][0]["widgets"][0]
+    assert widget["action"] == "event" and widget["target"] == "votes-reset" and widget["label"] == "votes-reset"
+    seen = []
+    unsubscribe = bus.subscribe(seen.append, ("api.event",))
+    try:
+        client = TestClient(wm._APP, client=LOCAL)
+        assert client.post("/api/event/votes-reset", headers={"X-PNGS-Source": "panel"}).json()["ok"]
+    finally:
+        unsubscribe()
+    import time
+
+    deadline = time.time() + 2
+    while not seen and time.time() < deadline:
+        time.sleep(0.02)
+    assert seen and seen[0]["data"]["name"] == "votes-reset"
+    assert "event: (id) =>" in (wm._PANEL_ASSETS / "panel.html").read_text(encoding="utf-8")

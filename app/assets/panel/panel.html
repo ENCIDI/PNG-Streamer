@@ -136,6 +136,7 @@ const ACTIONS = {
   sequence: (id) => `/api/sequence/${encodeURIComponent(id)}`,
   profile: (id, slot) => `/api/profile/${id}?slot=${slot || 1}`,
   sound: (id, slot) => `/api/sound-profile/${id}?slot=${slot || 1}`,
+  event: (id) => `/api/event/${encodeURIComponent(id)}`,
 };
 
 const BUILD = {
@@ -145,7 +146,7 @@ const BUILD = {
     if (w.action === "toggle") b.dataset.param = w.target;
     if (w.action === "profile") { b.dataset.profile = w.target; b.dataset.slot = w.slot; }
     if (w.action === "sound") { b.dataset.sound = w.target; b.dataset.slot = w.slot; }
-    b.onclick = () => { if (w.action === "trigger" || w.action === "sequence") flash(b); post(ACTIONS[w.action](w.target, w.slot)); };
+    b.onclick = () => { if (w.action === "trigger" || w.action === "sequence" || w.action === "event") flash(b); post(ACTIONS[w.action](w.target, w.slot)); };
     return b;
   },
   slider(w) {

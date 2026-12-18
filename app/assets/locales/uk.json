@@ -1020,5 +1020,10 @@
  "port.timeout": "час вийшов",
  "prop.same_viewer": "Лише той самий глядач",
  "events.deny_function": "Функції з такою назвою немає",
- "events.deny_duplicate": "Дві функції з однією назвою"
+ "events.deny_duplicate": "Дві функції з однією назвою",
+ "panel.event": "Подія",
+ "grid.event_buttons": "Кнопки подій",
+ "events.template_boss": "Бос чату",
+ "events.template_auction": "Аукціон",
+ "events.template_votes": "Голосування так/ні"
 }

@@ -177,6 +177,8 @@ RU = {
     "chat_ui.fade_hint": "0 секунд — сообщения не исчезают, старые уходят, когда приходят новые.",
     "chat_ui.hide_links": "Скрывать ссылки",
     "chat_ui.hide_links_hint": "Сообщения со ссылками (http…, www…, site.com) не показываются.",
+    "panel.event": "Событие",
+    "grid.event_buttons": "Кнопки событий",
 }
 
 EN = {
@@ -355,4 +357,6 @@ EN = {
     "chat_ui.fade_hint": "0 seconds — messages stay; old ones go when new ones arrive.",
     "chat_ui.hide_links": "Hide links",
     "chat_ui.hide_links_hint": "Messages with links (http…, www…, site.com) are not shown.",
+    "panel.event": "Event",
+    "grid.event_buttons": "Event buttons",
 }

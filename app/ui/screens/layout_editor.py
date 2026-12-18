@@ -49,7 +49,11 @@ def build_catalog() -> Dict[str, Any]:
             params = [p for p in bound_params(profile) if p.get("source", "none") in ("none", "chat")]
             avatars.append((profile.get("name") or doc.get("name") or avatar_id, params, doc.get("sequences", [])))
     context = wm.panel_state()
+    from app.modules.events import canvas
+
+    events = sorted({str(n["props"].get("name") or "") for n in canvas.load()["nodes"] if n["type"] == "trigger.api"} - {""})
     return {
+        "events": events,
         "avatars": avatars,
         "context": context,
         "active_params": {p["id"]: p for p in context["params"] if p.get("manual")},
@@ -82,6 +86,8 @@ def describe(catalog: Dict[str, Any], item: Dict[str, Any]) -> Dict[str, Any]:
         elif action == "sequence":
             name = next((s.get("name") or s["id"] for _, _, seqs in catalog["avatars"] for s in seqs if s["id"] == target), str(target))
             sub, missing = i18n.t("panel.sequence"), target not in catalog["active_sequences"]
+        elif action == "event":
+            name, sub, missing = str(target), i18n.t("panel.event"), target not in catalog.get("events", [])
         else:
             source = catalog["profiles" if action == "profile" else "sound_profiles"]
             name = source.get(target, str(target))
@@ -755,6 +761,10 @@ class Palette(QTreeWidget):
         sounds = branch(i18n.t("grid.sound_buttons"))
         for profile_id, name in catalog["sound_profiles"].items():
             leaf(sounds, name, {"type": "button", "action": "sound-profile", "target": profile_id})
+        if catalog.get("events"):
+            event_buttons = branch(i18n.t("grid.event_buttons"))
+            for name in catalog["events"]:
+                leaf(event_buttons, name, {"type": "button", "action": "event", "target": name})
         self.expandAll()
 
 
@@ -855,6 +865,7 @@ class Inspector(QFrame):
         if item["type"] == "button":
             choices += [(f"{i18n.t('panel.avatar')}: {n}", ("profile", i)) for i, n in catalog["profiles"].items()]
             choices += [(f"{i18n.t('panel.sound')}: {n}", ("sound-profile", i)) for i, n in catalog["sound_profiles"].items()]
+            choices += [(f"{i18n.t('panel.event')}: {n}", ("event", n)) for n in catalog.get("events", [])]
         current = ("param", item["target"]) if item["type"] == "slider" else (item["action"], item["target"])
         if current not in [c[1] for c in choices]:
             choices.insert(0, (f"{item['target']} · {i18n.t('grid.missing')}", current))

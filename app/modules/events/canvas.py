@@ -512,7 +512,7 @@ class Engine:
         self._record(run)
 
     def _wake(self, event: Dict[str, Any]) -> None:
-        for entry in list(self._pending):
+        for entry in [e for e in self._pending if "kind" in e]:
             if entry["kind"] == "custom":
                 hit = event.get("type") == "custom." + entry["name"]
             else:

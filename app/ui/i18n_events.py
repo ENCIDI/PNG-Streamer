@@ -309,6 +309,9 @@ RU = {
     "prop.same_viewer": "Только тот же зритель",
     "events.deny_function": "Функции с таким именем нет",
     "events.deny_duplicate": "Две функции с одним именем",
+    "events.template_boss": "Босс чата",
+    "events.template_auction": "Аукцион",
+    "events.template_votes": "Голосование да/нет",
 }
 
 EN = {
@@ -682,6 +685,9 @@ EN = {
     "node.function.define": "Function",
     "node.function.return": "Return",
     "node.function.call": "Call function",
+    "events.template_boss": "Chat boss",
+    "events.template_auction": "Auction",
+    "events.template_votes": "Yes/no vote",
 }
 
 

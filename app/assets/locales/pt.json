@@ -1020,5 +1020,10 @@
  "port.timeout": "tempo esgotado",
  "prop.same_viewer": "Apenas o mesmo espectador",
  "events.deny_function": "Não há função com este nome",
- "events.deny_duplicate": "Duas funções têm o mesmo nome"
+ "events.deny_duplicate": "Duas funções têm o mesmo nome",
+ "panel.event": "Evento",
+ "grid.event_buttons": "Botões de eventos",
+ "events.template_boss": "Chefe do chat",
+ "events.template_auction": "Leilão",
+ "events.template_votes": "Votação sim/não"
 }

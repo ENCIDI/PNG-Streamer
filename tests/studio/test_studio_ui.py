@@ -1129,3 +1129,21 @@ def test_group_exports_and_imports_with_its_nodes(application, qt_app):
     assert len(added) == 2 and {n["type"] for n in added} == {"trigger.key", "flow.if"} and all(n["x"] >= 2000 for n in added)
     assert len(model.doc["links"]) == 3 and model.item("groups", new_id)["title"] == "Mine"
     assert not {n["id"] for n in added} & {"a", "b"}
+
+
+def test_big_templates_bring_their_widget_and_valid_wires(application, qt_app):
+    from PySide6.QtCore import QPointF
+
+    from app.modules.events import canvas
+    from app.modules.widgets import store
+
+    window = _studio(application, qt_app, "bouncy")
+    window.show_mode("events")
+    qt_app.processEvents()
+    editor = window.mode_editors["events"]
+    for name in ("boss", "auction", "votes"):
+        before = len(editor.model.doc["nodes"])
+        editor.board.insert_template(name, QPointF(0, 0))
+        assert len(editor.model.doc["nodes"]) > before + 20 and store.find(name) == name
+    assert canvas.problems(editor.model.doc) == {}
+    window.close()

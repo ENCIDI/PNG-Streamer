@@ -735,3 +735,153 @@ def test_a_run_keeps_the_values_that_travelled_on_wires(board):
     engine.handle(say("!v hello"))
     values = engine.log[0]["values"]
     assert values["t|argument"] == "hello" and values["up|result"] == "HELLO"
+
+
+class FakeTimer:
+    pending = []
+
+    def __init__(self, interval, function, args=(), kwargs=None):
+        self.function = function
+        self.cancelled = False
+
+    def start(self):
+        FakeTimer.pending.append(self)
+
+    def cancel(self):
+        self.cancelled = True
+
+    @classmethod
+    def fire(cls):
+        timer = cls.pending.pop(0)
+        if not timer.cancelled:
+            timer.function()
+
+
+@pytest.fixture
+def big(board, monkeypatch):
+    from app.modules.events import examples
+
+    engine, calls = board
+    FakeTimer.pending = []
+    monkeypatch.setattr(canvas.threading, "Timer", FakeTimer)
+    fields = []
+    monkeypatch.setitem(actions._handlers, "widget.set", lambda props, event: fields.append(
+        (props["widget"], props["field"], props["value"])) or True)
+
+    def put(name):
+        nodes_, links_ = examples.BUILDERS[name]()
+        doc = canvas.normalize({"nodes": nodes_, "links": links_})
+        engine.reload(doc)
+        return doc
+
+    return engine, calls, fields, put
+
+
+def test_big_boards_are_valid_and_their_widgets_exist(big, env):
+    from app.modules.events import examples
+    from app.modules.widgets import examples as widget_examples, store
+
+    engine, calls, fields, put = big
+    for name in examples.BUILDERS:
+        doc = put(name)
+        assert canvas.problems(doc) == {}, name
+        assert len(doc["nodes"]) == len(examples.BUILDERS[name]()[0]) and len(doc["links"]) == len(examples.BUILDERS[name]()[1])
+        used = {n["props"]["widget"] for n in doc["nodes"] if n["type"] == "action.widget"}
+        assert used == {name}
+        assert widget_examples.ensure(name) == name and store.load(name)["kind"] == "overlay"
+    assert widget_examples.ensure("votes") == "votes"
+
+
+def test_the_chat_boss_takes_damage_levels_up_and_remembers_the_best(big):
+    engine, calls, fields, put = big
+    put("boss")
+    engine.handle(say("!hit", "ann"))
+    assert [f for f in fields if f[1] == "hp"][-1][2] == 1000 - engine.variable("boss_damage")
+    hit = engine.variable("boss_damage")
+    assert 10 <= hit <= 30 and engine.variable("top_name") == "Ann" and engine.variable("top_dmg") == hit
+    engine.handle(say("!hit", "ann"))
+    assert [c for c in calls] == [] and engine.variable("boss_damage") == hit, "cooldown blocks the second hit"
+    engine.handle(make_event("twitch", "raid", make_user("2", "bob", "Bob"), amount=40))
+    assert engine.variable("boss_damage") == hit + 200 and engine.variable("top_name") == "Bob"
+    assert [f for f in fields if f[1] == "phase"][-1][2] == "FRESH"
+    engine.handle(make_event("twitch", "cheer", make_user("3", "cat", "Cat"), amount=450))
+    assert [f for f in fields if f[1] == "phase"][-1][2] == "WOUNDED"
+    engine.handle(make_event("twitch", "cheer", make_user("3", "cat", "Cat"), amount=200))
+    assert [f for f in fields if f[1] == "phase"][-1][2] == "ENRAGED"
+    engine.handle(make_event("twitch", "sub", make_user("4", "dan", "Dan"), amount=1))
+    assert engine.variable("boss_dead") is True and calls[-1][1]["text"] == "Dan defeated the boss!"
+    assert [f for f in fields if f[1] == "phase"][-1][2] == "DEFEATED"
+    damage_when_dead = engine.variable("boss_damage")
+    engine.handle(make_event("twitch", "follow", make_user("5", "eve", "Eve")))
+    assert engine.variable("boss_damage") == damage_when_dead, "a defeated boss takes no more hits"
+    FakeTimer.fire()
+    assert engine.variable("boss_dead") is False and engine.variable("boss_damage") == 0 and engine.variable("boss_level") == 1
+    last = {f[1]: f[2] for f in fields}
+    assert last["maxhp"] == 1500 and last["hp"] == 1500 and last["level"] == 2 and last["phase"] == "FRESH"
+    engine.handle(say("!boss", "zed"))
+    assert calls[-1][1]["text"] == "Boss level 2, 1500 HP left"
+
+
+def test_the_auction_takes_bids_extends_and_sells(big):
+    engine, calls, fields, put = big
+    put("auction")
+    engine.handle(say("!bid 50", "ann"))
+    assert calls == [], "no auction is open yet"
+    engine.handle(say("!auction Golden Tomato", "boss", roles=("mods",)))
+    assert engine.variable("au_open") is True and engine.variable("au_lot") == "Golden Tomato"
+    assert [f for f in fields if f[1] == "state"][-1][2] == "OPEN" and calls[-1][1]["text"].startswith("Auction: Golden Tomato")
+    engine.handle(say("!auction Another", "viewer"))
+    assert engine.variable("au_lot") == "Golden Tomato", "viewers cannot open auctions"
+    engine.handle(say("!auction Another", "boss", roles=("mods",)))
+    assert calls[-1][1]["text"] == "An auction is already open."
+    engine.handle(say("!bid 5", "ann"))
+    assert calls[-1][1]["text"] == "Ann, bid at least 10" and engine.variable("au_bid") == 0
+    engine.handle(say("!bid 50", "ann"))
+    assert engine.variable("au_bid") == 50 and engine.variable("au_leader") == "Ann" and calls[-1][1]["text"] == "Ann bids 50"
+    engine.handle(make_event("test", "custom.au-bid"))
+    engine.handle(say("!bid 55", "bob"))
+    assert calls[-1][1]["text"] == "Bob, bid at least 60"
+    engine.handle(say("!bid abc", "bob"))
+    assert engine.variable("au_bid") == 50
+    engine.handle(say("!bid 120", "bob"))
+    assert engine.variable("au_leader") == "Bob" and [f for f in fields if f[1] == "bid"][-1][2] == 120
+    assert len(engine._pending) == 1, "every bid restarts the one waiting timer"
+    while FakeTimer.pending:
+        FakeTimer.fire()
+    assert engine.variable("au_open") is False and calls[-1][1]["text"] == "Bob wins Golden Tomato for 120!"
+    assert [f for f in fields if f[1] == "state"][-1][2] == "SOLD"
+    engine.handle(say("!winners", "ann"))
+    assert calls[-1][1]["text"] == "Bob: Golden Tomato (120)"
+    engine.handle(say("!auction Empty", "boss", roles=("mods",)))
+    while FakeTimer.pending:
+        FakeTimer.fire()
+    assert calls[-1][1]["text"] == "No bids. The lot is withdrawn." and [f for f in fields if f[1] == "state"][-1][2] == "NO BIDS"
+
+
+def test_the_vote_counts_once_per_round_and_resets_from_the_panel(big):
+    engine, calls, fields, put = big
+    put("votes")
+    for text, login in (("!yes", "ann"), ("!yes", "ann"), ("!нет", "bob"), ("!no", "bob"), ("!да", "cat")):
+        engine.handle(say(text, login))
+    last = {f[1]: f[2] for f in fields}
+    assert (last["yes"], last["no"], last["total"]) == (2, 1, 3)
+    engine.handle(make_event("api", "api.event", data={"name": "votes-reset"}))
+    last = {f[1]: f[2] for f in fields}
+    assert (last["yes"], last["no"], last["total"]) == (0, 0, 1) and "Vote reset" in calls[-1][1]["text"]
+    engine.handle(say("!no", "ann"))
+    last = {f[1]: f[2] for f in fields}
+    assert (last["yes"], last["no"], last["total"]) == (0, 1, 1), "everyone may vote again after a reset"
+
+
+def test_a_plain_wait_does_not_break_event_handling(board, monkeypatch):
+    engine, calls = board
+    FakeTimer.pending = []
+    monkeypatch.setattr(canvas.threading, "Timer", FakeTimer)
+    load(engine, [node("t", "trigger.follow"), node("w", "flow.wait", seconds=5), node("a", "action.chat", text="later")],
+         [link("t", "exec", "w"), link("w", "out", "a")])
+    engine.handle(make_event("twitch", "follow", make_user("1", "fan")))
+    engine.handle(make_event("twitch", "follow", make_user("2", "fan2")))
+    assert len(engine._pending) == 2
+    FakeTimer.fire()
+    FakeTimer.fire()
+    assert [c[1]["text"] for c in calls] == ["later", "later"] and engine._pending == [] and engine._waits == 0

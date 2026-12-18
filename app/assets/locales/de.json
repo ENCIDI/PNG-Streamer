@@ -1020,5 +1020,10 @@
  "port.timeout": "Zeit abgelaufen",
  "prop.same_viewer": "Nur derselbe Zuschauer",
  "events.deny_function": "Es gibt keine Funktion mit diesem Namen",
- "events.deny_duplicate": "Zwei Funktionen heißen gleich"
+ "events.deny_duplicate": "Zwei Funktionen heißen gleich",
+ "panel.event": "Ereignis",
+ "grid.event_buttons": "Ereignis-Schaltflächen",
+ "events.template_boss": "Chat-Boss",
+ "events.template_auction": "Auktion",
+ "events.template_votes": "Ja/Nein-Abstimmung"
 }

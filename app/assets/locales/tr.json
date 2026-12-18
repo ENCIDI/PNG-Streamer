@@ -1020,5 +1020,10 @@
  "port.timeout": "süre doldu",
  "prop.same_viewer": "Yalnızca aynı izleyici",
  "events.deny_function": "Bu adda bir fonksiyon yok",
- "events.deny_duplicate": "İki fonksiyonun adı aynı"
+ "events.deny_duplicate": "İki fonksiyonun adı aynı",
+ "panel.event": "Olay",
+ "grid.event_buttons": "Olay düğmeleri",
+ "events.template_boss": "Sohbet patronu",
+ "events.template_auction": "Açık artırma",
+ "events.template_votes": "Evet/hayır oyu"
 }

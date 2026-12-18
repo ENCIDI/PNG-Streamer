@@ -22,7 +22,8 @@ from PySide6.QtWidgets import (
 )
 
 from app.modules import logic_manager as lm, slots, storage_manager as sm
-from app.modules.events import canvas, keys, nodes
+from app.modules.events import canvas, examples, keys, nodes
+from app.modules.widgets import examples as widget_examples
 from app.modules.plugins.host import localized, plugins
 from app.modules.twitch.account import account
 from app.ui import i18n, icons, theme
@@ -1037,6 +1038,7 @@ class BoardView(QGraphicsView):
         if template is None:
             return
         data = {"pngstreamer-events": 1, "nodes": template()[0], "links": template()[1]}
+        widget_examples.ensure(name)
         added = self.model.paste_text(json.dumps(data), point)
         self.rebuild()
         self.model.select([("node", i) for i in added])
@@ -1142,7 +1144,7 @@ def _template_donation():
 
 TEMPLATES = {"tomato": _template_tomato, "key": _template_key, "subs": _template_subs, "raid": _template_raid,
              "sub_thanks": _template_sub_thanks, "chat_voice": _template_chat_voice,
-             "followers": _template_followers, "donation": _template_donation}
+             "followers": _template_followers, "donation": _template_donation, **examples.BUILDERS}
 
 
 class Library(QTreeWidget):
