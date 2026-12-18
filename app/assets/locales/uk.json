@@ -960,5 +960,18 @@
  "widgets.pool": "Випадкове зображення",
  "widgets.pool_none": "обрати…",
  "widgets.pool_count": "обрано: {n}",
- "prop.marker": "Мітка"
+ "prop.marker": "Мітка",
+ "events.deny_self": "Не можна з'єднати ноду саму з собою",
+ "events.deny_type": "Типи не збігаються: цей дріт сюди не підходить",
+ "events.deny_exec": "Порядок дій і дані з'єднувати не можна",
+ "events.deny_cycle": "Дані пішли б по колу: дріт замикає цикл",
+ "events.deny_side": "Вихід з'єднується лише з входом",
+ "events.deny_unknown": "Ця нода недоступна: плагін не встановлено",
+ "events.deny_port": "У ноди немає такого порту",
+ "events.deny_missing": "Ноду не знайдено",
+ "events.export_group": "Експортувати групу (.pgg)",
+ "events.import_group": "Імпортувати групу (.pgg)",
+ "events.export_pick": "Спершу виберіть групу у списку або на полі",
+ "events.import_bad": "Це не файл групи або він пошкоджений",
+ "events.group_filter": "Група PNGStreamer (*.pgg)"
 }

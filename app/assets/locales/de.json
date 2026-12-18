@@ -960,5 +960,18 @@
  "widgets.pool": "Zufälliges Bild",
  "widgets.pool_none": "auswählen…",
  "widgets.pool_count": "{n} gewählt",
- "prop.marker": "Marke"
+ "prop.marker": "Marke",
+ "events.deny_self": "Ein Knoten lässt sich nicht mit sich selbst verbinden",
+ "events.deny_type": "Die Typen passen nicht zusammen",
+ "events.deny_exec": "Ablauf und Daten lassen sich nicht verbinden",
+ "events.deny_cycle": "Die Daten würden im Kreis laufen: Der Draht schließt eine Schleife",
+ "events.deny_side": "Ein Ausgang verbindet sich nur mit einem Eingang",
+ "events.deny_unknown": "Dieser Knoten ist nicht verfügbar: Das Plugin fehlt",
+ "events.deny_port": "Der Knoten hat diesen Anschluss nicht",
+ "events.deny_missing": "Knoten nicht gefunden",
+ "events.export_group": "Gruppe exportieren (.pgg)",
+ "events.import_group": "Gruppe importieren (.pgg)",
+ "events.export_pick": "Wählen Sie zuerst eine Gruppe in der Liste oder auf dem Feld",
+ "events.import_bad": "Das ist keine Gruppendatei oder sie ist beschädigt",
+ "events.group_filter": "PNGStreamer-Gruppe (*.pgg)"
 }

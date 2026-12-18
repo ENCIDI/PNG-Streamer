@@ -960,5 +960,18 @@
  "widgets.pool": "Immagine casuale",
  "widgets.pool_none": "scegli…",
  "widgets.pool_count": "{n} scelte",
- "prop.marker": "Marcatore"
+ "prop.marker": "Marcatore",
+ "events.deny_self": "Un nodo non può essere collegato a se stesso",
+ "events.deny_type": "I tipi non corrispondono: questo filo non va qui",
+ "events.deny_exec": "Ordine di esecuzione e dati non possono essere collegati",
+ "events.deny_cycle": "I dati girerebbero in tondo: il filo chiude un anello",
+ "events.deny_side": "Un'uscita si collega solo a un ingresso",
+ "events.deny_unknown": "Questo nodo non è disponibile: manca il plugin",
+ "events.deny_port": "Il nodo non ha questa porta",
+ "events.deny_missing": "Nodo non trovato",
+ "events.export_group": "Esporta il gruppo (.pgg)",
+ "events.import_group": "Importa un gruppo (.pgg)",
+ "events.export_pick": "Prima scegli un gruppo nell'elenco o sulla lavagna",
+ "events.import_bad": "Non è un file di gruppo o è danneggiato",
+ "events.group_filter": "Gruppo PNGStreamer (*.pgg)"
 }

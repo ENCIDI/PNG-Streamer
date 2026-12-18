@@ -960,5 +960,18 @@
  "widgets.pool": "무작위 이미지",
  "widgets.pool_none": "선택…",
  "widgets.pool_count": "{n}개 선택",
- "prop.marker": "마커"
+ "prop.marker": "마커",
+ "events.deny_self": "노드를 자기 자신에게 연결할 수 없습니다",
+ "events.deny_type": "형식이 맞지 않아 여기에 연결할 수 없습니다",
+ "events.deny_exec": "실행 순서와 데이터는 연결할 수 없습니다",
+ "events.deny_cycle": "데이터가 순환하게 되어 연결할 수 없습니다",
+ "events.deny_side": "출력은 입력에만 연결됩니다",
+ "events.deny_unknown": "이 노드는 플러그인이 없어 사용할 수 없습니다",
+ "events.deny_port": "해당 포트가 없습니다",
+ "events.deny_missing": "노드를 찾을 수 없습니다",
+ "events.export_group": "그룹 내보내기 (.pgg)",
+ "events.import_group": "그룹 가져오기 (.pgg)",
+ "events.export_pick": "먼저 목록이나 보드에서 그룹을 선택하세요",
+ "events.import_bad": "그룹 파일이 아니거나 손상되었습니다",
+ "events.group_filter": "PNGStreamer 그룹 (*.pgg)"
 }

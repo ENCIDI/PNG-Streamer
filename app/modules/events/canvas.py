@@ -158,6 +158,49 @@ def active(doc: Dict[str, Any], node: Dict[str, Any]) -> bool:
     return all(g["enabled"] for g in holding)
 
 
+def _reaches(doc: Dict[str, Any], start: str, goal: str) -> bool:
+    """Whether data wires lead from one node to another (exec wires may loop, data wires may not)."""
+    follows: Dict[str, List[str]] = collections.defaultdict(list)
+    by_id = {n["id"]: n for n in doc["nodes"]}
+    for link in doc["links"]:
+        source = by_id.get(link["from"][0])
+        kind = nodes.TYPES.get(source["type"]) if source else None
+        if kind is not None and kind.port_type("out", link["from"][1]) not in (None, "exec"):
+            follows[link["from"][0]].append(link["to"][0])
+    seen, stack = set(), [start]
+    while stack:
+        current = stack.pop()
+        if current == goal:
+            return True
+        if current not in seen:
+            seen.add(current)
+            stack.extend(follows[current])
+    return False
+
+
+def connect_error(doc: Dict[str, Any], out_node: str, out_port: str, in_node: str, in_port: str) -> Optional[str]:
+    """Why a wire may not be drawn (None when it may): the one rule book for the editor, paste and the checks."""
+    by_id = {n["id"]: n for n in doc["nodes"]}
+    a, b = by_id.get(out_node), by_id.get(in_node)
+    if a is None or b is None:
+        return "missing"
+    if a["id"] == b["id"]:
+        return "self"
+    if nodes.TYPES.get(a["type"]) is None or nodes.TYPES.get(b["type"]) is None:
+        return "unknown"
+    out_type = next((t for n, t in nodes.ports_for(a)[1] if n == out_port), None)
+    in_type = next((t for n, t in nodes.ports_for(b)[0] if n == in_port), None)
+    if out_type is None or in_type is None:
+        return "port"
+    if (out_type == "exec") != (in_type == "exec"):
+        return "exec"
+    if not nodes.compatible(out_type, in_type):
+        return "type"
+    if out_type != "exec" and _reaches(doc, in_node, out_node):
+        return "cycle"
+    return None
+
+
 def problems(doc: Dict[str, Any]) -> Dict[str, List[str]]:
     """node id -> what is wrong with it (shown on the board)."""
     found: Dict[str, List[str]] = collections.defaultdict(list)
@@ -172,6 +215,8 @@ def problems(doc: Dict[str, Any]) -> Dict[str, List[str]]:
             out_type, in_type = ta.port_type("out", link["from"][1]), tb.port_type("in", link["to"][1])
             if out_type is None or in_type is None or not nodes.compatible(out_type, in_type):
                 found[b["id"]].append("wire")
+            elif out_type != "exec" and a["id"] != b["id"] and _reaches(doc, b["id"], a["id"]):
+                found[b["id"]].append("cycle")
     return dict(found)
 
 

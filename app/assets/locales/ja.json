@@ -960,5 +960,18 @@
  "widgets.pool": "ランダム画像",
  "widgets.pool_none": "選択…",
  "widgets.pool_count": "{n} 個選択",
- "prop.marker": "マーカー"
+ "prop.marker": "マーカー",
+ "events.deny_self": "ノードを自分自身につなぐことはできません",
+ "events.deny_type": "型が合わないため、ここにはつなげません",
+ "events.deny_exec": "実行順序とデータは接続できません",
+ "events.deny_cycle": "データが循環してしまうため、つなげません",
+ "events.deny_side": "出力は入力にのみつなげます",
+ "events.deny_unknown": "このノードは使えません。プラグインがありません",
+ "events.deny_port": "そのポートはありません",
+ "events.deny_missing": "ノードが見つかりません",
+ "events.export_group": "グループを書き出す (.pgg)",
+ "events.import_group": "グループを読み込む (.pgg)",
+ "events.export_pick": "先にリストまたはボード上でグループを選んでください",
+ "events.import_bad": "グループのファイルではないか、壊れています",
+ "events.group_filter": "PNGStreamer グループ (*.pgg)"
 }

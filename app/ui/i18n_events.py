@@ -249,6 +249,19 @@ RU = {
     "keycap.clear": "Убрать все клавиши",
     "keycap.empty": "Клавиши не выбраны (будут все буквы)",
     "events.insert_field": "Вставить поле…",
+    "events.deny_self": "Нельзя соединить ноду с самой собой",
+    "events.deny_type": "Типы не совпадают: этот провод сюда не подходит",
+    "events.deny_exec": "Порядок действий и данные соединять нельзя",
+    "events.deny_cycle": "Данные пошли бы по кругу: провод замыкает цикл",
+    "events.deny_side": "Выход соединяется только со входом",
+    "events.deny_unknown": "Эта нода недоступна: нужный плагин не установлен",
+    "events.deny_port": "У ноды нет такого порта",
+    "events.deny_missing": "Нода не найдена",
+    "events.export_group": "Экспортировать группу (.pgg)",
+    "events.import_group": "Импортировать группу (.pgg)",
+    "events.export_pick": "Сначала выберите группу в списке или на поле",
+    "events.import_bad": "Это не файл группы или он повреждён",
+    "events.group_filter": "Группа PNGStreamer (*.pgg)",
 }
 
 EN = {
@@ -547,6 +560,19 @@ EN = {
     "keycap.clear": "Remove all keys",
     "keycap.empty": "No keys chosen (all letters will be used)",
     "events.insert_field": "Insert a field…",
+    "events.deny_self": "A node cannot be wired to itself",
+    "events.deny_type": "The types do not match: this wire does not fit here",
+    "events.deny_exec": "Run order and data cannot be wired together",
+    "events.deny_cycle": "The data would go in a circle: this wire closes a loop",
+    "events.deny_side": "An output connects only to an input",
+    "events.deny_unknown": "This node is unavailable: its plugin is not installed",
+    "events.deny_port": "The node has no such port",
+    "events.deny_missing": "The node was not found",
+    "events.export_group": "Export the group (.pgg)",
+    "events.import_group": "Import a group (.pgg)",
+    "events.export_pick": "First pick a group in the list or on the board",
+    "events.import_bad": "This is not a group file, or it is damaged",
+    "events.group_filter": "PNGStreamer group (*.pgg)",
 }
 
 

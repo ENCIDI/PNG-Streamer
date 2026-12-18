@@ -960,5 +960,18 @@
  "widgets.pool": "Losowy obraz",
  "widgets.pool_none": "wybierz…",
  "widgets.pool_count": "wybrano: {n}",
- "prop.marker": "Znacznik"
+ "prop.marker": "Znacznik",
+ "events.deny_self": "Węzła nie można połączyć z samym sobą",
+ "events.deny_type": "Typy nie pasują: ten przewód tu nie pasuje",
+ "events.deny_exec": "Kolejności działań i danych nie można łączyć",
+ "events.deny_cycle": "Dane krążyłyby w kółko: przewód zamyka pętlę",
+ "events.deny_side": "Wyjście łączy się tylko z wejściem",
+ "events.deny_unknown": "Ten węzeł jest niedostępny: brak wtyczki",
+ "events.deny_port": "Węzeł nie ma takiego portu",
+ "events.deny_missing": "Nie znaleziono węzła",
+ "events.export_group": "Eksportuj grupę (.pgg)",
+ "events.import_group": "Importuj grupę (.pgg)",
+ "events.export_pick": "Najpierw wybierz grupę z listy lub na planszy",
+ "events.import_bad": "To nie jest plik grupy lub jest uszkodzony",
+ "events.group_filter": "Grupa PNGStreamer (*.pgg)"
 }

@@ -960,5 +960,18 @@
  "widgets.pool": "Imagen aleatoria",
  "widgets.pool_none": "elegir…",
  "widgets.pool_count": "{n} elegidas",
- "prop.marker": "Marca"
+ "prop.marker": "Marca",
+ "events.deny_self": "Un nodo no puede conectarse consigo mismo",
+ "events.deny_type": "Los tipos no coinciden: este cable no encaja aquí",
+ "events.deny_exec": "El orden de ejecución y los datos no se pueden conectar",
+ "events.deny_cycle": "Los datos darían vueltas: este cable cierra un bucle",
+ "events.deny_side": "Una salida solo se conecta a una entrada",
+ "events.deny_unknown": "Este nodo no está disponible: falta su plugin",
+ "events.deny_port": "El nodo no tiene ese puerto",
+ "events.deny_missing": "No se encontró el nodo",
+ "events.export_group": "Exportar el grupo (.pgg)",
+ "events.import_group": "Importar un grupo (.pgg)",
+ "events.export_pick": "Primero elija un grupo en la lista o en el tablero",
+ "events.import_bad": "No es un archivo de grupo o está dañado",
+ "events.group_filter": "Grupo de PNGStreamer (*.pgg)"
 }

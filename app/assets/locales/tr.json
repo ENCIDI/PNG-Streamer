@@ -960,5 +960,18 @@
  "widgets.pool": "Rastgele görsel",
  "widgets.pool_none": "seç…",
  "widgets.pool_count": "{n} seçili",
- "prop.marker": "İşaret"
+ "prop.marker": "İşaret",
+ "events.deny_self": "Bir düğüm kendine bağlanamaz",
+ "events.deny_type": "Türler uyuşmuyor: bu tel buraya uymaz",
+ "events.deny_exec": "Çalışma sırası ve veri bağlanamaz",
+ "events.deny_cycle": "Veri daire çizerdi: tel bir döngüyü kapatır",
+ "events.deny_side": "Çıkış yalnızca girişe bağlanır",
+ "events.deny_unknown": "Bu düğüm kullanılamıyor: eklentisi yok",
+ "events.deny_port": "Düğümde böyle bir bağlantı noktası yok",
+ "events.deny_missing": "Düğüm bulunamadı",
+ "events.export_group": "Grubu dışa aktar (.pgg)",
+ "events.import_group": "Grubu içe aktar (.pgg)",
+ "events.export_pick": "Önce listeden veya panodan bir grup seçin",
+ "events.import_bad": "Bu bir grup dosyası değil ya da bozuk",
+ "events.group_filter": "PNGStreamer grubu (*.pgg)"
 }

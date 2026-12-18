@@ -8,15 +8,16 @@ import copy
 import json
 import secrets
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QMimeData, QPointF, QRectF, Qt, QTimer, Signal, QObject
-from PySide6.QtGui import QAction, QBrush, QColor, QDrag, QFont, QFontMetricsF, QKeySequence, QPainter, QPainterPath, \
+from PySide6.QtGui import QAction, QBrush, QColor, QCursor, QDrag, QFont, QFontMetricsF, QKeySequence, QPainter, QPainterPath, \
     QPen, QPolygonF
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QDoubleSpinBox, QFormLayout, QFrame, QGraphicsItem, QGraphicsObject,
+    QAbstractItemView, QCheckBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGraphicsItem, QGraphicsObject,
     QGraphicsPathItem, QGraphicsScene, QGraphicsView, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSplitter, QTreeWidget, QTreeWidgetItem,
+    QListWidgetItem, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSplitter, QToolTip, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
 
@@ -198,14 +199,9 @@ class BoardModel(QObject):
         return node_id
 
     def connect_ports(self, out_node: str, out_port: str, in_node: str, in_port: str) -> bool:
-        a, b = self.node(out_node), self.node(in_node)
-        if a is None or b is None or a["id"] == b["id"]:
+        if canvas.connect_error(self.doc, out_node, out_port, in_node, in_port):
             return False
-        ta, tb = nodes.TYPES.get(a["type"]), nodes.TYPES.get(b["type"])
-        out_type = ta.port_type("out", out_port) if ta else None
-        in_type = tb.port_type("in", in_port) if tb else None
-        if out_type is None or in_type is None or not nodes.compatible(out_type, in_type):
-            return False
+        in_type = next(t for n, t in nodes.ports_for(self.node(in_node))[0] if n == in_port)
 
         def change(doc):
             if in_type != "exec":
@@ -238,6 +234,55 @@ class BoardModel(QObject):
         links = [copy.deepcopy(l) for l in self.doc["links"] if l["from"][0] in ids and l["to"][0] in ids]
         return json.dumps({"pngstreamer-events": 1, "nodes": chosen, "links": links})
 
+    def export_group(self, group_id: str) -> Optional[str]:
+        """A group with everything inside its frame, ready to be saved as a file and brought into any board."""
+        group = self.item("groups", group_id)
+        if group is None:
+            return None
+        x, y, w, h = group["rect"]
+        inside = [copy.deepcopy(n) for n in self.doc["nodes"] if x <= n["x"] <= x + w and y <= n["y"] <= y + h]
+        ids = {n["id"] for n in inside}
+        links = [copy.deepcopy(l) for l in self.doc["links"] if l["from"][0] in ids and l["to"][0] in ids]
+        for node in inside:
+            node["x"], node["y"] = node["x"] - x, node["y"] - y
+        frame = {k: group[k] for k in ("title", "color", "fill", "border", "radius")}
+        return json.dumps({"pngstreamer-events-group": 1, "group": {**frame, "size": [w, h]}, "nodes": inside,
+                           "links": links}, ensure_ascii=False, indent=1)
+
+    def import_group(self, text: str, offset: QPointF) -> Optional[str]:
+        """Brings a saved group in: new ids for everything, wires kept when they are still allowed."""
+        try:
+            data = json.loads(text)
+            frame = data["group"]
+            width, height = (float(v) for v in frame["size"])
+            raw_nodes = [n for n in data.get("nodes") or [] if isinstance(n, dict) and n.get("id") and n.get("type")]
+        except (ValueError, KeyError, TypeError):
+            return None
+        if not isinstance(data, dict) or "pngstreamer-events-group" not in data:
+            return None
+        mapping = {n["id"]: new_id("n") for n in raw_nodes}
+        group_id = new_id("g")
+
+        def change(doc):
+            for raw in raw_nodes:
+                doc["nodes"].append({**raw, "id": mapping[raw["id"]], "x": round(raw.get("x", 0) + offset.x()),
+                                     "y": round(raw.get("y", 0) + offset.y())})
+            doc["groups"].append({"id": group_id, "rect": [offset.x(), offset.y(), max(120.0, width), max(60.0, height)],
+                                  "title": str(frame.get("title") or ""), "color": str(frame.get("color") or "#5AC8FA"),
+                                  "enabled": True, "fill": int(frame.get("fill", 8)), "border": int(frame.get("border", 1)),
+                                  "radius": int(frame.get("radius", 12))})
+            for raw in data.get("links") or []:
+                try:
+                    link = {"from": [mapping[raw["from"][0]], raw["from"][1]], "to": [mapping[raw["to"][0]], raw["to"][1]]}
+                except (KeyError, TypeError, IndexError):
+                    continue
+                rest = {"links": doc["links"], "nodes": doc["nodes"]}
+                if not canvas.connect_error(rest, *link["from"], *link["to"]):
+                    doc["links"].append(link)
+
+        self.edit(change)
+        return group_id
+
     def paste_text(self, text: str, offset: QPointF) -> List[str]:
         try:
             data = json.loads(text)
@@ -263,6 +308,11 @@ class BoardModel(QObject):
                                              "to": [mapping[raw["to"][0]], raw["to"][1]]})
                 except (KeyError, TypeError, IndexError):
                     continue
+            fresh = set(mapping.values())
+            for link in [l for l in doc["links"] if l["from"][0] in fresh and l["to"][0] in fresh]:
+                rest = {"links": [m for m in doc["links"] if m is not link], "nodes": doc["nodes"]}
+                if canvas.connect_error(rest, *link["from"], *link["to"]):
+                    doc["links"].remove(link)
 
         self.edit(change)
         return list(mapping.values())
@@ -290,7 +340,8 @@ class NodeItem(QGraphicsObject):
         self.height = HEAD_H + rows * ROW_H + (6 + 14 * (self.summary.count("\n") + 1) if self.summary else 6)
         self.problem = board.problems.get(node["id"])
         if self.problem:
-            self.setToolTip(i18n.t("events.unknown") if "unknown" in self.problem else i18n.t("events.bad_wire"))
+            self.setToolTip(i18n.t("events.unknown") if "unknown" in self.problem else
+                            i18n.t("events.deny_cycle") if "cycle" in self.problem else i18n.t("events.bad_wire"))
 
     def boundingRect(self) -> QRectF:
         return QRectF(-PORT_R - 2, -2, NODE_W + 2 * PORT_R + 4, self.height + 4)
@@ -340,7 +391,7 @@ class NodeItem(QGraphicsObject):
         for side, ports in (("in", self.inputs), ("out", self.outputs)):
             for name, kind in ports:
                 pos = self.port_pos(side, name)
-                self._paint_port(p, pos, kind)
+                self._paint_port(p, pos, kind, name, side)
                 label = nodes.port_label(self.node, name) or i18n.t(PORT_NAMES.get((self.node["type"], name), f"port.{name}"))
                 if name == "exec" and side == "in":
                     continue
@@ -359,8 +410,10 @@ class NodeItem(QGraphicsObject):
                 p.drawText(text_box, Qt.AlignVCenter | Qt.AlignLeft,
                            QFontMetricsF(p.font()).elidedText(line, Qt.ElideRight, text_box.width()))
 
-    def _paint_port(self, p: QPainter, pos: QPointF, kind: str) -> None:
+    def _paint_port(self, p: QPainter, pos: QPointF, kind: str, name: str = "", side: str = "") -> None:
         color = theme.color(TYPE_COLORS.get(kind, theme.MUTED))
+        if name and self.board.wire_reason(self, side, name):
+            color.setAlphaF(0.22)
         p.setPen(QPen(color, 1.4))
         p.setBrush(theme.color(theme.SURFACE))
         if kind == "exec":
@@ -618,6 +671,7 @@ class BoardView(QGraphicsView):
         self.wires: List[WireItem] = []
         self.problems: Dict[str, List[str]] = {}
         self._wire: Optional[Tuple[NodeItem, Tuple[str, str, str], QGraphicsPathItem]] = None
+        self._reasons: Dict[Tuple[str, str, str], Optional[str]] = {}
         self._pan: Optional[QPointF] = None
         self._space = False
         self._moved = False
@@ -729,6 +783,24 @@ class BoardView(QGraphicsView):
         path.setZValue(10)
         self.scene_.addItem(path)
         self._wire = (item, hit, path)
+        self._reasons = {}
+        self.scene_.update()
+
+    def wire_reason(self, item: "NodeItem", side: str, name: str) -> Optional[str]:
+        """While a wire is dragged: why this port cannot take it (None when it can or nothing is dragged)."""
+        if self._wire is None:
+            return None
+        start, hit, _ = self._wire
+        if side == hit[0]:
+            return "side"
+        key = (item.node["id"], side, name)
+        if key not in self._reasons:
+            if hit[0] == "out":
+                reason = canvas.connect_error(self.model.doc, start.node["id"], hit[1], item.node["id"], name)
+            else:
+                reason = canvas.connect_error(self.model.doc, item.node["id"], name, start.node["id"], hit[1])
+            self._reasons[key] = reason
+        return self._reasons[key]
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MiddleButton or (event.button() == Qt.LeftButton and self._space):
@@ -750,8 +822,22 @@ class BoardView(QGraphicsView):
             start = item.mapToScene(item.port_pos(hit[0], hit[1]))
             end = self.mapToScene(event.position().toPoint())
             path.setPath(bezier(start, end) if hit[0] == "out" else bezier(end, start))
+            self._explain(end, hit)
             return
         super().mouseMoveEvent(event)
+
+    def _explain(self, point: QPointF, hit: Tuple[str, str, str]) -> None:
+        for other in self.node_items.values():
+            target = other.port_at(other.mapFromScene(point))
+            if target is None or target[0] == hit[0]:
+                continue
+            reason = self.wire_reason(other, target[0], target[1])
+            if reason:
+                QToolTip.showText(QCursor.pos(), i18n.t(f"events.deny_{reason}"), self)
+                self.setCursor(Qt.ForbiddenCursor)
+                return
+        QToolTip.hideText()
+        self.setCursor(Qt.ArrowCursor)
 
     def mouseReleaseEvent(self, event) -> None:
         if self._pan is not None:
@@ -761,6 +847,10 @@ class BoardView(QGraphicsView):
         if self._wire is not None:
             item, hit, path = self._wire
             self._wire = None
+            self._reasons = {}
+            QToolTip.hideText()
+            self.setCursor(Qt.ArrowCursor)
+            self.scene_.update()
             self.scene_.removeItem(path)
             point = self.mapToScene(event.position().toPoint())
             for other in self.node_items.values():
@@ -1552,6 +1642,8 @@ class EventsEditor(QWidget):
         bar_layout.setContentsMargins(8, 3, 8, 3)
         bar_layout.setSpacing(4)
         for icon, tip, slot in (("grid", "events.add_group", self.board.group_selection),
+                                ("upload", "events.import_group", self._import_group),
+                                ("download", "events.export_group", self._export_group),
                                 ("edit", "events.add_note",
                                  lambda: self.board.add_note(self.board.mapToScene(self.board.viewport().rect().center()))),
                                 ("move", "events.fit", self.board.fit),
@@ -1646,6 +1738,38 @@ class EventsEditor(QWidget):
             self.board.insert_template(kind.split(":", 1)[1], point)
         else:
             self.board._add_at(kind, point)
+
+    def _chosen_group(self) -> Optional[str]:
+        for kind, item_id in self.model.selected:
+            if kind == "group":
+                return item_id
+        item = self.groups.currentItem()
+        return item.data(Qt.UserRole) if item is not None else None
+
+    def _export_group(self) -> None:
+        group_id = self._chosen_group()
+        text = self.model.export_group(group_id) if group_id else None
+        if text is None:
+            QToolTip.showText(QCursor.pos(), i18n.t("events.export_pick"), self)
+            return
+        title = self.model.item("groups", group_id)["title"] or "group"
+        path, _ = QFileDialog.getSaveFileName(self.window(), i18n.t("events.export_group"), f"{title}.pgg",
+                                              i18n.t("events.group_filter"))
+        if path:
+            Path(path).write_text(text, encoding="utf-8")
+
+    def _import_group(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self.window(), i18n.t("events.import_group"), "",
+                                              i18n.t("events.group_filter"))
+        if not path:
+            return
+        try:
+            text = Path(path).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            text = ""
+        point = self.board.mapToScene(self.board.viewport().rect().center())
+        if self.model.import_group(text, point) is None:
+            QToolTip.showText(QCursor.pos(), i18n.t("events.import_bad"), self)
 
     def _fill_groups(self) -> None:
         self.groups.blockSignals(True)

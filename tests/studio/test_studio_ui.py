@@ -1106,3 +1106,26 @@ def i18n_events_name(name):
     from app.ui import i18n
 
     return i18n.t(f"lesson.{name}_name")
+
+
+def test_group_exports_and_imports_with_its_nodes(application, qt_app):
+    from PySide6.QtCore import QPointF
+
+    from app.modules.events import canvas
+    from app.ui.studio.events_editor import BoardModel
+
+    model = BoardModel()
+    model.doc = canvas.normalize({"nodes": [
+        {"id": "a", "type": "trigger.key", "x": 120, "y": 120}, {"id": "b", "type": "flow.if", "x": 400, "y": 140},
+        {"id": "out", "type": "action.log", "x": 900, "y": 900}],
+        "links": [{"from": ["a", "exec"], "to": ["b", "exec"]}, {"from": ["b", "yes"], "to": ["out", "exec"]}],
+        "groups": [{"id": "g", "rect": [100, 100, 500, 300], "title": "Mine"}]})
+    text = model.export_group("g")
+    assert text is not None and model.export_group("nope") is None
+    assert model.import_group("not json", QPointF(0, 0)) is None and model.import_group("{}", QPointF(0, 0)) is None
+    before = len(model.doc["nodes"])
+    new_id = model.import_group(text, QPointF(2000, 50))
+    added = model.doc["nodes"][before:]
+    assert len(added) == 2 and {n["type"] for n in added} == {"trigger.key", "flow.if"} and all(n["x"] >= 2000 for n in added)
+    assert len(model.doc["links"]) == 3 and model.item("groups", new_id)["title"] == "Mine"
+    assert not {n["id"] for n in added} & {"a", "b"}

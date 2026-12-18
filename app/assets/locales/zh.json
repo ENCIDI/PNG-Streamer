@@ -960,5 +960,18 @@
  "widgets.pool": "随机图像",
  "widgets.pool_none": "选择…",
  "widgets.pool_count": "已选 {n} 张",
- "prop.marker": "标记"
+ "prop.marker": "标记",
+ "events.deny_self": "节点不能连接到自身",
+ "events.deny_type": "类型不匹配，无法连接到这里",
+ "events.deny_exec": "执行顺序与数据不能相连",
+ "events.deny_cycle": "数据会形成环路，无法连接",
+ "events.deny_side": "输出只能连接到输入",
+ "events.deny_unknown": "此节点不可用：缺少插件",
+ "events.deny_port": "节点没有该端口",
+ "events.deny_missing": "未找到节点",
+ "events.export_group": "导出分组 (.pgg)",
+ "events.import_group": "导入分组 (.pgg)",
+ "events.export_pick": "请先在列表或画布上选择一个分组",
+ "events.import_bad": "不是分组文件，或文件已损坏",
+ "events.group_filter": "PNGStreamer 分组 (*.pgg)"
 }
