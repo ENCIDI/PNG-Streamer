@@ -77,7 +77,10 @@ def ports_for(node: Dict[str, Any]) -> Tuple[List[Port], List[Port]]:
         count = max(2, min(MAX_OUTS, int(props.get("outputs") or 2)))
     if count is not None:
         outputs = [p for p in outputs if not (p[0].startswith("out") and p[0][3:].isdigit() and int(p[0][3:]) > count)]
-    return list(kind.inputs), outputs
+    inputs = list(kind.inputs)
+    if node["type"] == "action.avatar" and props.get("mode") != "set":
+        inputs = [p for p in inputs if p[0] != "value"]
+    return inputs, outputs
 
 
 def port_label(node: Dict[str, Any], name: str) -> Optional[str]:
@@ -236,7 +239,7 @@ trigger("trigger.custom", (), [("exec", "exec"), ("data", "any")], [_prop("name"
 trigger("trigger.timer", ("timer",), [("exec", "exec")],
         [_prop("seconds", "number", 60), _prop("jitter", "number", 0)])
 trigger("trigger.mic", ("mic",), [("exec", "exec"), ("level", "number")],
-        [_prop("slot", "number", 1), _prop("when", "choice", "start", choices=("start", "end", "loud", "silence")),
+        [_prop("slot", "slot", 1), _prop("when", "choice", "start", choices=("start", "end", "loud", "silence")),
          _prop("level", "number", 25), _prop("seconds", "number", 10)])
 trigger("trigger.app", ("app.start", "profile.changed"), [("exec", "exec")],
         [_prop("when", "choice", "start", choices=("start", "profile"))], _profile_match)
@@ -700,7 +703,7 @@ def action_modes(kind: str, selector: str, handlers: Dict[str, str], inputs: Lis
                       props=[_prop(selector, "choice", first, choices=tuple(handlers))] + props, run=run))
 
 
-SLOT = _prop("slot", "number", 1, low=1, high=8)
+SLOT = _prop("slot", "slot", 1)
 action_modes("action.avatar", "mode", {"fire": "avatar.fire", "set": "avatar.set", "sequence": "avatar.sequence"},
              [("value", "number")],
              [SLOT, _prop("param", "param", "", when={"mode": ("fire", "set")}),

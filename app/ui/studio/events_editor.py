@@ -55,10 +55,40 @@ def node_title(kind: str) -> str:
         else (nodes.TYPES[kind].title if kind in nodes.TYPES else kind)
 
 
+def slot_label(slot_id: Any) -> str:
+    """"Name · image profile" of an avatar slot, for pickers and node bodies."""
+    slot = slots.get(slot_id)
+    if slot is None:
+        return i18n.t("events.avatar_missing")
+    profile = sm.get_profile_by_id(slot["image-profile"]) or {}
+    name = slot.get("name") or i18n.t("events.avatar_n", n=slot["id"])
+    return f"{name} · {profile['name']}" if profile.get("name") else name
+
+
+def _profile_name(kind: str, key: Any) -> str:
+    profiles = sm.list_sound_profiles() if kind == "sound" else sm.list_profiles()
+    found = next((p for p in profiles if str(p.get("id")) == str(key)), None)
+    return found["name"] if found else str(key or "") or "?"
+
+
+def _avatar_summary(node: Dict[str, Any]) -> str:
+    props = node["props"]
+    if node["type"] == "action.profile":
+        sound = props.get("kind") == "sound"
+        what = i18n.t("events.set_sound_profile" if sound else "events.set_image_profile")
+        return f"{slot_label(props.get('slot') or 1)}\n{what}: {_profile_name(props.get('kind'), props.get('profile'))}"
+    mode = props.get("mode") or "fire"
+    target = props.get("sequence") if mode == "sequence" else props.get("param")
+    line = f"{i18n.t('events.avatar_' + mode)}: {target or '?'}"
+    return f"{slot_label(props.get('slot') or 1)}\n{line}"
+
+
 def _summary(node: Dict[str, Any]) -> str:
     """The one setting worth seeing on the node itself."""
     props = node["props"]
     known = {p["id"] for p in nodes.TYPES[node["type"]].props}
+    if node["type"] in ("action.avatar", "action.profile"):
+        return _avatar_summary(node)
     if node["type"] == "trigger.key" and props.get("mode") in ("any", "random"):
         return i18n.t(f"choice.{props['mode']}")
     if node["type"] == "data.compare":
@@ -79,9 +109,8 @@ def _summary(node: Dict[str, Any]) -> str:
         return f"{every} / {props['seconds']:g} s" if props.get("seconds") else f"× {every}"
     if node["type"] == "data.variable":
         return f"{props.get('name') or '?'} · {_choice_text(nodes.variable_kind(props))}"
-    if node["type"] in ("action.avatar", "action.profile", "action.speech", "action.widget"):
-        selector = {"action.avatar": "mode", "action.profile": "kind", "action.speech": "do", "action.widget": "do"}[
-            node["type"]]
+    if node["type"] in ("action.speech", "action.widget"):
+        selector = {"action.speech": "do", "action.widget": "do"}[node["type"]]
         return _choice_text(str(props.get(selector) or ""))
     for key in ("command", "reward", "name", "template", "text", "key", "param", "sequence", "seconds", "percent"):
         value = props.get(key)
@@ -256,7 +285,7 @@ class NodeItem(QGraphicsObject):
         self.inputs, self.outputs = inputs, outputs
         self.summary = _summary(node) if self.node_type else i18n.t("events.unknown")
         rows = max(len(inputs), len(outputs))
-        self.height = HEAD_H + rows * ROW_H + (18 if self.summary else 6)
+        self.height = HEAD_H + rows * ROW_H + (6 + 14 * (self.summary.count("\n") + 1) if self.summary else 6)
         self.problem = board.problems.get(node["id"])
         if self.problem:
             self.setToolTip(i18n.t("events.unknown") if "unknown" in self.problem else i18n.t("events.bad_wire"))
@@ -321,9 +350,12 @@ class NodeItem(QGraphicsObject):
         if self.summary:
             p.setPen(theme.color(theme.TEXT))
             p.setFont(theme.font(8))
-            text_box = QRectF(10, self.height - 20, NODE_W - 20, 16)
-            p.drawText(text_box, Qt.AlignVCenter | Qt.AlignLeft,
-                       QFontMetricsF(p.font()).elidedText(self.summary, Qt.ElideRight, text_box.width()))
+            lines = self.summary.split("\n")
+            for index, line in enumerate(lines):
+                text_box = QRectF(10, self.height - 4 - 14 * (len(lines) - index), NODE_W - 20, 14)
+                p.setPen(theme.color(theme.MUTED if index == 0 and len(lines) > 1 else theme.TEXT))
+                p.drawText(text_box, Qt.AlignVCenter | Qt.AlignLeft,
+                           QFontMetricsF(p.font()).elidedText(line, Qt.ElideRight, text_box.width()))
 
     def _paint_port(self, p: QPainter, pos: QPointF, kind: str) -> None:
         color = theme.color(TYPE_COLORS.get(kind, theme.MUTED))
@@ -939,7 +971,52 @@ def _template_raid():
              {"from": ["s", "text"], "to": ["m", "text"]}])
 
 
-TEMPLATES = {"tomato": _template_tomato, "key": _template_key, "subs": _template_subs, "raid": _template_raid}
+def _words(ru: str, en: str) -> str:
+    return ru if i18n.get_language() == "ru" else en
+
+
+def _template_sub_thanks():
+    return ([{"id": "t", "type": "trigger.sub", "x": 0, "y": 0, "props": {"minimum": 0}},
+             {"id": "s", "type": "data.text", "x": 260, "y": 130,
+              "props": {"template": _words("{a}, спасибо за подписку!", "{a}, thanks for subscribing!")}},
+             {"id": "m", "type": "action.chat", "x": 520, "y": 0, "props": {"text": ""}}],
+            [{"from": ["t", "exec"], "to": ["m", "exec"]}, {"from": ["t", "name"], "to": ["s", "a"]},
+             {"from": ["s", "text"], "to": ["m", "text"]}])
+
+
+def _template_chat_voice():
+    return ([{"id": "t", "type": "trigger.chat_message", "x": 0, "y": 0, "props": {"who": "all", "contains": ""}},
+             {"id": "s", "type": "data.text", "x": 260, "y": 150, "props": {"template": "{a}: {b}"}},
+             {"id": "v", "type": "action.speech", "x": 520, "y": 0, "props": {"do": "say", "text": "", "voice": ""}}],
+            [{"from": ["t", "exec"], "to": ["v", "exec"]}, {"from": ["t", "name"], "to": ["s", "a"]},
+             {"from": ["t", "text"], "to": ["s", "b"]}, {"from": ["s", "text"], "to": ["v", "text"]}])
+
+
+def _template_followers():
+    return ([{"id": "t", "type": "trigger.follow", "x": 0, "y": 0, "props": {}},
+             {"id": "n", "type": "data.variable", "x": 260, "y": 0,
+              "props": {"type": "number", "name": "followers", "op": "add", "value": 1, "scope": "global"}},
+             {"id": "r", "type": "data.variable", "x": 260, "y": 130,
+              "props": {"type": "number", "name": "followers", "scope": "global"}},
+             {"id": "s", "type": "data.text", "x": 520, "y": 130,
+              "props": {"template": _words("Новый подписчик №{a}!", "New follower no. {a}!")}},
+             {"id": "m", "type": "action.chat", "x": 780, "y": 0, "props": {"text": ""}}],
+            [{"from": ["t", "exec"], "to": ["n", "exec"]}, {"from": ["n", "exec"], "to": ["m", "exec"]},
+             {"from": ["r", "value"], "to": ["s", "a"]}, {"from": ["s", "text"], "to": ["m", "text"]}])
+
+
+def _template_donation():
+    return ([{"id": "t", "type": "trigger.donation", "x": 0, "y": 0, "props": {"minimum": 0}},
+             {"id": "s", "type": "data.text", "x": 260, "y": 170, "props": {"template": "{a}: {b} {c}"}},
+             {"id": "w", "type": "action.widget", "x": 520, "y": 0, "props": {"do": "show", "widget": ""}}],
+            [{"from": ["t", "exec"], "to": ["w", "exec"]}, {"from": ["t", "name"], "to": ["s", "a"]},
+             {"from": ["t", "amount"], "to": ["s", "b"]}, {"from": ["t", "currency"], "to": ["s", "c"]},
+             {"from": ["s", "text"], "to": ["w", "text"]}])
+
+
+TEMPLATES = {"tomato": _template_tomato, "key": _template_key, "subs": _template_subs, "raid": _template_raid,
+             "sub_thanks": _template_sub_thanks, "chat_voice": _template_chat_voice,
+             "followers": _template_followers, "donation": _template_donation}
 
 
 class Library(QTreeWidget):
@@ -1255,6 +1332,11 @@ class Inspector(QWidget):
             combo = Combo()
             choices = (prop.get("by_type") or {}).get(node["props"].get("type")) or prop.get("choices") or ()
             combo.set_items([(_choice_text(c), c) for c in choices], value)
+            combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData()))
+            return combo
+        if kind == "slot":
+            combo = Combo()
+            combo.set_items([(slot_label(s["id"]), s["id"]) for s in slots.list_slots()], int(value or 1))
             combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData()))
             return combo
         if kind == "widget":

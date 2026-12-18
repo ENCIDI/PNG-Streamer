@@ -42,33 +42,33 @@ class ActionRegistry:
 actions = ActionRegistry()
 
 
-def _avatar_fire(props: Dict[str, Any], event: Optional[Dict[str, Any]]) -> bool:
-    from app.modules.studio_bridge import service
+def _avatar(props: Dict[str, Any]):
+    from app.modules.studio_bridge import service_for
 
-    return service.fire(str(props.get("param", "")))
+    return service_for(props.get("slot") or 1)
+
+
+def _avatar_fire(props: Dict[str, Any], event: Optional[Dict[str, Any]]) -> bool:
+    return _avatar(props).fire(str(props.get("param", "")))
 
 
 def _avatar_set(props: Dict[str, Any], event: Optional[Dict[str, Any]]) -> bool:
-    from app.modules.studio_bridge import service
-
-    return service.set_param(str(props.get("param", "")), props.get("value"))
+    return _avatar(props).set_param(str(props.get("param", "")), props.get("value"))
 
 
 def _avatar_sequence(props: Dict[str, Any], event: Optional[Dict[str, Any]]) -> bool:
-    from app.modules.studio_bridge import service
-
-    return service.play_sequence(str(props.get("sequence", "")))
+    return _avatar(props).play_sequence(str(props.get("sequence", "")))
 
 
 def _profile_image(props: Dict[str, Any], event: Optional[Dict[str, Any]]) -> bool:
-    from app.modules import logic_manager as lm
+    from app.modules import logic_manager as lm, slots
 
     profile = lm.find_image_profile(str(props.get("profile", "")))
-    return profile is not None and lm.activate_image_profile(profile["id"])
+    return profile is not None and slots.set_profiles(props.get("slot") or 1, image=profile["id"])
 
 
 def _profile_sound(props: Dict[str, Any], event: Optional[Dict[str, Any]]) -> bool:
-    from app.modules import logic_manager as lm, storage_manager as sm
+    from app.modules import slots, storage_manager as sm
 
     key = str(props.get("profile", "")).strip()
     profiles = sm.list_sound_profiles()
@@ -76,9 +76,7 @@ def _profile_sound(props: Dict[str, Any], event: Optional[Dict[str, Any]]) -> bo
         (p for p in profiles if str(p.get("name", "")).casefold() == key.casefold()), None)
     if profile is None:
         return False
-    lm.activate_sound_profile(profile["id"])
-    lm.notify_changed()
-    return True
+    return slots.set_profiles(props.get("slot") or 1, sound=profile["id"])
 
 
 def _publish(props: Dict[str, Any], event: Optional[Dict[str, Any]]) -> bool:

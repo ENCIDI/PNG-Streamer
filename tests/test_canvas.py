@@ -590,3 +590,16 @@ def test_event_data_reaches_text_only_through_wires(board):
     engine.handle(say("!hi", "ann"))
     assert _chat_texts(calls) == ["{name} {text}"]
     assert canvas.nodes.fill_template("{name}|{a}", {"a": "ann"}) == "{name}|ann"
+
+
+def test_every_graph_template_is_valid_and_wires_its_data():
+    from app.ui.studio.events_editor import TEMPLATES
+
+    for name, make in TEMPLATES.items():
+        found, links = make()
+        doc = canvas.normalize({"nodes": found, "links": links, "groups": []})
+        assert len(doc["nodes"]) == len(found) and len(doc["links"]) == len(links), name
+        assert all(n["type"] in nodes.TYPES for n in doc["nodes"]), name
+        for n in doc["nodes"]:
+            text = n["props"].get("text")
+            assert not (isinstance(text, str) and "{" in text), name
