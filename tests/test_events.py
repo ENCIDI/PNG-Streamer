@@ -189,7 +189,7 @@ def test_hotkeys_go_through_the_bus(env, monkeypatch):
     monkeypatch.setattr(hotkeys, "SUPPORTED", False)
     manager = hotkeys.HotkeyManager()
     pressed = []
-    manager.triggered.connect(pressed.append)
+    manager.triggered.connect(lambda param, slot: pressed.append(param))
     seen = _collect(bus, ["key.down"])
     hotkeys.publish_hotkey("Ctrl+Shift+1", "wave")
     assert bus.drain()
@@ -203,3 +203,29 @@ def test_hotkeys_go_through_the_bus(env, monkeypatch):
     QCoreApplication.processEvents()
     assert pressed == ["wave"], "a stopped manager no longer listens"
     assert app is not None
+
+
+def test_hotkeys_cover_every_running_avatar(env, monkeypatch):
+    from app.modules import slots
+    from app.ui import hotkeys
+
+    monkeypatch.setattr(slots, "ids", lambda enabled_only=True: [1, 2])
+    monkeypatch.setattr(slots, "image_profile", lambda slot_id=1: {"slot": slot_id})
+    params = {1: [{"id": "wave", "type": "trigger", "hotkey": "F2"}],
+              2: [{"id": "hat", "type": "bool", "hotkey": "F3"}, {"id": "wave", "type": "trigger", "hotkey": "F2"},
+                  {"id": "hold", "type": "bool", "hotkey": "F4", "hotkey_mode": "hold"}]}
+    monkeypatch.setattr("app.modules.studio_bridge.bound_params", lambda profile: params[profile["slot"]])
+    assert hotkeys.collect_bindings() == {"F2": "wave", "F3": "2|hat"}, "the first avatar keeps a shared key"
+    assert hotkeys.decode_binding("2|hat") == (2, "hat") and hotkeys.decode_binding("wave") == (1, "wave")
+    held = hotkeys.collect_held()
+    assert held[1] == {} and list(held[2]) == ["hold"]
+    seen = []
+    from app.modules.events.bus import bus
+
+    bus.subscribe(seen.append, ("key.down",))
+    hotkeys.publish_hotkey("F3", "2|hat")
+    time = __import__("time")
+    deadline = time.time() + 2
+    while not seen and time.time() < deadline:
+        time.sleep(0.01)
+    assert seen[-1]["data"] == {"hotkey": "F3", "param": "hat", "slot": 2}

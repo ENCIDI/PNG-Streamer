@@ -13,7 +13,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QKeySequenceEdit, QLineEdit
 
-from app.modules import logging_manager as logm, logic_manager as lm
+from app.modules import logging_manager as logm, slots
 from app.modules.events.bus import bus
 from app.modules.events.event import make_event
 
@@ -28,34 +28,50 @@ def shortcut_command(param_id: str, port: int) -> str:
     return f"curl -fsS -X POST http://127.0.0.1:{port}/api/param/{param_id}"
 
 
+def encode_binding(slot_id: int, param_id: str) -> Binding:
+    return param_id if slot_id == slots.MAIN else f"{slot_id}|{param_id}"
+
+
+def decode_binding(binding: Binding) -> Tuple[int, str]:
+    head, bar, rest = binding.partition("|")
+    return (int(head), rest) if bar and head.isdigit() else (slots.MAIN, binding)
+
+
 def publish_hotkey(hotkey: str, param: str) -> None:
-    bus.publish(make_event("hotkey", "key.down", data={"hotkey": hotkey, "param": param}))
+    slot_id, param_id = decode_binding(param)
+    data = {"hotkey": hotkey, "param": param_id}
+    if slot_id != slots.MAIN:
+        data["slot"] = slot_id
+    bus.publish(make_event("hotkey", "key.down", data=data))
 
 
-def _active_params() -> List[Dict]:
+def _slot_params() -> List[Tuple[int, Dict]]:
+    """The inputs of every running avatar, each with the slot it belongs to."""
     from app.modules.studio_bridge import bound_params
 
-    return bound_params(lm.get_active_image_profile())
+    return [(slot_id, param) for slot_id in slots.ids() for param in bound_params(slots.image_profile(slot_id))]
 
 
 def collect_bindings() -> Dict[str, Binding]:
-    """Press hotkeys: fire triggers, toggle bools (hold-mode keys are polled instead)."""
+    """Press hotkeys of all avatars: fire triggers, toggle bools (hold-mode keys are polled instead).
+
+    A key used by several avatars goes to the first one."""
     bindings: Dict[str, Binding] = {}
-    for param in _active_params():
+    for slot_id, param in _slot_params():
         hotkey = str(param.get("hotkey") or "").strip()
         if hotkey and hotkey not in bindings and not (param["type"] == "bool" and param.get("hotkey_mode") == "hold"):
-            bindings[hotkey] = param["id"]
+            bindings[hotkey] = encode_binding(slot_id, param["id"])
     return bindings
 
 
-def collect_held() -> Dict[str, int]:
-    """Bools in "hold" mode: param id -> virtual key, polled every frame."""
-    held = {}
-    for param in _active_params():
+def collect_held() -> Dict[int, Dict[str, int]]:
+    """Bools in "hold" mode: slot -> param id -> virtual key, polled every frame."""
+    held: Dict[int, Dict[str, int]] = {slot_id: {} for slot_id in slots.ids()}
+    for slot_id, param in _slot_params():
         if param["type"] == "bool" and param.get("hotkey_mode") == "hold" and param.get("hotkey"):
             parsed = to_windows(param["hotkey"])
             if parsed is not None:
-                held[param["id"]] = parsed[1]
+                held[slot_id][param["id"]] = parsed[1]
     return held
 
 
@@ -176,23 +192,26 @@ class _WindowsHotkeyThread(threading.Thread):
 
 
 class HotkeyManager(QObject):
-    triggered = Signal(str)
+    triggered = Signal(str, int)
     failed_changed = Signal(list)
 
     def __init__(self):
         super().__init__()
         self.failed: List[str] = []
         self._thread: Optional[_WindowsHotkeyThread] = None
-        self._unsubscribe = bus.subscribe(self._on_event, ("key.down",))
+        self._unsubscribe = bus.subscribe(self._on_event, ("key.down", "profile.changed"))
         if SUPPORTED:
             self._thread = _WindowsHotkeyThread(publish_hotkey, self._set_failed)
             self._thread.start()
             self.reload()
 
     def _on_event(self, event: Dict) -> None:
-        param = (event.get("data") or {}).get("param")
-        if event.get("source") == "hotkey" and param:
-            self.triggered.emit(param)
+        data = event.get("data") or {}
+        if event.get("type") == "profile.changed":
+            self.reload()
+            return
+        if event.get("source") == "hotkey" and data.get("param"):
+            self.triggered.emit(data["param"], int(data.get("slot") or slots.MAIN))
 
     def _set_failed(self, failed: List[str]) -> None:
         self.failed = failed
@@ -201,9 +220,10 @@ class HotkeyManager(QObject):
     def reload(self) -> None:
         if self._thread is not None:
             self._thread.update(collect_bindings())
-            from app.modules.studio_bridge import service
+            from app.modules.studio_bridge import service_for
 
-            service.set_held_keys(collect_held())
+            for slot_id, keys in collect_held().items():
+                service_for(slot_id).set_held_keys(keys)
 
     def stop(self) -> None:
         self._unsubscribe()
