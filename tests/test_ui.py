@@ -528,3 +528,65 @@ def test_rewards_tab_edits_our_rewards_and_only_shows_the_others(application, qt
     screen._save()
     assert _wait(qt_app, lambda: len(saved) == 2) and saved[1][0] == "" and saved[1][1]["title"] == "Fresh"
     account.eventsub.status = "off"
+
+
+def test_tts_screen_downloads_reports_errors_and_removes_neural_voices(application, qt_app, monkeypatch, tmp_path):
+    import time
+
+    from app.modules.tts import engines, neural, voices_store as store
+    from app.ui.screens.tts import TtsScreen
+
+    root = tmp_path / "voices"
+    monkeypatch.setattr(neural, "voices_dir", lambda: root)
+    entries = [{"id": "ru_RU-one-medium", "language": "ru-RU", "name": "One", "size": 18000000, "usage": "free",
+                "license": "CC0", "url": "https://x/one", "sha256": "a" * 64, "default": True},
+               {"id": "en_US-two-medium", "language": "en-US", "name": "Two", "size": 19000000, "usage": "noncommercial",
+                "license": "NC", "url": "https://x/two", "sha256": "b" * 64, "default": True}]
+    monkeypatch.setattr(store, "catalog", lambda: entries)
+    outcome = {"fail": ""}
+
+    def fake_install(voice, progress=None, cancel=None):
+        for done in (50, 100):
+            progress(done, 100)
+        if outcome["fail"]:
+            raise store.VoiceError(outcome["fail"])
+        (root / voice["id"]).mkdir(parents=True)
+        (root / voice["id"] / "m.onnx").write_bytes(b"x")
+        (root / voice["id"] / "tokens.txt").write_text("a 1", encoding="utf-8")
+        engines.refresh("neural")
+
+    monkeypatch.setattr(store, "install", fake_install)
+    screen = next(s for s in application.window.screens if isinstance(s, TtsScreen))
+    application.window.show_page(application.window.screens.index(screen))
+    qt_app.processEvents()
+    screen._fill_catalog()
+    assert screen.voices_list.count() == 2
+
+    def settled():
+        deadline = time.time() + 5
+        while screen._downloading and time.time() < deadline:
+            qt_app.processEvents()
+            time.sleep(0.01)
+        qt_app.processEvents()
+
+    outcome["fail"] = "hash"
+    screen._download_voice(entries[0])
+    settled()
+    assert screen._error == i18n.t("tts.voice_err_hash") and not store.is_installed("ru_RU-one-medium")
+    outcome["fail"] = ""
+    screen._download_voice(entries[0])
+    assert screen._downloading == "ru_RU-one-medium"
+    screen._download_voice(entries[1])
+    assert screen._downloading == "ru_RU-one-medium", "one download at a time"
+    settled()
+    assert screen._error == "" and store.is_installed("ru_RU-one-medium")
+    assert sm.load_settings()["settings"]["tts-voice"] == "neural:ru_RU-one-medium"
+
+    sm.update_settings({"tts-voice": "sapi:other"})
+    screen._download_voice(entries[1])
+    settled()
+    assert sm.load_settings()["settings"]["tts-voice"] == "neural:en_US-two-medium"
+
+    monkeypatch.setattr(dialogs, "confirm", lambda *a, **k: True)
+    screen._remove_voice(entries[1])
+    assert not store.is_installed("en_US-two-medium") and sm.load_settings()["settings"]["tts-voice"] == ""

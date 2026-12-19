@@ -111,8 +111,15 @@ class Neural(Engine):
         return models[0] if models and (folder / "tokens.txt").is_file() else None
 
     def voices(self) -> List[Dict[str, str]]:
-        return [{"id": f"neural:{name}", "name": name.split("-", 1)[-1] if "-" in name else name,
-                 "language": language_of(name)} for name in self._folders()]
+        return [{"id": f"neural:{name}", "name": self._title(name), "language": language_of(name)}
+                for name in self._folders()]
+
+    @staticmethod
+    def _title(name: str) -> str:
+        parts = name.split("-")
+        if len(parts) < 2:
+            return name
+        return parts[1].title() + (f" ({parts[2]})" if len(parts) > 2 else "")
 
     def _data_dir(self, folder: Path) -> Optional[Path]:
         own = folder / SHARED_DATA
