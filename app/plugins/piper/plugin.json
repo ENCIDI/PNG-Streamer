@@ -1,7 +1,7 @@
 {
  "id": "piper",
  "name": {"ru": "Нейросетевые голоса Piper", "en": "Piper neural voices"},
- "description": {"ru": "Голоса Piper работают на этом компьютере без интернета. Piper — отдельная программа (GPL-3), её нужно скачать с github.com/rhasspy/piper/releases и указать путь. Голоса скачиваются по названию; у голосов свои лицензии, многие только для некоммерческого использования — смотрите MODEL_CARD голоса.", "en": "Piper voices run on this computer without the internet. Piper is a separate program (GPL-3): download it from github.com/rhasspy/piper/releases and give its path. Voices download by name; each voice has its own license, many are non-commercial only (see the voice's MODEL_CARD)."},
+ "description": {"ru": "Нейросетевые голоса уже встроены в программу (вкладка «Озвучка»); этот плагин нужен, только если вы хотите запускать отдельную программу Piper со своими голосами. Piper — отдельная программа (GPL-3), её нужно скачать с github.com/rhasspy/piper/releases и указать путь. Голоса скачиваются по названию; у голосов свои лицензии, многие только для некоммерческого использования — смотрите MODEL_CARD голоса.", "en": "Neural voices are already built into the program (the Speech tab); this plugin is only for running the separate Piper program with your own voices. Piper is a separate program (GPL-3): download it from github.com/rhasspy/piper/releases and give its path. Voices download by name; each voice has its own license, many are non-commercial only (see the voice's MODEL_CARD)."},
  "version": "1.0.0",
  "api": 1,
  "author": "PNG Streamer",

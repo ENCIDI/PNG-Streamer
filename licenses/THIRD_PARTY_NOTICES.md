@@ -1,6 +1,6 @@
 # Third-party software
 
-PNG Streamer itself is distributed under the MIT License (see `LICENSE`).
+PNG Streamer itself is distributed under the GNU General Public License, version 3 (see `LICENSE`).
 Binary builds bundle the following components.
 
 | Component | License | Source |
@@ -23,6 +23,9 @@ Binary builds bundle the following components.
 | pycaw (Windows) | MIT | https://github.com/AndreMiras/pycaw |
 | psutil (Windows) | BSD-3-Clause | https://github.com/giampaolo/psutil |
 | PyWinRT (Windows) | MIT | https://github.com/pywinrt/pywinrt |
+| sherpa-onnx | Apache-2.0 (the wheel also contains eSpeak NG, GPL-3.0) | https://github.com/k2-fsa/sherpa-onnx |
+| eSpeak NG | GPL-3.0 (`GPL-3.0.txt`) | https://github.com/espeak-ng/espeak-ng |
+| ONNX Runtime | MIT | https://github.com/microsoft/onnxruntime |
 
 ## Qt under the LGPL
 
@@ -33,3 +36,11 @@ are shipped as separate files next to the program (`Qt6*.dll` on Windows,
 the same Qt/PySide6 version. The exact versions are shown in
 Settings → About. The corresponding source code is available from the links
 above; on request we will also provide it ourselves.
+
+## Voices
+
+Neural voices are not part of the program: the user downloads them from the
+`tts-models` release of https://github.com/k2-fsa/sherpa-onnx (Piper voices,
+hash-checked). Each voice keeps its own license, shown next to it on the Speech
+tab and in its `MODEL_CARD` file. Some voices are for non-commercial or
+research use only.

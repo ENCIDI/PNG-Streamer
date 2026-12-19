@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = Path(SPECPATH).parent
 sys.path.insert(0, str(ROOT))
@@ -23,6 +23,10 @@ if sys.platform.startswith("linux"):
             break
     else:
         raise SystemExit("libportaudio.so.2 not found, install libportaudio2")
+
+sherpa_datas, sherpa_binaries, sherpa_hidden = collect_all("sherpa_onnx")
+datas += sherpa_datas
+binaries += sherpa_binaries
 
 excludes = [
     "tkinter",
@@ -58,7 +62,7 @@ a = Analysis(
     binaries=binaries,
     datas=datas,
     hiddenimports=collect_submodules("uvicorn") + collect_submodules("websockets")
-    + studio_modules + collect_submodules("app.modules.plugins") + PLUGIN_STDLIB,
+    + studio_modules + collect_submodules("app.modules.plugins") + PLUGIN_STDLIB + sherpa_hidden,
     excludes=excludes,
     noarchive=False,
 )
