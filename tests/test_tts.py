@@ -1,4 +1,5 @@
 import time
+from pathlib import Path
 
 import numpy
 import pytest
@@ -210,3 +211,109 @@ def test_real_windows_voices_speak():
         pytest.skip("no voices installed")
     samples, rate = engines.synthesize("test", found[0]["id"])
     assert len(samples) > rate // 10 and rate >= 8000
+
+
+@pytest.fixture
+def neural_dir(env, monkeypatch, tmp_path):
+    from app.modules.tts import neural
+
+    sm.init_storage()
+    folder = tmp_path / "voices"
+    monkeypatch.setattr(neural, "voices_dir", lambda: folder)
+    (folder / "espeak-ng-data").mkdir(parents=True)
+    for name in ("vits-piper-ru_RU-dmitri-medium-int8", "vits-piper-en_US-amy-medium-int8"):
+        (folder / name).mkdir()
+        (folder / name / (name + ".onnx")).write_bytes(b"x")
+        (folder / name / "tokens.txt").write_text("a 1", encoding="utf-8")
+    (folder / "broken").mkdir()
+    return folder
+
+
+@pytest.fixture
+def fake_sherpa(monkeypatch):
+    import sys
+    import types
+
+    made = []
+
+    class Audio:
+        def __init__(self, count):
+            self.samples = [0.1] * count
+            self.sample_rate = 22050
+
+    class Tts:
+        def __init__(self, config):
+            self.config = config
+            self.calls = []
+            made.append(self)
+
+        def generate(self, text, sid=0, speed=1.0):
+            self.calls.append((text, speed))
+            return Audio(len(text) * 100)
+
+    module = types.SimpleNamespace(
+        OfflineTts=Tts,
+        OfflineTtsConfig=lambda **kw: types.SimpleNamespace(**kw),
+        OfflineTtsModelConfig=lambda **kw: types.SimpleNamespace(**kw),
+        OfflineTtsVitsModelConfig=lambda **kw: types.SimpleNamespace(**kw))
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", module)
+    return made
+
+
+def test_neural_voices_are_listed_from_the_folder(neural_dir, fake_sherpa):
+    from app.modules.tts import neural
+
+    engine = neural.Neural()
+    found = engine.voices()
+    assert [v["id"] for v in found] == ["neural:en_US-amy-medium", "neural:ru_RU-dmitri-medium"]
+    assert {v["language"] for v in found} == {"en-US", "ru-RU"}
+    assert engine.available()
+
+
+def test_neural_engine_loads_once_speaks_and_unloads_when_idle(neural_dir, fake_sherpa, monkeypatch):
+    from app.modules.tts import neural
+
+    engine = neural.Neural()
+    samples, rate = engine.synthesize("hello", "neural:en_US-amy-medium", 1.5, 1.0)
+    assert rate == 22050 and len(samples) == 500 and samples.dtype == numpy.float32
+    engine.synthesize("again", "neural:en_US-amy-medium", 1.0, 1.0)
+    assert len(fake_sherpa) == 1 and fake_sherpa[0].calls == [("hello", 1.5), ("again", 1.0)]
+    assert engine.loaded() == ["en_US-amy-medium"]
+    clock = time.monotonic() + neural.IDLE_SECONDS + 5
+    monkeypatch.setattr(neural.time, "monotonic", lambda: clock)
+    engine.synthesize("x", "neural:ru_RU-dmitri-medium", 1.0, 1.0)
+    assert engine.loaded() == ["ru_RU-dmitri-medium"]
+    engine.unload()
+    assert engine.loaded() == []
+    with pytest.raises(RuntimeError):
+        engine.synthesize("x", "neural:missing", 1.0, 1.0)
+
+
+def test_neural_voice_needs_espeak_data_and_non_ascii_paths_get_a_plain_copy(neural_dir, fake_sherpa, monkeypatch, tmp_path):
+    import shutil
+
+    from app.modules.tts import neural
+
+    shutil.rmtree(neural_dir / "espeak-ng-data")
+    with pytest.raises(RuntimeError):
+        neural.Neural().synthesize("x", "neural:en_US-amy-medium", 1.0, 1.0)
+
+    monkeypatch.setattr(neural.sys, "platform", "win32")
+    monkeypatch.setattr(neural, "_short_path", lambda path: path)
+    monkeypatch.setenv("PUBLIC", str(tmp_path / "public"))
+    source = tmp_path / "Привет" / "data"
+    source.mkdir(parents=True)
+    (source / "a.txt").write_text("1", encoding="utf-8")
+    copied = neural.native_path(source, "copy")
+    assert copied.startswith(str(tmp_path / "public")) and (tmp_path / "public" / "PNGStreamer" / "voice-cache" / "copy" / "a.txt").exists()
+    assert neural.native_path(Path("C:/plain/x"), "x") == str(Path("C:/plain/x"))
+    monkeypatch.setattr(neural, "_short_path", lambda path: "C:\SHORT~1")
+    assert neural.native_path(source, "copy") == "C:\SHORT~1"
+
+
+def test_neural_engine_is_the_first_default_voice(env, monkeypatch, neural_dir, fake_sherpa):
+    monkeypatch.setattr(engines, "_voices_cache", {})
+    ids = [v["id"] for v in engines.voices(refresh=True) if v["engine"] == "Neural"]
+    assert ids and list(engines.ENGINES)[0] == "neural"
+    assert engines.default_voice("ru-RU") == "neural:ru_RU-dmitri-medium"
+    assert engines.default_voice("en") == "neural:en_US-amy-medium"
