@@ -1083,5 +1083,18 @@
  "tts.catalog_system_hint": "システム音声はシステム側でインストールします（Windows: 設定、時刻と言語、音声）。ここにはプログラムが既に使えるものが表示されます。",
  "tts.installed_none": "ニューラル音声はまだありません。カタログを開いてダウンロードしてください。",
  "tts.license_not_checked": "ライセンス未確認",
- "tts.license_check": "ライセンスを確認"
+ "tts.license_check": "ライセンスを確認",
+ "tts.custom_add": "自分の音声を追加…",
+ "tts.custom_pick": "音声ファイルを選択",
+ "tts.custom_files": "音声ファイル",
+ "tts.custom_hint": "自分の音声：.pgvoice ファイル、アーカイブ、または Piper モデル（.onnx と .onnx.json）をここにドロップします。こうした音声のライセンスは不明です。実在の人物やキャラクターの声には権利があり、利用は自己責任です。",
+ "tts.custom_importing": "音声を確認して追加しています…",
+ "tts.custom_added": "音声「{name}」を追加して選択しました",
+ "tts.custom_badge": "自分用",
+ "tts.custom_export": "エクスポート",
+ "tts.custom_exported": "保存しました: {path}",
+ "tts.custom_err_unsupported": "音声を認識できません。Piper モデル（.onnx と同じ場所の .onnx.json）、準備済みフォルダー、または .pgvoice ファイルが必要です。",
+ "tts.custom_err_unsafe": "アーカイブが安全でないか大きすぎるため、音声は追加されませんでした。",
+ "tts.custom_err_phonemizer": "このモデルは eSpeak の音素を使っていないため、対応していません。",
+ "tts.custom_err_model": "モデルが動作しません。破損しているか、対応していません。"
 }

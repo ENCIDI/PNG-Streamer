@@ -1,16 +1,17 @@
 """The voice catalog: every neural voice the sherpa-onnx release offers, searchable, with downloads."""
 import threading
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import QLocale, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QCheckBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from app.modules import logging_manager as logm
-from app.modules.tts import engines, voices_store
+from app.modules.tts import custom_voices, engines, neural, voices_store
 from app.modules.tts.service import settings
 from app.ui import i18n, icons, theme
 from app.ui.state import AppState
@@ -35,7 +36,9 @@ def license_line(license_text: str, usage: str) -> str:
 
 
 def error_text(reason: str) -> str:
-    return i18n.t({"network": "tts.voice_err_network", "hash": "tts.voice_err_hash"}.get(reason, "tts.voice_err_other"))
+    keys = {"network": "tts.voice_err_network", "hash": "tts.voice_err_hash", "unsupported": "tts.custom_err_unsupported",
+            "unsafe": "tts.custom_err_unsafe", "phonemizer": "tts.custom_err_phonemizer", "model": "tts.custom_err_model"}
+    return i18n.t(keys.get(reason, "tts.voice_err_other"))
 
 
 class _Relay(QObject):
@@ -43,12 +46,15 @@ class _Relay(QObject):
     progress = Signal(str, int, int)
     installed = Signal(str, str)
     licensed = Signal(str, object)
+    imported = Signal(str, str)
 
 
 class VoiceCatalog(QDialog):
-    def __init__(self, parent: Optional[QWidget], state: AppState) -> None:
+    def __init__(self, parent: Optional[QWidget], state: AppState, import_first: bool = False) -> None:
         super().__init__(parent)
         self.state = state
+        self.setAcceptDrops(True)
+        self._importing = False
         self.setWindowTitle("PNG Streamer")
         self.resize(1000, 700)
         self.relay = _Relay()
@@ -56,6 +62,7 @@ class VoiceCatalog(QDialog):
         self.relay.progress.connect(self._on_progress)
         self.relay.installed.connect(self._on_installed)
         self.relay.licensed.connect(self._on_licensed)
+        self.relay.imported.connect(self._on_imported)
         self.changed = False
         self._voices: List[Dict[str, Any]] = voices_store.catalog()
         self._downloading = ""
@@ -97,6 +104,12 @@ class VoiceCatalog(QDialog):
         layout.addLayout(filters)
 
         options = QHBoxLayout()
+        self.add_button = QPushButton()
+        self.add_button.setProperty("text_button", True)
+        self.add_button.setCursor(Qt.PointingHandCursor)
+        self.add_button.setIcon(icons.icon("upload", theme.TEXT))
+        self.add_button.clicked.connect(self.add_own)
+        options.addWidget(self.add_button)
         self.only_installed = QCheckBox()
         self.only_installed.toggled.connect(lambda _: self._fill())
         options.addWidget(self.only_installed)
@@ -122,6 +135,8 @@ class VoiceCatalog(QDialog):
         self.scroll.setWidget(self.host)
         layout.addWidget(self.scroll, 1)
 
+        self.custom_hint = muted("", "faint", wrap=True)
+        layout.addWidget(self.custom_hint)
         self.message = muted("", "faint", wrap=True)
         layout.addWidget(self.message)
         close = QHBoxLayout()
@@ -138,6 +153,8 @@ class VoiceCatalog(QDialog):
         self._fill()
         if not self._voices or voices_store.is_stale():
             self.reload()
+        if import_first:
+            QTimer.singleShot(0, self.add_own)
 
     def _retranslate(self) -> None:
         self.title.setText(i18n.t("tts.catalog_title"))
@@ -146,6 +163,8 @@ class VoiceCatalog(QDialog):
         self.only_installed.setText(i18n.t("tts.catalog_only_installed"))
         self.refresh_button.setText(" " + i18n.t("tts.catalog_refresh"))
         self.close_button.setText(i18n.t("tts.catalog_close"))
+        self.add_button.setText(" " + i18n.t("tts.custom_add"))
+        self.custom_hint.setText(i18n.t("tts.custom_hint"))
         self.platform.set_items([(i18n.t("tts.catalog_platform_neural"), "neural"),
                                  (i18n.t("tts.catalog_platform_system"), "system")], "neural")
         self.usage.set_items([(i18n.t("tts.catalog_any_license"), ""), (i18n.t("tts.usage_free"), "free"),
@@ -227,7 +246,12 @@ class VoiceCatalog(QDialog):
             return
         language = self.language.currentData() or ""
         usage = self.usage.currentData() or ""
-        found = [v for v in self._voices if self._matches(v, words, language, usage, have)]
+        for voice in self._voices:
+            if voice["id"] in have and not voice.get("license") and (neural.voices_dir() / voice["id"] / "MODEL_CARD").is_file():
+                voice.update(voices_store.license_of(voice, allow_network=False))
+        listed = {v["id"] for v in self._voices}
+        extra = [self._local_entry(voice_id) for voice_id in sorted(have - listed)]
+        found = [v for v in self._voices + extra if self._matches(v, words, language, usage, have)]
         prefix = i18n.get_language().split("-")[0].lower()
         found.sort(key=lambda v: (v["id"] not in have, v["language"].split("-")[0].lower() != prefix, v["language"],
                                   v["name"], v["quality"]))
@@ -238,6 +262,15 @@ class VoiceCatalog(QDialog):
         self._update_message()
         if not found:
             self.rows.insertWidget(0, muted(i18n.t("tts.catalog_empty"), "faint", wrap=True))
+
+    @staticmethod
+    def _local_entry(voice_id: str) -> Dict[str, Any]:
+        info = voices_store.license_of({"id": voice_id}, allow_network=False)
+        mark = custom_voices.info(voice_id) or {}
+        return {"id": voice_id, "language": neural.language_of(voice_id).replace("_", "-"),
+                "name": str(mark.get("name") or neural.Neural._title(voice_id)), "quality": "",
+                "size": voices_store.disk_size(voice_id), "license": info["license"], "usage": info["usage"],
+                "custom": custom_voices.is_custom(voice_id)}
 
     def _fill_system(self, words: List[str]) -> None:
         voices = [v for v in engines.voices() if not v["id"].startswith("neural:")]
@@ -266,6 +299,7 @@ class VoiceCatalog(QDialog):
         texts = QVBoxLayout()
         texts.setSpacing(2)
         quality = f" · {voice['quality']}" if voice["quality"] else ""
+        quality += f" · {i18n.t('tts.custom_badge')}" if voice.get("custom") else ""
         texts.addWidget(QLabel(f"{voice['name']} · {language_title(voice['language'])}{quality} · "
                                f"{i18n.t('tts.voice_size', mb=round(voice['size'] / 1_000_000))}"))
         known = bool(voice.get("license"))
@@ -283,6 +317,9 @@ class VoiceCatalog(QDialog):
             row.addWidget(self._action(i18n.t("tts.voice_cancel"), "close", self._cancel.set))
         elif installed:
             row.addWidget(muted(i18n.t("tts.voice_installed")))
+            if voice.get("custom"):
+                row.addWidget(self._action(i18n.t("tts.custom_export"), "upload",
+                                           lambda _=False, v=voice: self._export(v)))
         else:
             button = self._action(i18n.t("tts.voice_download"), "download",
                                   lambda _=False, v=voice: self._download(v))
@@ -297,6 +334,73 @@ class VoiceCatalog(QDialog):
         button.setCursor(Qt.PointingHandCursor)
         button.clicked.connect(slot)
         return button
+
+    def add_own(self) -> None:
+        if self._importing:
+            return
+        files = " ".join(f"*{ext}" for ext in (custom_voices.EXTENSION, ".zip", ".tar.bz2", ".tar.gz", ".onnx"))
+        path, _ = QFileDialog.getOpenFileName(self, i18n.t("tts.custom_pick"), "",
+                                              f"{i18n.t('tts.custom_files')} ({files})")
+        if path:
+            self.import_file(Path(path))
+
+    def import_file(self, path: Path) -> None:
+        if self._importing:
+            return
+        self._importing, self._error = True, ""
+        self._status = i18n.t("tts.custom_importing")
+        self.add_button.setEnabled(False)
+        self._update_message()
+
+        def work() -> None:
+            voice_id, error, detail = "", "", ""
+            try:
+                voice_id = custom_voices.import_voice(path)
+            except voices_store.VoiceError as failure:
+                error, detail = failure.reason, str(failure)
+            except Exception as failure:
+                error, detail = "other", str(failure)
+                _LOGGER.warning("Voice import failed: %s", failure)
+            self.relay.imported.emit(voice_id, error + "|" + detail if error else "")
+
+        threading.Thread(target=work, name="tts-import", daemon=True).start()
+
+    def _on_imported(self, voice_id: str, error: str) -> None:
+        self._importing = False
+        self.add_button.setEnabled(True)
+        self._status = ""
+        if error:
+            reason, _, detail = error.partition("|")
+            self._error = error_text(reason)
+            _LOGGER.info("Voice import refused: %s", detail)
+        else:
+            self.changed = True
+            self._error = ""
+            self.state.update_settings(tts_voice="neural:" + voice_id)
+            self._status = i18n.t("tts.custom_added", name=neural.Neural._title(voice_id))
+        self._fill()
+
+    def _export(self, voice: Dict[str, Any]) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, i18n.t("tts.custom_export"), voice["id"] + custom_voices.EXTENSION,
+                                              f"{i18n.t('tts.custom_files')} (*{custom_voices.EXTENSION})")
+        if not path:
+            return
+        try:
+            target = custom_voices.export_voice(voice["id"], Path(path))
+            self._error, self._status = "", i18n.t("tts.custom_exported", path=str(target))
+        except voices_store.VoiceError as failure:
+            self._error = error_text(failure.reason)
+        self._update_message()
+
+    def dragEnterEvent(self, event) -> None:
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event) -> None:
+        for url in event.mimeData().urls():
+            if url.isLocalFile():
+                self.import_file(Path(url.toLocalFile()))
+                return
 
     def _check_license(self, voice: Dict[str, Any]) -> None:
         self._checking.add(voice["id"])

@@ -647,3 +647,55 @@ def test_voice_catalog_searches_filters_downloads_and_the_card_removes(applicati
     sm.update_settings({"tts-voice": "neural:en_US-two-medium"})
     screen._remove_voice({"id": "en_US-two-medium", "name": "Two"})
     assert not store.is_installed("en_US-two-medium") and sm.load_settings()["settings"]["tts-voice"] == ""
+
+
+def test_voice_catalog_imports_own_voices_and_reports_why_a_file_is_refused(application, qt_app, monkeypatch, tmp_path):
+    import time
+    from pathlib import Path
+
+    from app.modules.tts import custom_voices as cv, engines, neural, voices_store as store
+    from app.ui.screens.tts_voices import VoiceCatalog
+
+    root = tmp_path / "voices"
+    monkeypatch.setattr(neural, "voices_dir", lambda: root)
+    monkeypatch.setattr(store, "catalog", lambda: [])
+    monkeypatch.setattr(store, "is_stale", lambda: False)
+    outcome = {"fail": ""}
+
+    def fake_import(path, name=""):
+        if outcome["fail"]:
+            raise store.VoiceError(outcome["fail"], "details")
+        folder = root / "en_US-zeus-custom"
+        folder.mkdir(parents=True)
+        (folder / "model.onnx").write_bytes(b"x")
+        (folder / "tokens.txt").write_text("a 1", encoding="utf-8")
+        (folder / "MODEL_CARD").write_text("* License: Unknown", encoding="utf-8")
+        (folder / "custom.json").write_text('{"name": "Zeus", "language": "en_US"}', encoding="utf-8")
+        engines.refresh("neural")
+        return "en_US-zeus-custom"
+
+    monkeypatch.setattr(cv, "import_voice", fake_import)
+    dialog = VoiceCatalog(application.window, application.state)
+
+    def settle():
+        deadline = time.time() + 5
+        while dialog._importing and time.time() < deadline:
+            qt_app.processEvents()
+            time.sleep(0.01)
+        qt_app.processEvents()
+
+    for reason, key in (("unsupported", "tts.custom_err_unsupported"), ("unsafe", "tts.custom_err_unsafe"),
+                        ("phonemizer", "tts.custom_err_phonemizer"), ("model", "tts.custom_err_model")):
+        outcome["fail"] = reason
+        dialog.import_file(Path("x.onnx"))
+        settle()
+        assert dialog.message.text() == i18n.t(key)
+    outcome["fail"] = ""
+    dialog.import_file(Path("x.onnx"))
+    assert dialog._importing and not dialog.add_button.isEnabled()
+    settle()
+    assert dialog.changed and dialog.add_button.isEnabled()
+    assert sm.load_settings()["settings"]["tts-voice"] == "neural:en_US-zeus-custom"
+    assert dialog.message.text() == i18n.t("tts.custom_added", name="Zeus (custom)")
+    assert dialog.rows.count() == 2
+    dialog.close()

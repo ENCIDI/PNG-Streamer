@@ -1083,5 +1083,18 @@
  "tts.catalog_system_hint": "Sistem sesleri sistemin kendisinde yüklenir (Windows: Ayarlar, Zaman ve dil, Konuşma). Burada programın zaten kullanabildikleri görünür.",
  "tts.installed_none": "Henüz sinir ağı sesi yok. Kataloğu açıp bir tane indirin.",
  "tts.license_not_checked": "Lisans henüz denetlenmedi",
- "tts.license_check": "Lisansı kontrol et"
+ "tts.license_check": "Lisansı kontrol et",
+ "tts.custom_add": "Kendi sesini ekle…",
+ "tts.custom_pick": "Bir ses dosyası seçin",
+ "tts.custom_files": "Ses dosyaları",
+ "tts.custom_hint": "Kendi sesiniz: buraya bir .pgvoice dosyası, arşiv veya Piper modeli (.onnx ve .onnx.json) bırakın. Bu seslerin lisansı bilinmiyor; gerçek kişilerin ve karakterlerin sesleri hak koruması altındadır, kullanım sorumluluğu size aittir.",
+ "tts.custom_importing": "Ses denetleniyor ve ekleniyor…",
+ "tts.custom_added": "«{name}» sesi eklendi ve seçildi",
+ "tts.custom_badge": "kendi",
+ "tts.custom_export": "Dışa aktar",
+ "tts.custom_exported": "Kaydedildi: {path}",
+ "tts.custom_err_unsupported": "Ses tanınmadı: bir Piper modeli (yanında .onnx.json olan .onnx), hazır bir klasör veya .pgvoice dosyası gerekir.",
+ "tts.custom_err_unsafe": "Arşiv güvensiz veya çok büyük, ses eklenmedi.",
+ "tts.custom_err_phonemizer": "Bu model eSpeak fonemlerini kullanmıyor, bu tür modeller desteklenmiyor.",
+ "tts.custom_err_model": "Model çalışmıyor: bozuk veya uygun değil."
 }

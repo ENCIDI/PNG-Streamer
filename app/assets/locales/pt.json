@@ -1083,5 +1083,18 @@
  "tts.catalog_system_hint": "As vozes do sistema são instaladas no próprio sistema (Windows: Configurações, Hora e idioma, Fala). Aqui estão as que o programa já pode usar.",
  "tts.installed_none": "Ainda não há vozes neurais. Abra o catálogo e baixe uma.",
  "tts.license_not_checked": "Licença ainda não verificada",
- "tts.license_check": "Verificar licença"
+ "tts.license_check": "Verificar licença",
+ "tts.custom_add": "Adicionar sua própria voz…",
+ "tts.custom_pick": "Escolha um arquivo de voz",
+ "tts.custom_files": "Arquivos de voz",
+ "tts.custom_hint": "Sua própria voz: solte aqui um arquivo .pgvoice, um arquivo compactado ou um modelo Piper (.onnx com o .onnx.json). A licença dessas vozes é desconhecida; vozes de pessoas reais e personagens são protegidas e você as usa por sua conta e risco.",
+ "tts.custom_importing": "Verificando e adicionando a voz…",
+ "tts.custom_added": "A voz «{name}» foi adicionada e selecionada",
+ "tts.custom_badge": "própria",
+ "tts.custom_export": "Exportar",
+ "tts.custom_exported": "Salvo: {path}",
+ "tts.custom_err_unsupported": "Não foi possível reconhecer a voz: é preciso um modelo Piper (.onnx com o .onnx.json ao lado), uma pasta pronta ou um arquivo .pgvoice.",
+ "tts.custom_err_unsafe": "O arquivo é inseguro ou grande demais; a voz não foi adicionada.",
+ "tts.custom_err_phonemizer": "Este modelo não usa fonemas do eSpeak; esses modelos não são compatíveis.",
+ "tts.custom_err_model": "O modelo não executa: está danificado ou não é compatível."
 }

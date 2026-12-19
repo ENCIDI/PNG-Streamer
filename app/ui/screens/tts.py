@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from app.modules.tts import engines, neural, voices_store
+from app.modules.tts import custom_voices, engines, neural, voices_store
 from app.modules.tts.service import BROWSER, output_devices, settings, speaker
 from app.ui import i18n, icons, theme
 from app.ui.screens.base import Screen
@@ -116,6 +116,8 @@ class TtsScreen(Screen):
         self.voices_card.body.addLayout(self.voices_list)
         self.catalog_button = self._action("", "grid", self._open_catalog)
         self.voices_card.body.addWidget(self.catalog_button)
+        self.own_button = self._action("", "upload", lambda: self._open_catalog(True))
+        self.voices_card.body.addWidget(self.own_button)
         self.threads_label, self.threads = muted(), self._number("tts-threads", 1, 8)
         self.voices_card.body.addLayout(_row(self.threads_label, self.threads))
         self.threads_hint = muted("", "faint", wrap=True)
@@ -290,7 +292,8 @@ class TtsScreen(Screen):
             row.setContentsMargins(0, 0, 0, 0)
             texts = QVBoxLayout()
             texts.setSpacing(2)
-            texts.addWidget(QLabel(f"{known['name']} · {known['language']}"))
+            badge = f" · {i18n.t('tts.custom_badge')}" if custom_voices.is_custom(voice_id) else ""
+            texts.addWidget(QLabel(f"{known['name']} · {known['language']}{badge}"))
             texts.addWidget(muted(license_line(info["license"], info["usage"]), "faint", wrap=True))
             row.addLayout(texts, 1)
             row.addWidget(self._action(i18n.t("tts.voice_remove"), "trash",
@@ -305,8 +308,8 @@ class TtsScreen(Screen):
         button.clicked.connect(slot)
         return button
 
-    def _open_catalog(self) -> None:
-        dialog = VoiceCatalog(self.window(), self.state)
+    def _open_catalog(self, import_first: bool = False) -> None:
+        dialog = VoiceCatalog(self.window(), self.state, import_first=import_first is True)
         dialog.exec()
         self._fill_catalog()
         self._load_voices()
@@ -409,6 +412,7 @@ class TtsScreen(Screen):
         self.output_card.set_title(i18n.t("tts.card_output"))
         self.voices_card.set_title(i18n.t("tts.card_voices"))
         self.catalog_button.setText(" " + i18n.t("tts.catalog_open"))
+        self.own_button.setText(" " + i18n.t("tts.custom_add"))
         self.voices_intro.setText(i18n.t("tts.voices_intro"))
         self.auto_language.set_text(i18n.t("tts.auto_language"), i18n.t("tts.auto_language_hint"))
         self.threads_label.setText(i18n.t("tts.threads"))

@@ -1083,5 +1083,18 @@
  "tts.catalog_system_hint": "系统语音需在系统中安装（Windows：设置、时间和语言、语音）。此处显示程序已可使用的语音。",
  "tts.installed_none": "还没有神经网络语音。请打开目录并下载一个。",
  "tts.license_not_checked": "尚未检查许可",
- "tts.license_check": "检查许可"
+ "tts.license_check": "检查许可",
+ "tts.custom_add": "添加自己的语音…",
+ "tts.custom_pick": "选择语音文件",
+ "tts.custom_files": "语音文件",
+ "tts.custom_hint": "自己的语音：把 .pgvoice 文件、压缩包或 Piper 模型（.onnx 和 .onnx.json）拖到这里。此类语音的许可未知；真实人物和角色的声音受权利保护，使用风险自负。",
+ "tts.custom_importing": "正在检查并添加语音…",
+ "tts.custom_added": "已添加并选中语音“{name}”",
+ "tts.custom_badge": "自有",
+ "tts.custom_export": "导出",
+ "tts.custom_exported": "已保存：{path}",
+ "tts.custom_err_unsupported": "无法识别语音：需要 Piper 模型（.onnx 及同目录的 .onnx.json）、现成文件夹或 .pgvoice 文件。",
+ "tts.custom_err_unsafe": "压缩包不安全或过大，未添加语音。",
+ "tts.custom_err_phonemizer": "该模型不使用 eSpeak 音素，不支持此类模型。",
+ "tts.custom_err_model": "模型无法运行：已损坏或不兼容。"
 }
