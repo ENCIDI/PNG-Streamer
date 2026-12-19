@@ -263,9 +263,18 @@ def _self_test_plugins() -> bool:
 
 
 def _self_test_voice() -> bool:
-    """A Windows build must be able to use the Windows voices (WinRT and SAPI bindings)."""
+    """A Windows build must be able to use the Windows voices (WinRT and SAPI bindings); every build must carry
+    the neural voice engine."""
     from app.modules.tts import engines
 
+    if paths.is_frozen():
+        try:
+            import sherpa_onnx
+
+            sherpa_onnx.OfflineTtsVitsModelConfig
+        except Exception:
+            logm.get_logger(__name__).exception("Self-test: the neural voice engine is missing from the build")
+            return False
     if sys.platform == "win32" and paths.is_frozen():
         missing = [e for e in ("onecore", "sapi") if not engines.ENGINES[e].available()]
         if missing:
