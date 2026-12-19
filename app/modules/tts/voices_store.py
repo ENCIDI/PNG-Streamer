@@ -1,14 +1,17 @@
-"""The catalog of downloadable neural voices and putting them on disk.
+"""The list of downloadable neural voices, read from the sherpa-onnx voice release, and putting them on disk.
 
-A download comes only from the catalog's own address, is checked against its size and SHA-256,
-and is unpacked with the safe tar filter into a temporary folder before it replaces anything."""
+The list, sizes and SHA-256 sums come from the release itself and are kept on disk for offline use.
+A download comes only from that release, is checked against its size and SHA-256, and is unpacked
+with the safe tar filter into a temporary folder before it replaces anything."""
 import hashlib
 import json
 import os
+import re
 import shutil
 import ssl
 import tarfile
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -24,6 +27,18 @@ _LOGGER = logm.get_logger(__name__)
 USAGES = ("free", "unknown", "research", "noncommercial")
 KEPT = ("MODEL_CARD", "tokens.txt")
 CHUNK = 1 << 16
+TTL = 24 * 3600
+MAX_LISTING = 16 << 20
+DOWNLOAD_BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+RELEASE_API = "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/tts-models"
+CHECKSUMS = DOWNLOAD_BASE + "checksum.txt"
+CARDS = "https://huggingface.co/rhasspy/piper-voices/raw/main/"
+ASSET_PREFIX = "vits-piper-"
+ASSET_SUFFIX = "-int8.tar.bz2"
+QUALITIES = ("x_low", "low", "medium", "high")
+LOCALE = re.compile(r"^[a-z]{2,3}_[A-Z]{2}$")
+NAME_PART = re.compile(r"^[A-Za-z0-9_]+$")
+HEX = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
 class VoiceError(Exception):
@@ -32,17 +47,156 @@ class VoiceError(Exception):
         self.reason = reason
 
 
-def catalog() -> List[Dict[str, Any]]:
+def _cache_file() -> Path:
+    return paths.DATA_DIR / "voices-catalog.json"
+
+
+def parse_asset(name: str, size: int) -> Optional[Dict[str, Any]]:
+    if not (name.startswith(ASSET_PREFIX) and name.endswith(ASSET_SUFFIX)):
+        return None
+    voice_id = name[len(ASSET_PREFIX):-len(ASSET_SUFFIX)]
+    parts = voice_id.split("-")
+    if len(parts) < 2 or not LOCALE.match(parts[0]) or not all(NAME_PART.match(p) for p in parts):
+        return None
+    quality = parts[-1] if len(parts) > 2 and parts[-1] in QUALITIES else ""
+    voice = "-".join(parts[1:-1] if quality else parts[1:])
+    return {"id": voice_id, "language": parts[0].replace("_", "-"), "name": voice.replace("_", " ").replace("-", " ").title(),
+            "quality": quality, "size": size, "url": DOWNLOAD_BASE + name}
+
+
+def build_catalog(assets: List[Dict[str, Any]], checksums: str) -> List[Dict[str, Any]]:
+    hashes = {}
+    for line in checksums.splitlines():
+        pieces = line.split()
+        if len(pieces) == 2 and HEX.match(pieces[1]):
+            hashes[pieces[0]] = pieces[1].lower()
+    found: Dict[str, Dict[str, Any]] = {}
+    for asset in assets:
+        name = str(asset.get("name") or "")
+        voice = parse_asset(name, int(asset.get("size") or 0))
+        if voice is None or voice["size"] < 1_000_000:
+            continue
+        if str(asset.get("browser_download_url") or "") != voice["url"]:
+            continue
+        digest = hashes.get(name) or str(asset.get("digest") or "").removeprefix("sha256:").lower()
+        if not HEX.match(digest):
+            continue
+        found[voice["id"]] = {**voice, "sha256": digest, "license": "", "usage": "unknown"}
+    return sorted(found.values(), key=lambda v: (v["language"], v["name"], v["quality"]))
+
+
+def _get(url: str, timeout: int = 30) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": f"PNGStreamer/{__version__}",
+                                                   "Accept": "application/vnd.github+json, text/plain, */*"})
     try:
-        raw = json.loads((paths.DEFAULTS_DIR / "voices.json").read_text(encoding="utf-8"))
+        with urllib.request.urlopen(request, timeout=timeout, context=_context()) as response:
+            return response.read(MAX_LISTING)
+    except urllib.error.HTTPError as error:
+        raise VoiceError("network", str(error.code))
+    except (urllib.error.URLError, OSError, TimeoutError) as error:
+        raise VoiceError("network", str(error))
+
+
+def _load_cache() -> Dict[str, Any]:
+    try:
+        data = json.loads(_cache_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return []
-    found = []
-    for item in raw.get("voices") or []:
-        if (isinstance(item, dict) and str(item.get("id") or "") and str(item.get("url") or "").startswith("https://")
-                and str(item.get("sha256") or "") and int(item.get("size") or 0) > 0):
-            found.append({**item, "usage": item.get("usage") if item.get("usage") in USAGES else "unknown"})
-    return found
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _save_cache(data: Dict[str, Any]) -> None:
+    try:
+        _cache_file().parent.mkdir(parents=True, exist_ok=True)
+        _cache_file().write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except OSError as error:
+        _LOGGER.warning("Voice catalog cache not saved: %s", error)
+
+
+def catalog() -> List[Dict[str, Any]]:
+    cached = _load_cache()
+    voices = []
+    licenses = cached.get("licenses") if isinstance(cached.get("licenses"), dict) else {}
+    for item in cached.get("voices") or []:
+        if (isinstance(item, dict) and str(item.get("id") or "") and str(item.get("url") or "").startswith(DOWNLOAD_BASE)
+                and HEX.match(str(item.get("sha256") or "")) and int(item.get("size") or 0) > 0):
+            voice = {**item, "license": "", "usage": "unknown"}
+            known = licenses.get(voice["id"])
+            if isinstance(known, dict):
+                voice["license"] = str(known.get("license") or "")
+                voice["usage"] = known.get("usage") if known.get("usage") in USAGES else "unknown"
+            voices.append(voice)
+    return voices
+
+
+def fetched_at() -> float:
+    try:
+        return float(_load_cache().get("fetched") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def is_stale() -> bool:
+    return time.time() - fetched_at() > TTL
+
+
+def refresh() -> List[Dict[str, Any]]:
+    try:
+        release = json.loads(_get(RELEASE_API).decode("utf-8"))
+        checksums = _get(CHECKSUMS).decode("utf-8", "replace")
+    except ValueError as error:
+        raise VoiceError("network", str(error))
+    voices = build_catalog(release.get("assets") or [], checksums)
+    if not voices:
+        raise VoiceError("network", "empty list")
+    cached = _load_cache()
+    _save_cache({"fetched": time.time(), "voices": voices, "licenses": cached.get("licenses") or {}})
+    return catalog()
+
+
+def classify(text: str) -> str:
+    lowered = text.lower()
+    if re.search(r"non[- ]?commercial|\bnc\b|cc[- ]by[- ]nc", lowered):
+        return "noncommercial"
+    if "research" in lowered or "academic" in lowered:
+        return "research"
+    if re.search(r"\bcc0\b|public domain|\bmit\b|apache|\bcc[- ]by\b|\bbsd\b|\bunlicense\b", lowered):
+        return "free"
+    return "unknown"
+
+
+def parse_card(card: str) -> str:
+    for line in card.splitlines():
+        match = re.match(r"\s*[*-]\s*License:\s*(.+)", line, re.IGNORECASE)
+        if match:
+            return match.group(1).strip()
+    return ""
+
+
+def card_url(voice: Dict[str, Any]) -> str:
+    quality = voice.get("quality") or ""
+    if not quality:
+        return ""
+    parts = str(voice["id"]).split("-")
+    return f"{CARDS}{parts[0].split('_')[0]}/{parts[0]}/{'-'.join(parts[1:-1])}/{quality}/MODEL_CARD"
+
+
+def license_of(voice: Dict[str, Any], allow_network: bool = True) -> Dict[str, str]:
+    text = ""
+    try:
+        text = (neural.voices_dir() / str(voice["id"]) / "MODEL_CARD").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        if allow_network and card_url(voice):
+            text = _get(card_url(voice), 20).decode("utf-8", "replace")
+    line = parse_card(text)
+    result = {"license": line or "Unknown", "usage": classify(line) if line else "unknown"}
+    cached = _load_cache()
+    if text and cached.get("voices"):
+        licenses = cached.get("licenses") if isinstance(cached.get("licenses"), dict) else {}
+        licenses[str(voice["id"])] = result
+        cached["licenses"] = licenses
+        _save_cache(cached)
+    return result
 
 
 def entry(voice_id: str) -> Optional[Dict[str, Any]]:
@@ -55,12 +209,6 @@ def installed() -> List[str]:
 
 def is_installed(voice_id: str) -> bool:
     return voice_id in installed()
-
-
-def default_for(language: str) -> Optional[Dict[str, Any]]:
-    prefix = (language or "en").split("-")[0].lower()
-    same = [v for v in catalog() if v["language"].lower().startswith(prefix)]
-    return next((v for v in same if v.get("default")), same[0] if same else None)
 
 
 def _context() -> Optional[ssl.SSLContext]:

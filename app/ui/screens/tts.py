@@ -10,10 +10,11 @@ from PySide6.QtWidgets import (
     QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from app.modules.tts import engines, voices_store
+from app.modules.tts import engines, neural, voices_store
 from app.modules.tts.service import BROWSER, output_devices, settings, speaker
 from app.ui import i18n, icons, theme
 from app.ui.screens.base import Screen
+from app.ui.screens.tts_voices import VoiceCatalog, license_line
 from app.ui.state import AppState
 from app.ui.widgets import dialogs
 from app.ui.widgets.common import Card, Combo, LabeledSlider, SwitchRow, muted, number_field
@@ -25,8 +26,6 @@ _LOGGER = logm.get_logger(__name__)
 class _Relay(QObject):
     changed = Signal()
     voices = Signal(list)
-    progress = Signal(str, int, int)
-    installed = Signal(str, str)
 
 
 def _row(label: QLabel, widget: QWidget) -> QVBoxLayout:
@@ -43,12 +42,6 @@ class TtsScreen(Screen):
         self.relay = _Relay()
         self.relay.changed.connect(self._refresh_status)
         self.relay.voices.connect(self._fill_voices)
-        self.relay.progress.connect(self._on_progress)
-        self.relay.installed.connect(self._on_installed)
-        self._downloading = ""
-        self._progress = 0
-        self._cancel = threading.Event()
-        self._error = ""
         speaker.on_change(self.relay.changed.emit)
         self._loading = True
         self._binders: List[Callable[[Dict[str, Any]], None]] = []
@@ -121,8 +114,8 @@ class TtsScreen(Screen):
         self.voices_list = QVBoxLayout()
         self.voices_list.setSpacing(10)
         self.voices_card.body.addLayout(self.voices_list)
-        self.voices_error = muted("", "faint", wrap=True)
-        self.voices_card.body.addWidget(self.voices_error)
+        self.catalog_button = self._action("", "grid", self._open_catalog)
+        self.voices_card.body.addWidget(self.catalog_button)
         self.threads_label, self.threads = muted(), self._number("tts-threads", 1, 8)
         self.voices_card.body.addLayout(_row(self.threads_label, self.threads))
         self.threads_hint = muted("", "faint", wrap=True)
@@ -280,44 +273,29 @@ class TtsScreen(Screen):
     def _fill_catalog(self) -> None:
         while self.voices_list.count():
             item = self.voices_list.takeAt(0)
-            if item.widget() is not None:
-                item.widget().deleteLater()
-            elif item.layout() is not None:
-                while item.layout().count():
-                    child = item.layout().takeAt(0)
-                    if child.widget() is not None:
-                        child.widget().deleteLater()
-        have = set(voices_store.installed())
-        prefix = i18n.get_language().split("-")[0].lower()
-        ordered = sorted(voices_store.catalog(), key=lambda v: (v["language"].split("-")[0].lower() != prefix,
-                                                                 v["language"], v["name"]))
-        for voice in ordered:
+            widget = item.widget()
+            if widget is not None:
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
+        have = voices_store.installed()
+        if not have:
+            self.voices_list.addWidget(muted(i18n.t("tts.installed_none"), "faint", wrap=True))
+        for voice_id in have:
+            known = voices_store.entry(voice_id) or {"id": voice_id, "language": neural.language_of(voice_id),
+                                                       "name": neural.Neural._title(voice_id), "size": 0, "quality": ""}
+            info = voices_store.license_of(known, allow_network=False)
             box = QWidget()
             row = QHBoxLayout(box)
             row.setContentsMargins(0, 0, 0, 0)
             texts = QVBoxLayout()
             texts.setSpacing(2)
-            title = QLabel(f"{voice['name']} · {voice['language']} · "
-                           f"{i18n.t('tts.voice_size', mb=round(voice['size'] / 1_000_000))}")
-            texts.addWidget(title)
-            usage = muted(i18n.t(f"tts.usage_{voice['usage']}"), "faint", wrap=True)
-            texts.addWidget(usage)
+            texts.addWidget(QLabel(f"{known['name']} · {known['language']}"))
+            texts.addWidget(muted(license_line(info["license"], info["usage"]), "faint", wrap=True))
             row.addLayout(texts, 1)
-            if self._downloading == voice["id"]:
-                row.addWidget(muted(f"{self._progress}%"))
-                row.addWidget(self._action(i18n.t("tts.voice_cancel"), "close", self._cancel.set))
-            elif voice["id"] in have:
-                row.addWidget(muted(i18n.t("tts.voice_installed")))
-                row.addWidget(self._action(i18n.t("tts.voice_remove"), "trash",
-                                           lambda _=False, v=voice: self._remove_voice(v)))
-            else:
-                button = self._action(i18n.t("tts.voice_download"), "download",
-                                      lambda _=False, v=voice: self._download_voice(v))
-                button.setEnabled(not self._downloading)
-                row.addWidget(button)
+            row.addWidget(self._action(i18n.t("tts.voice_remove"), "trash",
+                                       lambda _=False, v=known: self._remove_voice(v)))
             self.voices_list.addWidget(box)
-        self.voices_error.setText(self._error)
-        self.voices_error.setVisible(bool(self._error))
 
     def _action(self, text: str, icon: str, slot) -> QPushButton:
         button = QPushButton(" " + text)
@@ -327,43 +305,9 @@ class TtsScreen(Screen):
         button.clicked.connect(slot)
         return button
 
-    def _download_voice(self, voice: Dict[str, Any]) -> None:
-        if self._downloading:
-            return
-        self._downloading, self._progress, self._error = voice["id"], 0, ""
-        self._cancel.clear()
-        self._fill_catalog()
-
-        def work() -> None:
-            error = ""
-            try:
-                voices_store.install(voice, progress=lambda done, total: self.relay.progress.emit(
-                    voice["id"], done, total), cancel=self._cancel.is_set)
-            except voices_store.VoiceError as failure:
-                error = failure.reason
-            except Exception as failure:
-                error = "other"
-                _LOGGER.warning("Voice install failed: %s", failure)
-            self.relay.installed.emit(voice["id"], error)
-
-        threading.Thread(target=work, name="tts-download", daemon=True).start()
-
-    def _on_progress(self, voice_id: str, done: int, total: int) -> None:
-        percent = int(done * 100 / total) if total else 0
-        if voice_id == self._downloading and percent != self._progress:
-            self._progress = percent
-            self._fill_catalog()
-
-    def _on_installed(self, voice_id: str, error: str) -> None:
-        self._downloading = ""
-        self._error = "" if error in ("", "cancelled") else i18n.t(
-            {"network": "tts.voice_err_network", "hash": "tts.voice_err_hash"}.get(error, "tts.voice_err_other"))
-        if not error:
-            current = settings()["tts-voice"]
-            if not current or not str(current).startswith("neural:"):
-                self._loading, previous = True, self._loading
-                self.state.update_settings(tts_voice="neural:" + voice_id)
-                self._loading = previous
+    def _open_catalog(self) -> None:
+        dialog = VoiceCatalog(self.window(), self.state)
+        dialog.exec()
         self._fill_catalog()
         self._load_voices()
 
@@ -464,6 +408,7 @@ class TtsScreen(Screen):
         self.filter_card.set_title(i18n.t("tts.card_filters"))
         self.output_card.set_title(i18n.t("tts.card_output"))
         self.voices_card.set_title(i18n.t("tts.card_voices"))
+        self.catalog_button.setText(" " + i18n.t("tts.catalog_open"))
         self.voices_intro.setText(i18n.t("tts.voices_intro"))
         self.auto_language.set_text(i18n.t("tts.auto_language"), i18n.t("tts.auto_language_hint"))
         self.threads_label.setText(i18n.t("tts.threads"))

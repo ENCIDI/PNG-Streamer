@@ -530,20 +530,28 @@ def test_rewards_tab_edits_our_rewards_and_only_shows_the_others(application, qt
     account.eventsub.status = "off"
 
 
-def test_tts_screen_downloads_reports_errors_and_removes_neural_voices(application, qt_app, monkeypatch, tmp_path):
+def test_voice_catalog_searches_filters_downloads_and_the_card_removes(application, qt_app, monkeypatch, tmp_path):
     import time
 
     from app.modules.tts import engines, neural, voices_store as store
     from app.ui.screens.tts import TtsScreen
+    from app.ui.screens.tts_voices import VoiceCatalog
 
     root = tmp_path / "voices"
     monkeypatch.setattr(neural, "voices_dir", lambda: root)
-    entries = [{"id": "ru_RU-one-medium", "language": "ru-RU", "name": "One", "size": 18000000, "usage": "free",
-                "license": "CC0", "url": "https://x/one", "sha256": "a" * 64, "default": True},
-               {"id": "en_US-two-medium", "language": "en-US", "name": "Two", "size": 19000000, "usage": "noncommercial",
-                "license": "NC", "url": "https://x/two", "sha256": "b" * 64, "default": True}]
-    monkeypatch.setattr(store, "catalog", lambda: entries)
-    outcome = {"fail": ""}
+    base = store.DOWNLOAD_BASE
+    listing = [{"id": "ru_RU-one-medium", "language": "ru-RU", "name": "One", "quality": "medium", "size": 18000000,
+                "url": base + "a", "sha256": "a" * 64, "license": "", "usage": "unknown"},
+               {"id": "en_US-two-medium", "language": "en-US", "name": "Two", "quality": "medium", "size": 19000000,
+                "url": base + "b", "sha256": "b" * 64, "license": "", "usage": "unknown"},
+               {"id": "de_DE-three-low", "language": "de-DE", "name": "Three", "quality": "low", "size": 17000000,
+                "url": base + "c", "sha256": "c" * 64, "license": "", "usage": "unknown"}]
+    outcome = {"fail": "", "list_fail": ""}
+
+    def fake_refresh():
+        if outcome["list_fail"]:
+            raise store.VoiceError(outcome["list_fail"])
+        return [dict(v) for v in listing]
 
     def fake_install(voice, progress=None, cancel=None):
         for done in (50, 100):
@@ -553,40 +561,89 @@ def test_tts_screen_downloads_reports_errors_and_removes_neural_voices(applicati
         (root / voice["id"]).mkdir(parents=True)
         (root / voice["id"] / "m.onnx").write_bytes(b"x")
         (root / voice["id"] / "tokens.txt").write_text("a 1", encoding="utf-8")
+        (root / voice["id"] / "MODEL_CARD").write_text("* License: CC0", encoding="utf-8")
         engines.refresh("neural")
 
-    monkeypatch.setattr(store, "install", fake_install)
-    screen = next(s for s in application.window.screens if isinstance(s, TtsScreen))
-    application.window.show_page(application.window.screens.index(screen))
-    qt_app.processEvents()
-    screen._fill_catalog()
-    assert screen.voices_list.count() == 2
+    cached = {"voices": []}
+    monkeypatch.setattr(store, "catalog", lambda: [dict(v) for v in cached["voices"]])
 
-    def settled():
+    def fake_refresh_and_cache():
+        cached["voices"] = fake_refresh()
+        return store.catalog()
+
+    monkeypatch.setattr(store, "refresh", fake_refresh_and_cache)
+    monkeypatch.setattr(store, "install", fake_install)
+    monkeypatch.setattr(store, "license_of", lambda voice, allow_network=True: (
+        {"license": "CC BY-NC-SA 4.0", "usage": "noncommercial"} if allow_network else {"license": "CC0", "usage": "free"}))
+
+    def settle(dialog, until):
         deadline = time.time() + 5
-        while screen._downloading and time.time() < deadline:
+        while not until() and time.time() < deadline:
             qt_app.processEvents()
             time.sleep(0.01)
         qt_app.processEvents()
 
+    dialog = VoiceCatalog(application.window, application.state)
+    settle(dialog, lambda: not dialog._refreshing)
+    assert len(dialog._voices) == 3 and dialog.rows.count() == 4
+
+    dialog.search.setText("three")
+    dialog._fill()
+    assert dialog.rows.count() == 2
+    dialog.search.setText("русск")
+    dialog._fill()
+    assert dialog.rows.count() == 2
+    dialog.search.setText("")
+    dialog.language.setCurrentIndex(dialog.language.findData("en-US"))
+    assert dialog.rows.count() == 2
+    dialog.language.setCurrentIndex(0)
+
+    dialog._check_license(dialog._voices[1])
+    settle(dialog, lambda: not dialog._checking)
+    assert dialog._voices[1]["usage"] == "noncommercial"
+    dialog.usage.setCurrentIndex(dialog.usage.findData("noncommercial"))
+    assert dialog.rows.count() == 2
+    dialog.usage.setCurrentIndex(0)
+
     outcome["fail"] = "hash"
-    screen._download_voice(entries[0])
-    settled()
-    assert screen._error == i18n.t("tts.voice_err_hash") and not store.is_installed("ru_RU-one-medium")
+    dialog._download(dialog._voices[0])
+    settle(dialog, lambda: not dialog._downloading)
+    assert dialog._error and not store.is_installed("ru_RU-one-medium")
     outcome["fail"] = ""
-    screen._download_voice(entries[0])
-    assert screen._downloading == "ru_RU-one-medium"
-    screen._download_voice(entries[1])
-    assert screen._downloading == "ru_RU-one-medium", "one download at a time"
-    settled()
-    assert screen._error == "" and store.is_installed("ru_RU-one-medium")
+    dialog._download(dialog._voices[0])
+    assert dialog._downloading == "ru_RU-one-medium"
+    dialog._download(dialog._voices[2])
+    assert dialog._downloading == "ru_RU-one-medium", "one download at a time"
+    settle(dialog, lambda: not dialog._downloading)
+    assert dialog._error == "" and store.is_installed("ru_RU-one-medium") and dialog.changed
     assert sm.load_settings()["settings"]["tts-voice"] == "neural:ru_RU-one-medium"
 
     sm.update_settings({"tts-voice": "sapi:other"})
-    screen._download_voice(entries[1])
-    settled()
-    assert sm.load_settings()["settings"]["tts-voice"] == "neural:en_US-two-medium"
+    dialog._download(dialog._voices[1])
+    settle(dialog, lambda: not dialog._downloading)
+    assert sm.load_settings()["settings"]["tts-voice"] == "neural:en_US-two-medium", "a fresh neural voice replaces a system one"
+    dialog._download(dialog._voices[2])
+    settle(dialog, lambda: not dialog._downloading)
+    assert sm.load_settings()["settings"]["tts-voice"] == "neural:en_US-two-medium", "a chosen neural voice is kept"
 
+    dialog.only_installed.setChecked(True)
+    assert dialog.rows.count() == 4
+    dialog.platform.setCurrentIndex(dialog.platform.findData("system"))
+    assert dialog.rows.count() >= 1
+    dialog.close()
+
+    outcome["list_fail"] = "network"
+    offline = VoiceCatalog(application.window, application.state)
+    settle(offline, lambda: not offline._refreshing)
+    assert offline.message.text() == i18n.t("tts.catalog_offline_cached")
+    offline.close()
+
+    screen = next(s for s in application.window.screens if isinstance(s, TtsScreen))
+    application.window.show_page(application.window.screens.index(screen))
+    qt_app.processEvents()
+    screen._fill_catalog()
+    assert screen.voices_list.count() == 3
     monkeypatch.setattr(dialogs, "confirm", lambda *a, **k: True)
-    screen._remove_voice(entries[1])
+    sm.update_settings({"tts-voice": "neural:en_US-two-medium"})
+    screen._remove_voice({"id": "en_US-two-medium", "name": "Two"})
     assert not store.is_installed("en_US-two-medium") and sm.load_settings()["settings"]["tts-voice"] == ""

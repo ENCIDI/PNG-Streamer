@@ -1,3 +1,4 @@
+import json
 import time
 from pathlib import Path
 
@@ -436,19 +437,96 @@ def test_voice_download_rejects_bad_hash_bad_archive_cancel_and_resumes(voice_se
         store.install({**good, "id": "../escape"})
 
 
-def test_voice_catalog_is_complete_and_defaults_exist_per_language():
+BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+
+
+def _asset(name, size=21_000_000, url=None, digest=None):
+    return {"name": name, "size": size, "browser_download_url": url or BASE + name, "digest": digest}
+
+
+def test_voice_list_is_built_from_the_release_and_keeps_only_safe_entries(env, monkeypatch):
     from app.modules.tts import voices_store as store
 
-    found = store.catalog()
-    assert len(found) >= 6
-    assert len({v["id"] for v in found}) == len(found)
-    for item in found:
-        assert item["url"].startswith("https://") and len(item["sha256"]) == 64 and item["size"] > 1000000
-        assert item["usage"] in store.USAGES and item["license"]
-    assert store.default_for("ru-RU")["id"] == "ru_RU-dmitri-medium"
-    assert store.default_for("en")["id"] == "en_US-amy-medium"
-    assert store.default_for("de") is None
-    assert [v["id"] for v in found if v["usage"] == "free"] == ["ru_RU-dmitri-medium", "ru_RU-denis-medium"]
+    good = "a" * 64
+    sums = "\n".join([f"vits-piper-ru_RU-dmitri-medium-int8.tar.bz2\t{good}",
+                      f"vits-piper-en_GB-sweetbbak-amy-int8.tar.bz2\t{good}",
+                      f"vits-piper-en_US-glados-int8.tar.bz2\t{good}",
+                      f"vits-piper-de_DE-nohash-medium-fp16.tar.bz2\t{good}",
+                      "vits-piper-xx_XX-bad-medium-int8.tar.bz2\tnothex"])
+    assets = [_asset("vits-piper-ru_RU-dmitri-medium-int8.tar.bz2"),
+              _asset("vits-piper-ru_RU-dmitri-medium.tar.bz2"),
+              _asset("vits-piper-ru_RU-dmitri-medium-fp16.tar.bz2"),
+              _asset("vits-piper-en_GB-sweetbbak-amy-int8.tar.bz2"),
+              _asset("vits-piper-en_US-glados-int8.tar.bz2"),
+              _asset("vits-piper-de_DE-tiny-medium-int8.tar.bz2", size=1000),
+              _asset("vits-piper-xx_XX-bad-medium-int8.tar.bz2"),
+              _asset("vits-piper-fr_FR-nohash-medium-int8.tar.bz2"),
+              _asset("vits-piper-pl_PL-moved-medium-int8.tar.bz2", url="https://evil.example/x.tar.bz2"),
+              _asset("vits-piper-../escape-int8.tar.bz2"),
+              _asset("vits-piper-it_IT-viaapi-medium-int8.tar.bz2", digest="sha256:" + "b" * 64),
+              _asset("kokoro-multi-lang-v1_0.tar.bz2")]
+    found = {v["id"]: v for v in store.build_catalog(assets, sums)}
+    assert sorted(found) == ["en_GB-sweetbbak-amy", "en_US-glados", "it_IT-viaapi-medium", "ru_RU-dmitri-medium"]
+    assert found["ru_RU-dmitri-medium"]["quality"] == "medium" and found["ru_RU-dmitri-medium"]["language"] == "ru-RU"
+    assert found["en_GB-sweetbbak-amy"]["quality"] == "" and found["en_GB-sweetbbak-amy"]["name"] == "Sweetbbak Amy"
+    assert found["it_IT-viaapi-medium"]["sha256"] == "b" * 64
+
+    release = {"assets": assets}
+    calls = []
+
+    def fake_get(url, timeout=30):
+        calls.append(url)
+        if url == store.RELEASE_API:
+            return json.dumps(release).encode()
+        if url == store.CHECKSUMS:
+            return sums.encode()
+        raise store.VoiceError("network", "unexpected")
+
+    monkeypatch.setattr(store, "_get", fake_get)
+    assert store.catalog() == [] and store.is_stale()
+    listed = store.refresh()
+    assert [v["id"] for v in listed] == [v["id"] for v in store.catalog()] and not store.is_stale()
+    assert all(v["url"].startswith(BASE) for v in listed)
+
+    def offline(url, timeout=30):
+        raise store.VoiceError("network", "down")
+
+    monkeypatch.setattr(store, "_get", offline)
+    with pytest.raises(store.VoiceError):
+        store.refresh()
+    assert len(store.catalog()) == 4, "the saved list survives a failed refresh"
+
+    cache = json.loads(store._cache_file().read_text(encoding="utf-8"))
+    cache["voices"][0]["url"] = "https://evil.example/x.tar.bz2"
+    store._cache_file().write_text(json.dumps(cache), encoding="utf-8")
+    assert len(store.catalog()) == 3, "an entry pointing outside the release is dropped"
+
+
+def test_voice_license_is_read_from_the_card_and_classified(env, monkeypatch):
+    from app.modules.tts import neural, voices_store as store
+
+    for text, usage in [("CC0", "free"), ("CC BY 4.0", "free"), ("CC BY-NC-SA 4.0", "noncommercial"),
+                        ("Research use only", "research"), ("Unknown", "unknown"), ("See URL", "unknown"),
+                        ("https://example.org/license.html", "unknown")]:
+        assert store.classify(text) == usage, text
+    assert store.parse_card("# Card\n\n* URL: x\n* License: CC0\n") == "CC0" and store.parse_card("nothing") == ""
+
+    voice = {"id": "ru_RU-dmitri-medium", "quality": "medium"}
+    assert store.card_url(voice) == store.CARDS + "ru/ru_RU/dmitri/medium/MODEL_CARD"
+    assert store.card_url({"id": "en_US-glados", "quality": ""}) == ""
+    asked = []
+
+    def fake_get(url, timeout=30):
+        asked.append(url)
+        return b"# Model card\n\n## Dataset\n\n* License: CC BY-NC-SA 4.0\n"
+
+    monkeypatch.setattr(store, "_get", fake_get)
+    assert store.license_of(voice) == {"license": "CC BY-NC-SA 4.0", "usage": "noncommercial"}
+    assert store.license_of(voice, allow_network=False) == {"license": "Unknown", "usage": "unknown"}
+    folder = neural.voices_dir() / "ru_RU-dmitri-medium"
+    folder.mkdir(parents=True)
+    (folder / "MODEL_CARD").write_text("* License: CC0\n", encoding="utf-8")
+    assert store.license_of(voice) == {"license": "CC0", "usage": "free"} and len(asked) == 1
 
 
 @pytest.fixture
