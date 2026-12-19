@@ -1,6 +1,6 @@
 # Developing PNG Streamer
 
-A guide for someone who joins the project. The README describes what the program does; this file describes how it is put together and the rules the code follows.
+A guide for someone who joins the project. The README describes what the program does. This file describes how the program is built and which rules the code follows.
 
 ## Run, test, build
 
@@ -16,7 +16,7 @@ dist/PNGStreamer/PNGStreamer --self-test                # smoke test of the buil
 Run from source, the program keeps its data in `./data` next to the checkout; `PNGSTREAMER_DATA` points it elsewhere.
 A build run from a checkout's `dist` folder uses the checkout's `data` folder too.
 
-Releases: bump `app/version.py`, push a tag `vX.Y.Z` with the same version, and `.github/workflows/release.yml` builds the Windows installer and the Linux AppImage and makes a **draft** release. Updates reach users only after the draft is published, and only the installed app whose version equals a published release updates itself.
+To make a release, change the version in `app/version.py`. Then push a tag `vX.Y.Z` with the same version. The workflow `.github/workflows/release.yml` builds the Windows installer and the Linux AppImage. It makes a **draft** release. Users get an update only after you publish the draft. Only an installed program whose version equals a published release updates itself.
 
 ## Layout
 
@@ -39,20 +39,20 @@ Releases: bump `app/version.py`, push a tag `vX.Y.Z` with the same version, and 
 ## Rules the code follows
 
 * **No comments in code** (`#`, `//`, `/* */`, `<!-- -->`). Names and small functions carry the meaning. Config files keep theirs.
-* **Strings:** every user-facing string has an entry in the Russian and English dicts (`app/ui/i18n_*.py`, `app/ui/i18n_studio.py` for the Studio) and in all 11 other languages (`app/assets/locales/*.json`, `app/studio/locales/*.json`). Tests check that the languages have the same keys.
+* **Strings:** every string that the user sees needs an entry in the Russian and English dicts (`app/ui/i18n_*.py`; `app/ui/i18n_studio.py` for the Studio). It also needs an entry in the 11 other languages (`app/assets/locales/*.json`, `app/studio/locales/*.json`). Tests check that the languages have the same keys.
 * **Node names** on the event canvas stay in English in every language.
 * **Documentation** (README, CHANGELOG, `docs/`) is in English only.
 * **Data** lives in `./data` and is never touched by updates. Schemas get new fields as defaults; do not break old files.
-* **Network:** the program does not call outside services on its own except for chat, Twitch, update checks, and downloads of voices (from GitHub and Hugging Face, hash-checked). Anything else goes through a plugin.
-* **Safety of files that come from outside** (archives, voices, templates, plugins): unpack into a temporary folder, with limits, refuse paths that leave it, and only then move the result into place. See `voices_store.py` and `custom_voices.py`.
+* **Network:** the program calls outside services only for chat, Twitch, update checks, and voice downloads. Voices come from GitHub and Hugging Face, and the program checks their hash. Anything else goes through a plugin.
+* **Files from outside** (archives, voices, templates, plugins): unpack them into a temporary folder and apply size limits. Refuse paths that leave the folder. Then move the result into place. See `voices_store.py` and `custom_voices.py`.
 * **Windows paths:** native libraries read the system code page, so a Cyrillic user name breaks them; see `neural.native_path`.
 * **Commits** go to `dev`, one finished piece per commit.
 
 ## Things worth knowing
 
 * **Speech engine licenses.** sherpa-onnx 1.13.8 is used because it still contains eSpeak NG (GPL-3), which Piper voices need. Version 2.x dropped it. This is why the program itself is GPL-3. Voices have their own licenses: see `docs/custom-voices.md` and `licenses/THIRD_PARTY_NOTICES.md`.
-* **Custom voices:** a raw Piper model is converted on import (tokens from the phoneme table, engine information appended to the `.onnx`); multi-letter phonemes are dropped because the engine rejects them.
+* **Custom voices:** the program converts a raw Piper model when you add it. It makes the tokens from the phoneme table and adds the engine information to the `.onnx` file. It drops multi-letter phonemes because the engine rejects them.
 * **A flaky test:** `tests/test_widgets.py::test_browser_page_looks_like_the_studio` sometimes fails in the full run and passes alone. The cause is not found.
 * **Linux:** the audio sources and `pw-record` were verified on a headless server only. Hotkeys, voices and the tray still need a run on a real desktop: `docs/linux-test-checklist.md`.
-* **Not verified yet:** the built exe speaking with a downloaded neural voice on a clean machine; mixed Russian and English messages on real voices.
+* **Not verified yet:** the built exe with a downloaded neural voice on a clean machine, and mixed Russian and English messages on real voices.
 * **Parked ideas** are not in the repository (`docs/internal` is local to the author's machine). Ask the author.

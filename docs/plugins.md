@@ -2,11 +2,11 @@
 
 A plugin is a small program that PNG Streamer starts as its own child process. It can:
 
-- add **events**: they become triggers on the event canvas, or arrive as one of the app's own events (a donation, a follow…);
+- add **events**. An event becomes a trigger on the event canvas, or it arrives as one of the program's own events (a donation, a follow…);
 - add **actions**: they become action nodes on the event canvas;
 - add **voices** for the chat voice.
 
-If a plugin crashes or stops answering, the app restarts it after a pause (1 s, 2 s, 4 s… up to a minute). After 5 crashes in 10 minutes it stays off until it is turned on again. The app itself keeps running.
+If a plugin crashes or stops answering, the program restarts it after a pause. The pause is 1 s, 2 s, 4 s, and so on, up to one minute. After 5 crashes in 10 minutes it stays off until it is turned on again. The app itself keeps running.
 
 Plugins are listed in **Settings → Plugins**. They come from three places:
 
@@ -52,9 +52,9 @@ my-plugin/
 
 - `id`: lowercase letters, digits, `-` and `_`, 2–41 characters. It must be unique.
 - `name`, `description` and every `label` are either a string or a map from language code to text. English (`en`) is the fallback.
-- `run`: either `{"python": "main.py"}` (runs in the app's own Python, no Python install needed) or `{"command": ["program", "arg"]}` (any executable that speaks the protocol below).
+- `run`: use `{"python": "main.py"}` to run the plugin in the program's own Python (no Python install is needed). Use `{"command": ["program", "arg"]}` for any executable that uses the protocol below.
 - `permissions`: plain words shown to the user before a plugin that is not built in is turned on. They are not enforced; they tell the user what the plugin does.
-- `settings`: types are `text`, `secret`, `number`, `bool` and `choice`. `secret` values are kept in the system's secret store (Windows: DPAPI; Linux: the keyring, or a file only your user can read), never in `settings.json`. The plugin receives all values when it starts, and is restarted when the user saves them.
+- `settings`: types are `text`, `secret`, `number`, `bool` and `choice`. The program keeps `secret` values in the secret store of the system, never in `settings.json`. On Windows this is DPAPI. On Linux this is the keyring, or a file that only your user can read. The plugin receives all values when it starts, and is restarted when the user saves them.
 
 ## A Python plugin
 
@@ -84,7 +84,7 @@ if __name__ == "__main__":
     plugin.run()
 ```
 
-- `plugin.event_type(id, title=…, standard="")`: declares an event. With `standard`, the event is published as that app event (`donation`, `follow`, `sub`, `resub`, `gift`, `cheer`, `raid`, `reward`, `chat.message`, `chat.command`, `stream.online`, `stream.offline`), so every trigger that knows that type reacts to it. Without it, the event gets its own trigger node, `plugin.<id>.<event>`.
+- `plugin.event_type(id, title=…, standard="")`: declares an event. With `standard`, the program publishes the event as that program event. The types are `donation`, `follow`, `sub`, `resub`, `gift`, `cheer`, `raid`, `reward`, `chat.message`, `chat.command`, `stream.online`, and `stream.offline`. Every trigger that knows the type reacts to the event. Without it, the event gets its own trigger node, `plugin.<id>.<event>`.
 - `plugin.emit(event, user=…, text=…, amount=…, currency=…, **data)`: sends an event. `user` is `{"id", "login", "name", "roles"}`; every field is optional. Extra keyword arguments land in the event's `data`.
 - `@plugin.action(id, title=…, props=[…])`: an action node. Props types are `text`, `number`, `bool` and `choice`. The function receives the node's values and the event that started the run, and returns `True` or `False`. It runs in its own thread and has 5 seconds to finish.
 - `@plugin.voices` and `@plugin.speak`: voices for the chat voice. `voices()` returns `[{"id", "name", "language"}]`; `speak(text, voice, rate, pitch)` returns the bytes of a WAV file.
@@ -92,13 +92,14 @@ if __name__ == "__main__":
 - `@plugin.on_stop`: runs when the app stops the plugin.
 - `plugin.status("running" | "error", detail)`: what Settings shows next to the plugin.
 - `plugin.log(level, text)`: a line in the plugin's log. `print()` and errors also go there.
-- `plugin.settings` holds the current settings; `plugin.data_dir` is a folder of the plugin's own in the app's data, for tokens, downloads and caches.
+- `plugin.settings` holds the current settings.
+- `plugin.data_dir` is the own folder of the plugin in the data of the program. Use it for tokens, downloads, and caches.
 
 The app's Python includes the standard library and `websockets`. Put anything else in `lib/`.
 
 ## The protocol
 
-Any program can be a plugin if it reads and writes one JSON object per line, in UTF-8, on stdin and stdout. Anything written to stderr goes to the plugin's log.
+Any program can be a plugin. The program must read and write one JSON object per line, in UTF-8, on stdin and stdout. Anything written to stderr goes to the plugin's log.
 
 The plugin speaks first:
 
@@ -136,7 +137,7 @@ After that:
 
 ## Packing
 
-A `.pgx` file is a zip of the plugin folder: either the files at its root or a single folder that holds them. **Settings → Plugins → Install plugin** unpacks it into `data/plugins/<id>/`, replacing an older version. Paths that would leave that folder are skipped. A new plugin stays off until the user turns it on.
+A `.pgx` file is a zip of the plugin folder. The files are at the root of the zip, or they are in one folder in the zip. **Settings → Plugins → Install plugin** unpacks it into `data/plugins/<id>/`, replacing an older version. Paths that would leave that folder are skipped. A new plugin stays off until the user turns it on.
 
 ## Built-in plugins
 
