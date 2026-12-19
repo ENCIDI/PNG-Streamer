@@ -159,6 +159,8 @@ def _clamp(value: Any, low: float, high: float, default: float) -> float:
 def level_of(block) -> float:
     """Loudness of a block of samples on the app's 0..100 scale (-60 dB .. 0 dB)."""
     rms = float(numpy.sqrt(numpy.mean(numpy.square(block)))) if block is not None and len(block) else 0.0
+    if not math.isfinite(rms):
+        return 0.0
     db = 20 * math.log10(max(rms, 1e-7))
     return max(min((db + 60) / 60 * 100, 100), 0)
 
@@ -250,9 +252,13 @@ class AudioSource:
             if self.kind != "mic" and self._last_block and time.monotonic() - self._last_block > SILENCE_AFTER:
                 self._smoothed = 0.0
                 self._volume = 0.0
+            if not math.isfinite(self._volume):
+                self._volume = self._smoothed = 0.0
             return self._volume
 
     def set_volume(self, level: float) -> None:
+        if not math.isfinite(level):
+            level = 0.0
         with self._lock:
             self._volume = level
             self._smoothed = level

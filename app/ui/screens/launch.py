@@ -1,3 +1,4 @@
+import math
 from typing import Any, Dict, Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -424,6 +425,8 @@ class LaunchScreen(Screen):
             return
         if self.slot_id != slots.MAIN:
             volume = self.state.slot_volume(self.slot_id)
+        if not math.isfinite(volume):
+            volume = 0.0
         self.value.setText(str(int(volume)))
         self.meter.set_level(volume)
         if lm.is_advanced(self._image_profile):

@@ -105,6 +105,15 @@ def test_audio_source_levels_gates_and_silence():
     source._last_block = time.monotonic() - 1
     assert source.volume() == 0, "a loopback that stopped sending is silent, not stuck"
     assert am.level_of(numpy.zeros(10)) == 0 and am.level_of(numpy.ones(10)) == 100
+    assert am.level_of(numpy.full(10, numpy.nan)) == 0 and am.level_of(numpy.full(10, numpy.inf)) == 0
+    broken = am.AudioSource("broken")
+    broken.feed(numpy.full(10, numpy.nan))
+    broken.feed(numpy.ones(10))
+    assert broken.volume() > 0
+    broken._volume = float("nan")
+    assert broken.volume() == 0
+    broken.set_volume(float("nan"))
+    assert broken.volume() == 0
 
 
 def test_capture_failure_is_reported(monkeypatch):
