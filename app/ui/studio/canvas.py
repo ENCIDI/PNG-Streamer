@@ -496,6 +496,9 @@ class StudioCanvas(QWidget):
         return None
 
     def wheelEvent(self, event) -> None:
+        if event.angleDelta().y() == 0:
+            event.accept()
+            return
         factor = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
         if self.tool == "mesh" and event.modifiers() & Qt.AltModifier:
             if self.mesh_mode == "brush":

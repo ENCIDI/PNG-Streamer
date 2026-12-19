@@ -1199,3 +1199,27 @@ def i18n_text(key):
     from app.ui import i18n
 
     return i18n.t(key)
+
+
+def test_mouse_wheel_tilt_and_side_buttons_do_nothing_on_the_event_board(application, qt_app):
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent, QWheelEvent
+    from PySide6.QtWidgets import QApplication
+
+    window = _studio(application, qt_app, "bouncy")
+    window.show_mode("events")
+    qt_app.processEvents()
+    board = window.mode_editors["events"].board
+    before = board.transform().m11()
+    tilt = QWheelEvent(QPointF(50, 50), QPointF(50, 50), QPoint(0, 0), QPoint(120, 0), Qt.NoButton, Qt.NoModifier,
+                       Qt.NoScrollPhase, False)
+    QApplication.sendEvent(board.viewport(), tilt)
+    board.wheelEvent(tilt)
+    assert board.transform().m11() == before
+    for button in (Qt.BackButton, Qt.ForwardButton):
+        for kind in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease):
+            press = QMouseEvent(kind, QPointF(50, 50), QPointF(50, 50), button, button, Qt.NoModifier)
+            getattr(board, "mousePressEvent" if kind == QEvent.MouseButtonPress else "mouseReleaseEvent")(press)
+            assert press.isAccepted()
+    assert board.transform().m11() == before
+    window.close()

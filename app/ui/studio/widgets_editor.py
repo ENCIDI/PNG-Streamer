@@ -563,6 +563,9 @@ class WidgetView(QGraphicsView):
             self.fitInView(QRectF(-40, -40, widget["size"][0] + 80, widget["size"][1] + 80), Qt.KeepAspectRatio)
 
     def wheelEvent(self, event) -> None:
+        if event.angleDelta().y() == 0:
+            event.accept()
+            return
         factor = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
         if 0.05 <= self.transform().m11() * factor <= 4:
             self.scale(factor, factor)

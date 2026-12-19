@@ -105,6 +105,9 @@ class OutputPreview(QWidget):
         self.moved.emit(0.0, 0.0)
 
     def wheelEvent(self, event) -> None:
+        if event.angleDelta().y() == 0:
+            event.accept()
+            return
         factor = 1.05 if event.angleDelta().y() > 0 else 1 / 1.05
         self.scaled.emit(max(0.1, min(4.0, round(self.output["scale"] * factor, 3))))
 

@@ -621,6 +621,9 @@ class GraphView(QGraphicsView):
         menus.popup(menu, event.globalPos())
 
     def wheelEvent(self, event) -> None:
+        if event.angleDelta().y() == 0:
+            event.accept()
+            return
         factor = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
         self.auto_fit = False
         self.scale(factor, factor)

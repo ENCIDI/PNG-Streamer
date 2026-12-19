@@ -828,6 +828,9 @@ class BoardView(QGraphicsView):
         return self._reasons[key]
 
     def mousePressEvent(self, event) -> None:
+        if event.button() in (Qt.BackButton, Qt.ForwardButton):
+            event.accept()
+            return
         if event.button() == Qt.MiddleButton or (event.button() == Qt.LeftButton and self._space):
             self._pan = event.position()
             self.setCursor(Qt.ClosedHandCursor)
@@ -865,6 +868,9 @@ class BoardView(QGraphicsView):
         self.setCursor(Qt.ArrowCursor)
 
     def mouseReleaseEvent(self, event) -> None:
+        if event.button() in (Qt.BackButton, Qt.ForwardButton):
+            event.accept()
+            return
         if self._pan is not None:
             self._pan = None
             self.setCursor(Qt.ArrowCursor)
@@ -894,6 +900,9 @@ class BoardView(QGraphicsView):
         super().mouseReleaseEvent(event)
 
     def wheelEvent(self, event) -> None:
+        if event.angleDelta().y() == 0:
+            event.accept()
+            return
         factor = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
         zoom = self.transform().m11() * factor
         if 0.2 <= zoom <= 3.0:
