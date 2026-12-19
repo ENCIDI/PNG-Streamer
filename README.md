@@ -4,7 +4,7 @@
 ![Framework](https://img.shields.io/badge/UI-Qt%20(PySide6)-41CD52?logo=qt&logoColor=white)
 ![Backend](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi&logoColor=white)
 ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux-informational)
-![License](https://img.shields.io/badge/License-MIT-yellow.svg)
+![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)
 
 **PNG Streamer** is a desktop app for streamers and content creators. It animates your PNG avatar (PNGTuber / VTuber overlay) from your microphone in real time and serves a transparent web widget you add to OBS Studio as a Browser Source. Start with a few frames switched by volume, or build a fully rigged avatar in the built-in **Studio** (beta): layers, keyframed clips, a state machine graph with timed transitions, physics and mesh deformation. On top of that: a control panel on your phone and a Twitch chat overlay.
 
@@ -325,4 +325,4 @@ Releases are built by GitHub Actions: bump `app/version.py`, push a tag `vX.Y.Z`
 ---
 
 ### 📜 License
-PNG Streamer is distributed under the **MIT License** — free for personal and commercial use, including streams and videos. Builds include Qt (PySide6) under the LGPLv3 and the Inter font under the SIL OFL 1.1; see [`licenses/`](licenses/THIRD_PARTY_NOTICES.md).
+PNG Streamer is distributed under the **GNU General Public License v3** — free to use, including on streams and in videos, and free to modify and share under the same terms. Builds include Qt (PySide6) under the LGPLv3, eSpeak NG under the GPLv3 and the Inter font under the SIL OFL 1.1; see [`licenses/`](licenses/THIRD_PARTY_NOTICES.md). Neural voices are downloaded separately and each keeps its own license.
