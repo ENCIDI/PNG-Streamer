@@ -5,6 +5,7 @@ avatar's mouth (sound sources of kind "tts" follow the voice).
 Message texts never go to the log."""
 import base64
 import itertools
+import queue
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Set
@@ -27,7 +28,9 @@ DEFAULTS: Dict[str, Any] = {
     "tts-pitch": 1.0, "tts-volume": 80, "tts-output": "", "tts-max-length": 200, "tts-too-long": "cut",
     "tts-link-word": "", "tts-skip-emotes": True, "tts-banned": "", "tts-banned-mode": "skip",
     "tts-skip-hidden": True, "tts-delay": 3, "tts-queue": 20, "tts-gap": 0.3, "tts-mod-skip": True,
+    "tts-stale": 60, "tts-threads": 2,
 }
+AHEAD = 2
 BROWSER = "browser"
 
 
@@ -48,7 +51,9 @@ class Item:
         self.priority = PRIORITY.get(kind, 0)
         self.login = login
         self.message_id = message_id
-        self.ready_at = time.monotonic() + max(0.0, delay)
+        self.created = time.monotonic()
+        self.ready_at = self.created + max(0.0, delay)
+        self.cancelled = False
 
 
 class Speaker:
@@ -60,6 +65,9 @@ class Speaker:
         self._skip = threading.Event()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._synth_thread: Optional[threading.Thread] = None
+        self._ready: "queue.Queue" = queue.Queue(maxsize=AHEAD)
+        self._inflight: List[Item] = []
         self._listeners: List[Callable[[], None]] = []
         self._last: Dict[str, float] = {}
         self._last_any = -1e9
@@ -86,6 +94,9 @@ class Speaker:
             self._stop.clear()
             self._thread = threading.Thread(target=self._run, name="tts", daemon=True)
             self._thread.start()
+            self._synth_thread = threading.Thread(target=self._synth_loop, name="tts-synth", daemon=True)
+            self._synth_thread.start()
+            threading.Thread(target=self._warm_up, name="tts-warm", daemon=True).start()
 
     def stop(self) -> None:
         if self._unsubscribe is not None:
@@ -95,13 +106,23 @@ class Speaker:
         self._skip.set()
         with self._lock:
             self._lock.notify_all()
-        if self._thread is not None:
-            self._thread.join(2.0)
-            self._thread = None
+        for name in ("_thread", "_synth_thread"):
+            worker = getattr(self, name)
+            if worker is not None:
+                worker.join(2.0)
+                setattr(self, name, None)
+        with self._lock:
+            self._inflight.clear()
+        while True:
+            try:
+                self._ready.get_nowait()
+            except queue.Empty:
+                break
 
     def status(self) -> Dict[str, Any]:
         with self._lock:
-            return {"speaking": self.current is not None, "queue": len(self.queue), "paused": self.paused,
+            waiting = len([i for i in self._inflight if i is not self.current and not i.cancelled])
+            return {"speaking": self.current is not None, "queue": len(self.queue) + waiting, "paused": self.paused,
                     "text": self.current.text if self.current else ""}
 
     def say(self, text: str, voice: str = "", kind: str = "manual", login: str = "", message_id: str = "",
@@ -124,12 +145,17 @@ class Speaker:
         return True
 
     def skip(self) -> None:
+        with self._lock:
+            if self.current is not None:
+                self.current.cancelled = True
         self._skip.set()
         self._changed()
 
     def clear(self) -> None:
         with self._lock:
             self.queue.clear()
+            for item in self._inflight:
+                item.cancelled = True
         self._skip.set()
         self._changed()
 
@@ -144,9 +170,12 @@ class Speaker:
             before = len(self.queue)
             self.queue = [i for i in self.queue if not test(i)]
             changed = len(self.queue) != before
-            if self.current is not None and test(self.current):
-                self._skip.set()
-                changed = True
+            for item in self._inflight:
+                if not item.cancelled and test(item):
+                    item.cancelled = True
+                    changed = True
+                    if item is self.current:
+                        self._skip.set()
         if changed:
             self._changed()
 
@@ -230,38 +259,90 @@ class Speaker:
         with self._lock:
             while not self._stop.is_set():
                 now = time.monotonic()
+                stale = float(settings().get("tts-stale") or 0)
+                if stale:
+                    self.queue = [i for i in self.queue if i.priority > 0 or now - i.ready_at <= stale]
                 ready = [i for i in self.queue if i.ready_at <= now]
                 if ready and not self.paused:
                     item = max(ready, key=lambda i: (i.priority, -i.id))
                     self.queue.remove(item)
-                    self.current = item
+                    self._inflight.append(item)
                     return item
                 waits = [i.ready_at - now for i in self.queue if i.ready_at > now]
                 self._lock.wait(min(waits) if waits and not self.paused else 0.5)
         return None
 
-    def _run(self) -> None:
+    def _put(self, entry) -> bool:
+        while not self._stop.is_set():
+            try:
+                self._ready.put(entry, timeout=0.2)
+                return True
+            except queue.Full:
+                continue
+        return False
+
+    def _warm_up(self) -> None:
+        config = settings()
+        voice = config["tts-voice"]
+        if not config["tts-enabled"] or not str(voice).startswith("neural:"):
+            return
+        engine = engines.ENGINES.get("neural")
+        try:
+            if engine is not None and engine.available():
+                engine.warm_up(voice)
+        except Exception as error:
+            _LOGGER.warning("Warming up the voice failed: %s", error)
+
+    def _synth_loop(self) -> None:
         while not self._stop.is_set():
             item = self._next()
             if item is None:
                 continue
-            self._skip.clear()
-            self._changed()
             config = settings()
             try:
                 for chunk in filters.sentences(item.text):
-                    if self._skip.is_set() or self._stop.is_set():
+                    if item.cancelled or self._stop.is_set():
                         break
                     samples, rate = engines.synthesize(chunk, item.voice, float(config["tts-rate"] or 1),
                                                        float(config["tts-pitch"] or 1))
-                    self._play(samples, rate, config)
+                    if item.cancelled or not self._put((item, samples, rate, config)):
+                        break
             except Exception as error:
                 _LOGGER.warning("Reading aloud failed: %s", error)
-            with self._lock:
-                self.current = None
-            am.feed_tts(numpy.zeros(256, dtype=numpy.float32))
-            self._changed()
-            self._stop.wait(max(0.0, float(config["tts-gap"] or 0)))
+            self._put((item, None, 0, config))
+
+    def _run(self) -> None:
+        started: Set[int] = set()
+        while not self._stop.is_set():
+            try:
+                item, samples, rate, config = self._ready.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            if samples is None:
+                with self._lock:
+                    if item in self._inflight:
+                        self._inflight.remove(item)
+                    played = item.id in started
+                    started.discard(item.id)
+                    if self.current is item:
+                        self.current = None
+                if played:
+                    am.feed_tts(numpy.zeros(256, dtype=numpy.float32))
+                    self._changed()
+                    self._stop.wait(max(0.0, float(config["tts-gap"] or 0)))
+                continue
+            if item.cancelled:
+                continue
+            if item.id not in started:
+                started.add(item.id)
+                with self._lock:
+                    self.current = item
+                self._skip.clear()
+                self._changed()
+            try:
+                self._play(samples, rate, config)
+            except Exception as error:
+                _LOGGER.warning("Reading aloud failed: %s", error)
 
     def _play(self, samples: numpy.ndarray, rate: int, config: Dict[str, Any]) -> None:
         gain = max(0.0, min(1.0, float(config["tts-volume"] or 0) / 100.0))

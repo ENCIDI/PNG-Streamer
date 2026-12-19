@@ -449,3 +449,81 @@ def test_voice_catalog_is_complete_and_defaults_exist_per_language():
     assert store.default_for("en")["id"] == "en_US-amy-medium"
     assert store.default_for("de") is None
     assert [v["id"] for v in found if v["usage"] == "free"] == ["ru_RU-dmitri-medium", "ru_RU-denis-medium"]
+
+
+@pytest.fixture
+def slow_voice(env, monkeypatch):
+    sm.init_storage()
+    sm.update_settings({"tts-enabled": True, "tts-delay": 0, "tts-user-cooldown": 0, "tts-gap": 0,
+                        "tts-read-chat": True, "tts-read-names": False})
+    log = {"synth": [], "played": []}
+
+    class Slow(engines.Engine):
+        id = "slow"
+        name = "Slow"
+
+        def available(self):
+            return True
+
+        def voices(self):
+            return [{"id": "slow:one", "name": "One", "language": "en-US"}]
+
+        def synthesize(self, text, voice, rate, pitch):
+            log["synth"].append((text, time.monotonic()))
+            time.sleep(0.2)
+            return numpy.full(3200, 0.5, dtype=numpy.float32), 16000
+
+    monkeypatch.setattr(engines, "ENGINES", {"slow": Slow()})
+    monkeypatch.setattr(engines, "_voices_cache", {})
+    speaker = service.Speaker()
+    monkeypatch.setattr(service, "speaker", speaker)
+    monkeypatch.setattr(speaker, "_open", lambda output, rate: None)
+    monkeypatch.setattr(speaker, "_play", lambda samples, rate, config: (log["played"].append(time.monotonic()), time.sleep(0.2)))
+    yield speaker, log
+    speaker.stop()
+
+
+def test_next_phrase_is_made_while_the_current_one_plays(slow_voice):
+    speaker, log = slow_voice
+    speaker.start()
+    started = time.monotonic()
+    for index in range(4):
+        speaker.say(f"phrase {index}", "slow:one", "chat", message_id=f"m{index}", delay=0)
+    assert _wait(lambda: len(log["played"]) == 4, 6)
+    total = time.monotonic() - started
+    assert total < 4 * 0.4 - 0.2, f"no overlap: {total:.2f}s"
+    assert [t for t, _ in log["synth"]] == [f"phrase {i}" for i in range(4)]
+    assert _wait(lambda: speaker.status()["speaking"] is False and speaker.status()["queue"] == 0)
+
+
+def test_skip_clear_and_deleted_messages_reach_phrases_made_ahead(slow_voice):
+    speaker, log = slow_voice
+    speaker.start()
+    for index in range(4):
+        speaker.say(f"phrase {index}", "slow:one", "chat", message_id=f"m{index}", delay=0)
+    assert _wait(lambda: len(log["played"]) >= 1)
+    speaker.handle(make_event("twitch", "chat.deleted", data={"message_id": "m2"}))
+    speaker.skip()
+    assert _wait(lambda: speaker.status()["speaking"] is False and speaker.status()["queue"] == 0, 6)
+    spoken_count = len(log["played"])
+    assert spoken_count <= 3
+    speaker.say("another", "slow:one", "chat", message_id="n1", delay=0)
+    speaker.say("and another", "slow:one", "chat", message_id="n2", delay=0)
+    assert _wait(lambda: len(log["played"]) > spoken_count)
+    speaker.clear()
+    assert _wait(lambda: speaker.status()["queue"] == 0 and speaker.status()["speaking"] is False, 4)
+    count = len(log["played"])
+    time.sleep(0.5)
+    assert len(log["played"]) == count
+
+
+def test_old_chat_messages_are_dropped_but_donations_are_kept(slow_voice):
+    speaker, log = slow_voice
+    sm.update_settings({"tts-stale": 0.3})
+    speaker.say("old chat", "slow:one", "chat", message_id="a", delay=0)
+    speaker.say("old donation", "slow:one", "donation", message_id="b", delay=0)
+    time.sleep(0.5)
+    speaker.start()
+    assert _wait(lambda: [t for t, _ in log["synth"]] == ["old donation"], 3)
+    time.sleep(0.5)
+    assert [t for t, _ in log["synth"]] == ["old donation"]
