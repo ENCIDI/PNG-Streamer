@@ -145,7 +145,6 @@ A `.pgx` file is a zip of the plugin folder: either the files at its root or a s
 | OBS Studio | switch scenes, show or hide sources, start and stop recording or streaming; scene and output changes as events (obs-websocket 5) |
 | StreamElements | tips as donations (Astro WebSocket, JWT token) |
 | Streamlabs | donations (Socket API token) |
-| DonationAlerts | donations (needs your own DonationAlerts application id) |
 | HTTP request | an action that calls an address on a list of allowed hosts |
 | ElevenLabs voices | cloud voices for the chat voice (API key; message texts are sent to ElevenLabs) |
 | Piper neural voices | optional: your own voices through the separate Piper program (the app already has built-in neural voices on the Speech tab) |

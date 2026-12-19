@@ -87,7 +87,7 @@ def test_manifest_is_checked(tmp_path):
 
 def test_builtin_plugins_have_valid_manifests():
     found = {read_manifest(folder)["id"] for folder in BUILTIN.iterdir() if folder.is_dir()}
-    assert found == {"obs", "streamelements", "streamlabs", "donationalerts", "http", "elevenlabs", "piper"}
+    assert found == {"obs", "streamelements", "streamlabs", "http", "elevenlabs", "piper"}
 
 
 def test_plugin_runs_registers_and_survives_crash(tmp_path, events):
