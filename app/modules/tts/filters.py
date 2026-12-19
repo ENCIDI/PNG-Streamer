@@ -5,7 +5,7 @@ from typing import Any, Dict, Iterable, List, Optional
 LINK = re.compile(r"(?i)\b(?:https?://\S+|www\.\S+|[a-z0-9-]+\.(?:com|net|org|ru|tv|gg|io|me|ly|be|co|uk|de|ua)\b\S*)")
 REPEAT = re.compile(r"(.)\1{3,}")
 SPACES = re.compile(r"\s+")
-EMOJI = re.compile("[🀀-🫿☀-➿⬀-⯿️‍⃣󠀠-󠁿]")
+EMOJI = re.compile(r"[🀀-🫿☀-➿⬀-⯿️‍⃣󠀠-󠁿]")
 
 
 def words(text: str) -> List[str]:
