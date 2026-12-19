@@ -317,3 +317,135 @@ def test_neural_engine_is_the_first_default_voice(env, monkeypatch, neural_dir, 
     assert ids and list(engines.ENGINES)[0] == "neural"
     assert engines.default_voice("ru-RU") == "neural:ru_RU-dmitri-medium"
     assert engines.default_voice("en") == "neural:en_US-amy-medium"
+
+
+@pytest.fixture
+def voice_server(neural_dir):
+    import hashlib
+    import http.server
+    import io
+    import tarfile
+    import threading
+
+    def archive(folder, extra=None):
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:bz2") as pack:
+            files = {f"{folder}/model.onnx": b"m" * 5000, f"{folder}/tokens.txt": b"a 1",
+                     f"{folder}/MODEL_CARD": b"card", f"{folder}/espeak-ng-data/phontab": b"p"}
+            files.update(extra or {})
+            for name, data in files.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                pack.addfile(info, io.BytesIO(data))
+        return buffer.getvalue()
+
+    blobs = {"/good.tar.bz2": archive("vits-piper-xx_XX-one-medium-int8"),
+             "/second.tar.bz2": archive("vits-piper-xx_XX-two-medium-int8"),
+             "/evil.tar.bz2": archive("vits-piper-xx_XX-evil-medium-int8", {"../../escape.txt": b"bad"})}
+    served = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            data = blobs.get(self.path)
+            if data is None:
+                self.send_error(404)
+                return
+            start = 0
+            header = self.headers.get("Range")
+            if header:
+                start = int(header.split("=")[1].split("-")[0])
+                served.append(start)
+                self.send_response(206)
+            else:
+                self.send_response(200)
+            self.send_header("Content-Length", str(len(data) - start))
+            self.end_headers()
+            self.wfile.write(data[start:])
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def entry(path, voice_id):
+        data = blobs[path]
+        return {"id": voice_id, "url": f"http://127.0.0.1:{server.server_address[1]}{path}", "size": len(data),
+                "sha256": hashlib.sha256(data).hexdigest()}
+
+    yield entry, blobs, served, neural_dir
+    server.shutdown()
+
+
+def test_voice_download_is_verified_unpacked_and_shares_espeak_data(voice_server):
+    from app.modules.tts import voices_store as store
+
+    entry, blobs, served, folder = voice_server
+    seen = []
+    store.install(entry("/good.tar.bz2", "xx_XX-one-medium"), progress=lambda done, total: seen.append((done, total)))
+    assert seen and seen[-1][0] == seen[-1][1]
+    assert (folder / "xx_XX-one-medium" / "model.onnx").exists() and (folder / "xx_XX-one-medium" / "MODEL_CARD").exists()
+    assert not (folder / "xx_XX-one-medium" / "espeak-ng-data").exists()
+    assert (folder / "espeak-ng-data" / "phontab").read_bytes() == b"p"
+    assert [p.name for p in folder.iterdir() if p.name.startswith(".")] == []
+    assert store.is_installed("xx_XX-one-medium")
+    store.install(entry("/second.tar.bz2", "xx_XX-two-medium"))
+    assert {"xx_XX-one-medium", "xx_XX-two-medium"} <= set(store.installed())
+    assert store.disk_size("xx_XX-one-medium") > 5000
+    assert store.remove("xx_XX-two-medium") and not store.is_installed("xx_XX-two-medium")
+    assert (folder / "espeak-ng-data").exists()
+    assert store.remove("xx_XX-one-medium") and (folder / "espeak-ng-data").exists()
+    import shutil
+
+    for leftover in ("vits-piper-ru_RU-dmitri-medium-int8", "vits-piper-en_US-amy-medium-int8"):
+        shutil.rmtree(folder / leftover)
+    store.install(entry("/good.tar.bz2", "xx_XX-one-medium"))
+    assert store.remove("xx_XX-one-medium") and not (folder / "espeak-ng-data").exists()
+    assert not store.remove("espeak-ng-data") and not store.remove("missing")
+
+
+def test_voice_download_rejects_bad_hash_bad_archive_cancel_and_resumes(voice_server):
+    from app.modules.tts import voices_store as store
+
+    entry, blobs, served, folder = voice_server
+    wrong = {**entry("/good.tar.bz2", "xx_XX-bad-medium"), "sha256": "0" * 64}
+    with pytest.raises(store.VoiceError) as caught:
+        store.install(wrong)
+    assert caught.value.reason == "hash" and not store.is_installed("xx_XX-bad-medium")
+    assert [p.name for p in folder.iterdir() if p.name.startswith(".")] == []
+
+    with pytest.raises(store.VoiceError) as caught:
+        store.install(entry("/evil.tar.bz2", "xx_XX-evil-medium"))
+    assert caught.value.reason == "archive" and not (folder.parent / "escape.txt").exists()
+    assert not store.is_installed("xx_XX-evil-medium")
+
+    with pytest.raises(store.VoiceError) as caught:
+        store.install(entry("/good.tar.bz2", "xx_XX-stop-medium"), cancel=lambda: True)
+    assert caught.value.reason == "cancelled"
+
+    good = entry("/good.tar.bz2", "xx_XX-resume-medium")
+    half = len(blobs["/good.tar.bz2"]) // 2
+    (folder / ".xx_XX-resume-medium.part").write_bytes(blobs["/good.tar.bz2"][:half])
+    store.install(good)
+    assert served == [half] and store.is_installed("xx_XX-resume-medium")
+
+    with pytest.raises(store.VoiceError) as caught:
+        store.install({**good, "id": "xx_XX-missing-medium", "url": good["url"].replace("good", "nothing")})
+    assert caught.value.reason == "network"
+    with pytest.raises(store.VoiceError):
+        store.install({**good, "id": "../escape"})
+
+
+def test_voice_catalog_is_complete_and_defaults_exist_per_language():
+    from app.modules.tts import voices_store as store
+
+    found = store.catalog()
+    assert len(found) >= 6
+    assert len({v["id"] for v in found}) == len(found)
+    for item in found:
+        assert item["url"].startswith("https://") and len(item["sha256"]) == 64 and item["size"] > 1000000
+        assert item["usage"] in store.USAGES and item["license"]
+    assert store.default_for("ru-RU")["id"] == "ru_RU-dmitri-medium"
+    assert store.default_for("en")["id"] == "en_US-amy-medium"
+    assert store.default_for("de") is None
+    assert [v["id"] for v in found if v["usage"] == "free"] == ["ru_RU-dmitri-medium", "ru_RU-denis-medium"]

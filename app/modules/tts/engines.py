@@ -220,6 +220,10 @@ def register(engine: Engine) -> None:
     _voices_cache.pop(engine.id, None)
 
 
+def refresh(engine_id: str) -> None:
+    _voices_cache.pop(engine_id, None)
+
+
 def unregister(engine_id: str) -> None:
     ENGINES.pop(engine_id, None)
     _voices_cache.pop(engine_id, None)
