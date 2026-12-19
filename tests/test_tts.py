@@ -507,7 +507,10 @@ def test_voice_license_is_read_from_the_card_and_classified(env, monkeypatch):
 
     for text, usage in [("CC0", "free"), ("CC BY 4.0", "free"), ("CC BY-NC-SA 4.0", "noncommercial"),
                         ("Research use only", "research"), ("Unknown", "unknown"), ("See URL", "unknown"),
-                        ("https://example.org/license.html", "unknown")]:
+                        ("https://example.org/license.html", "unknown"),
+                        ("https://creativecommons.org/licenses/by/4.0/", "free"),
+                        ("http://creativecommons.org/licenses/by-nc-sa/4.0/", "noncommercial"),
+                        ("https://creativecommons.org/publicdomain/zero/1.0/", "free")]:
         assert store.classify(text) == usage, text
     assert store.parse_card("# Card\n\n* URL: x\n* License: CC0\n") == "CC0" and store.parse_card("nothing") == ""
 
@@ -520,6 +523,11 @@ def test_voice_license_is_read_from_the_card_and_classified(env, monkeypatch):
         asked.append(url)
         return b"# Model card\n\n## Dataset\n\n* License: CC BY-NC-SA 4.0\n"
 
+    def gone(url, timeout=30):
+        raise store.VoiceError("missing", "404")
+
+    monkeypatch.setattr(store, "_get", gone)
+    assert store.license_of({"id": "xx_XX-community-high", "quality": "high"}) == {"license": "Unknown", "usage": "unknown"}
     monkeypatch.setattr(store, "_get", fake_get)
     assert store.license_of(voice) == {"license": "CC BY-NC-SA 4.0", "usage": "noncommercial"}
     assert store.license_of(voice, allow_network=False) == {"license": "Unknown", "usage": "unknown"}

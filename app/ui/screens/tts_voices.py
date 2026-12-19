@@ -1,6 +1,7 @@
 """The voice catalog: every neural voice the sherpa-onnx release offers, searchable, with downloads."""
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -20,6 +21,7 @@ from app.ui.widgets.common import Combo, muted
 _LOGGER = logm.get_logger(__name__)
 
 SHOWN_AT_MOST = 150
+CHECK_WORKERS = 4
 
 
 def language_title(code: str) -> str:
@@ -71,6 +73,9 @@ class VoiceCatalog(QDialog):
         self._error = ""
         self._status = ""
         self._checking = set()
+        self._failed = set()
+        self._closing = False
+        self._pool: Optional[ThreadPoolExecutor] = None
         self._refreshing = False
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -151,6 +156,7 @@ class VoiceCatalog(QDialog):
         self._retranslate()
         self._fill_filters()
         self._fill()
+        self._start_checks()
         if not self._voices or voices_store.is_stale():
             self.reload()
         if import_first:
@@ -210,6 +216,7 @@ class VoiceCatalog(QDialog):
             self._status = ""
         self._fill_filters()
         self._fill()
+        self._start_checks()
 
     def _update_message(self) -> None:
         text = self._error or self._status
@@ -303,13 +310,16 @@ class VoiceCatalog(QDialog):
         texts.addWidget(QLabel(f"{voice['name']} · {language_title(voice['language'])}{quality} · "
                                f"{i18n.t('tts.voice_size', mb=round(voice['size'] / 1_000_000))}"))
         known = bool(voice.get("license"))
+        waiting = voice["id"] in self._checking
         if known:
             license_text = license_line(voice["license"], voice["usage"])
+        elif waiting:
+            license_text = i18n.t("tts.license_checking")
         else:
             license_text = i18n.t("tts.license_not_checked")
         texts.addWidget(muted(license_text, "faint", wrap=True))
         row.addLayout(texts, 1)
-        if not known and voice["id"] not in self._checking:
+        if not known and not waiting:
             row.addWidget(self._action(i18n.t("tts.license_check"), "info",
                                        lambda _=False, v=voice: self._check_license(v)))
         if self._downloading == voice["id"]:
@@ -402,28 +412,44 @@ class VoiceCatalog(QDialog):
                 self.import_file(Path(url.toLocalFile()))
                 return
 
+    def _start_checks(self) -> None:
+        pending = [v for v in self._voices
+                   if not v.get("license") and v["id"] not in self._checking and v["id"] not in self._failed]
+        if not pending or self._closing:
+            return
+        prefix = i18n.get_language().split("-")[0].lower()
+        pending.sort(key=lambda v: (v["language"].split("-")[0].lower() != prefix, v["language"], v["name"]))
+        if self._pool is None:
+            self._pool = ThreadPoolExecutor(max_workers=CHECK_WORKERS, thread_name_prefix="tts-license")
+        for voice in pending:
+            self._checking.add(voice["id"])
+            self._pool.submit(self._check_one, voice)
+        self._timer.start()
+
+    def _check_one(self, voice: Dict[str, Any]) -> None:
+        if self._closing:
+            return
+        try:
+            result = voices_store.license_of(voice)
+        except voices_store.VoiceError:
+            result = {"license": "", "usage": "unknown"}
+        except Exception as failure:
+            _LOGGER.warning("License check failed: %s", failure)
+            result = {"license": "", "usage": "unknown"}
+        self.relay.licensed.emit(voice["id"], result)
+
     def _check_license(self, voice: Dict[str, Any]) -> None:
-        self._checking.add(voice["id"])
-        self._fill()
-
-        def work() -> None:
-            try:
-                result = voices_store.license_of(voice)
-            except voices_store.VoiceError:
-                result = {"license": "", "usage": "unknown"}
-            except Exception as failure:
-                _LOGGER.warning("License check failed: %s", failure)
-                result = {"license": "", "usage": "unknown"}
-            self.relay.licensed.emit(voice["id"], result)
-
-        threading.Thread(target=work, name="tts-license", daemon=True).start()
+        self._failed.discard(voice["id"])
+        self._start_checks()
 
     def _on_licensed(self, voice_id: str, result: Dict[str, str]) -> None:
         self._checking.discard(voice_id)
+        if not result.get("license"):
+            self._failed.add(voice_id)
         for voice in self._voices:
             if voice["id"] == voice_id and result.get("license"):
                 voice["license"], voice["usage"] = result["license"], result["usage"]
-        self._fill()
+        self._timer.start()
 
     def _download(self, voice: Dict[str, Any]) -> None:
         if self._downloading:
@@ -465,4 +491,7 @@ class VoiceCatalog(QDialog):
 
     def done(self, result: int) -> None:
         self._cancel.set()
+        self._closing = True
+        if self._pool is not None:
+            self._pool.shutdown(wait=False, cancel_futures=True)
         super().done(result)

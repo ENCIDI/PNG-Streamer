@@ -573,8 +573,19 @@ def test_voice_catalog_searches_filters_downloads_and_the_card_removes(applicati
 
     monkeypatch.setattr(store, "refresh", fake_refresh_and_cache)
     monkeypatch.setattr(store, "install", fake_install)
-    monkeypatch.setattr(store, "license_of", lambda voice, allow_network=True: (
-        {"license": "CC BY-NC-SA 4.0", "usage": "noncommercial"} if allow_network else {"license": "CC0", "usage": "free"}))
+    attempts = {"de": 0}
+
+    def fake_license(voice, allow_network=True):
+        if not allow_network or voice["id"].startswith("ru"):
+            return {"license": "CC0", "usage": "free"}
+        if voice["id"].startswith("en"):
+            return {"license": "CC BY-NC-SA 4.0", "usage": "noncommercial"}
+        attempts["de"] += 1
+        if attempts["de"] == 1:
+            raise store.VoiceError("network", "down")
+        return {"license": "See URL", "usage": "unknown"}
+
+    monkeypatch.setattr(store, "license_of", fake_license)
 
     def settle(dialog, until):
         deadline = time.time() + 5
@@ -598,9 +609,13 @@ def test_voice_catalog_searches_filters_downloads_and_the_card_removes(applicati
     assert dialog.rows.count() == 2
     dialog.language.setCurrentIndex(0)
 
-    dialog._check_license(dialog._voices[1])
     settle(dialog, lambda: not dialog._checking)
-    assert dialog._voices[1]["usage"] == "noncommercial"
+    assert [v["usage"] for v in dialog._voices[:2]] == ["free", "noncommercial"]
+    assert dialog._failed == {"de_DE-three-low"} and not dialog._voices[2]["license"]
+    dialog._check_license(dialog._voices[2])
+    settle(dialog, lambda: not dialog._checking)
+    assert dialog._voices[2]["license"] == "See URL" and not dialog._failed
+    dialog._fill()
     dialog.usage.setCurrentIndex(dialog.usage.findData("noncommercial"))
     assert dialog.rows.count() == 2
     dialog.usage.setCurrentIndex(0)

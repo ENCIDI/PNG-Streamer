@@ -11,6 +11,7 @@ import shutil
 import ssl
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -23,6 +24,7 @@ from app.modules.tts import neural
 from app.version import __version__
 
 _LOGGER = logm.get_logger(__name__)
+_CACHE_LOCK = threading.Lock()
 
 USAGES = ("free", "unknown", "research", "noncommercial")
 KEPT = ("MODEL_CARD", "tokens.txt")
@@ -92,7 +94,7 @@ def _get(url: str, timeout: int = 30) -> bytes:
         with urllib.request.urlopen(request, timeout=timeout, context=_context()) as response:
             return response.read(MAX_LISTING)
     except urllib.error.HTTPError as error:
-        raise VoiceError("network", str(error.code))
+        raise VoiceError("missing" if error.code == 404 else "network", str(error.code))
     except (urllib.error.URLError, OSError, TimeoutError) as error:
         raise VoiceError("network", str(error))
 
@@ -149,8 +151,9 @@ def refresh() -> List[Dict[str, Any]]:
     voices = build_catalog(release.get("assets") or [], checksums)
     if not voices:
         raise VoiceError("network", "empty list")
-    cached = _load_cache()
-    _save_cache({"fetched": time.time(), "voices": voices, "licenses": cached.get("licenses") or {}})
+    with _CACHE_LOCK:
+        cached = _load_cache()
+        _save_cache({"fetched": time.time(), "voices": voices, "licenses": cached.get("licenses") or {}})
     return catalog()
 
 
@@ -160,7 +163,8 @@ def classify(text: str) -> str:
         return "noncommercial"
     if "research" in lowered or "academic" in lowered:
         return "research"
-    if re.search(r"\bcc0\b|public domain|\bmit\b|apache|\bcc[- ]by\b|\bbsd\b|\bunlicense\b", lowered):
+    if re.search(r"\bcc0\b|public domain|\bmit\b|apache|\bcc[- ]by\b|\bbsd\b|\bunlicense\b"
+                 r"|creativecommons\.org/(licenses/by(-sa)?/|publicdomain/)", lowered):
         return "free"
     return "unknown"
 
@@ -183,19 +187,27 @@ def card_url(voice: Dict[str, Any]) -> str:
 
 def license_of(voice: Dict[str, Any], allow_network: bool = True) -> Dict[str, str]:
     text = ""
+    missing = False
     try:
         text = (neural.voices_dir() / str(voice["id"]) / "MODEL_CARD").read_text(encoding="utf-8", errors="replace")
     except OSError:
         if allow_network and card_url(voice):
-            text = _get(card_url(voice), 20).decode("utf-8", "replace")
+            try:
+                text = _get(card_url(voice), 20).decode("utf-8", "replace")
+            except VoiceError as failure:
+                if failure.reason != "missing":
+                    raise
+                missing = True
     line = parse_card(text)
     result = {"license": line or "Unknown", "usage": classify(line) if line else "unknown"}
-    cached = _load_cache()
-    if text and cached.get("voices"):
-        licenses = cached.get("licenses") if isinstance(cached.get("licenses"), dict) else {}
-        licenses[str(voice["id"])] = result
-        cached["licenses"] = licenses
-        _save_cache(cached)
+    if text or missing:
+        with _CACHE_LOCK:
+            cached = _load_cache()
+            if cached.get("voices"):
+                licenses = cached.get("licenses") if isinstance(cached.get("licenses"), dict) else {}
+                licenses[str(voice["id"])] = result
+                cached["licenses"] = licenses
+                _save_cache(cached)
     return result
 
 
