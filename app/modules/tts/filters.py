@@ -5,10 +5,28 @@ from typing import Any, Dict, Iterable, List, Optional
 LINK = re.compile(r"(?i)\b(?:https?://\S+|www\.\S+|[a-z0-9-]+\.(?:com|net|org|ru|tv|gg|io|me|ly|be|co|uk|de|ua)\b\S*)")
 REPEAT = re.compile(r"(.)\1{3,}")
 SPACES = re.compile(r"\s+")
+EMOJI = re.compile("[🀀-🫿☀-➿⬀-⯿️‍⃣󠀠-󠁿]")
 
 
 def words(text: str) -> List[str]:
     return [w.strip().casefold() for w in re.split(r"[,\n]", text or "") if w.strip()]
+
+
+def replacement_pairs(text: str) -> List[tuple]:
+    pairs = []
+    for line in (text or "").splitlines():
+        if "=" in line:
+            source, target = line.split("=", 1)
+            if source.strip():
+                pairs.append((source.strip(), target.strip()))
+    return pairs
+
+
+def apply_replacements(text: str, pairs: Iterable[tuple]) -> str:
+    for source, target in pairs:
+        pattern = r"(?<!\w)" + re.escape(source) + r"(?!\w)"
+        text = re.sub(pattern, lambda _m, t=target: f" {t} ", text, flags=re.IGNORECASE)
+    return text
 
 
 def clean(text: str, emotes: Iterable[str] = (), settings: Optional[Dict[str, Any]] = None) -> Optional[str]:
@@ -23,6 +41,10 @@ def clean(text: str, emotes: Iterable[str] = (), settings: Optional[Dict[str, An
     if skip_emotes:
         out = " ".join(w for w in out.split() if w not in skip_emotes)
     out = REPEAT.sub(lambda m: m.group(1) * 3, out)
+    out = EMOJI.sub(" ", out)
+    pairs = replacement_pairs(settings.get("tts-replacements", ""))
+    if pairs:
+        out = apply_replacements(out, pairs)
     banned = words(settings.get("tts-banned", ""))
     if banned:
         lowered = out.casefold()

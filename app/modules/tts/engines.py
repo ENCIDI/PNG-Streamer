@@ -249,6 +249,55 @@ def voices(refresh: bool = False) -> List[Dict[str, str]]:
     return found
 
 
+CYRILLIC = ("ru", "uk", "be", "bg", "sr", "kk", "mk")
+
+
+def dominant_script(text: str) -> str:
+    counts = {"cyrillic": 0, "latin": 0, "ja": 0, "ko": 0, "zh": 0}
+    for char in text:
+        code = ord(char)
+        if 0x400 <= code <= 0x52F:
+            counts["cyrillic"] += 1
+        elif char.isascii() and char.isalpha() or 0xC0 <= code <= 0x24F:
+            counts["latin"] += 1
+        elif 0x3040 <= code <= 0x30FF:
+            counts["ja"] += 1
+        elif 0xAC00 <= code <= 0xD7AF:
+            counts["ko"] += 1
+        elif 0x4E00 <= code <= 0x9FFF:
+            counts["zh"] += 1
+    best = max(counts, key=lambda k: counts[k])
+    return best if counts[best] else ""
+
+
+def _script_languages(script: str) -> tuple:
+    return CYRILLIC if script == "cyrillic" else (script,) if script in ("ja", "ko", "zh") else ()
+
+
+def voice_for(text: str, voice: str) -> str:
+    """The chosen voice, or one of the same engine that speaks the message's script when the
+    chosen one cannot (a Russian voice given English text, an English voice given Cyrillic)."""
+    script = dominant_script(text)
+    if not script or not voice:
+        return voice
+    found = voices()
+    current = next((v for v in found if v["id"] == voice), None)
+    if current is None:
+        return voice
+    prefix = current["language"].split("-")[0].lower()
+    wanted = _script_languages(script)
+    fits = (prefix in wanted) if wanted else (prefix not in CYRILLIC + ("ja", "ko", "zh"))
+    if fits:
+        return voice
+    engine = voice.split(":", 1)[0]
+    pool = [v for v in found if v["id"].split(":", 1)[0] == engine] or found
+    for candidate in pool:
+        other = candidate["language"].split("-")[0].lower()
+        if (other in wanted) if wanted else (other == "en"):
+            return candidate["id"]
+    return voice
+
+
 def default_voice(language: str = "") -> str:
     found = voices()
     if not found:

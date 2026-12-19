@@ -28,7 +28,7 @@ DEFAULTS: Dict[str, Any] = {
     "tts-pitch": 1.0, "tts-volume": 80, "tts-output": "", "tts-max-length": 200, "tts-too-long": "cut",
     "tts-link-word": "", "tts-skip-emotes": True, "tts-banned": "", "tts-banned-mode": "skip",
     "tts-skip-hidden": True, "tts-delay": 3, "tts-queue": 20, "tts-gap": 0.3, "tts-mod-skip": True,
-    "tts-stale": 60, "tts-threads": 2,
+    "tts-stale": 60, "tts-threads": 2, "tts-replacements": "", "tts-auto-language": True,
 }
 AHEAD = 2
 BROWSER = "browser"
@@ -303,7 +303,8 @@ class Speaker:
                 for chunk in filters.sentences(item.text):
                     if item.cancelled or self._stop.is_set():
                         break
-                    samples, rate = engines.synthesize(chunk, item.voice, float(config["tts-rate"] or 1),
+                    voice = engines.voice_for(chunk, item.voice) if config["tts-auto-language"] else item.voice
+                    samples, rate = engines.synthesize(chunk, voice, float(config["tts-rate"] or 1),
                                                        float(config["tts-pitch"] or 1))
                     if item.cancelled or not self._put((item, samples, rate, config)):
                         break

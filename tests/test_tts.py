@@ -527,3 +527,39 @@ def test_old_chat_messages_are_dropped_but_donations_are_kept(slow_voice):
     assert _wait(lambda: [t for t, _ in log["synth"]] == ["old donation"], 3)
     time.sleep(0.5)
     assert [t for t, _ in log["synth"]] == ["old donation"]
+
+
+def test_replacements_and_emoji_are_handled_before_reading():
+    settings = {"tts-replacements": "LUL=лул\nbrb = be right back\nbad line\n=nothing"}
+    assert filters.clean("LUL that was funny", settings=settings) == "лул that was funny"
+    assert filters.clean("ok brb! see you", settings=settings) == "ok be right back ! see you"
+    assert filters.clean("lulz", settings=settings) == "lulz"
+    assert filters.clean("hello \U0001F600\U0001F44D world ❤️", settings=settings) == "hello world"
+    assert filters.clean("\U0001F600\U0001F600", settings=settings) is None
+
+
+def test_voice_follows_the_script_of_the_message(env, monkeypatch, neural_dir, fake_sherpa):
+    monkeypatch.setattr(engines, "_voices_cache", {})
+    ru, en = "neural:ru_RU-dmitri-medium", "neural:en_US-amy-medium"
+    assert engines.dominant_script("Привет, chat") == "cyrillic" and engines.dominant_script("hello мир") == "latin"
+    assert engines.dominant_script("123 !!!") == "" and engines.dominant_script("こんにちは") == "ja"
+    assert engines.voice_for("Привет всем", ru) == ru
+    assert engines.voice_for("Hello everyone", ru) == en
+    assert engines.voice_for("Привет всем", en) == ru
+    assert engines.voice_for("Hello everyone", en) == en
+    assert engines.voice_for("12345", en) == en and engines.voice_for("hi", "") == ""
+    assert engines.voice_for("こんにちは", ru) == ru
+    assert engines.voice_for("Hello", "neural:missing") == "neural:missing"
+
+
+def test_auto_language_can_be_switched_off(voice, monkeypatch):
+    speaker, spoken = voice
+    seen = []
+    monkeypatch.setattr(engines, "voice_for", lambda text, v: seen.append(text) or v)
+    sm.update_settings({"tts-read-chat": True, "tts-read-names": False})
+    speaker.start()
+    speaker.handle(chat("hello there"))
+    assert _wait(lambda: spoken == ["hello there"]) and seen == ["hello there"]
+    sm.update_settings({"tts-auto-language": False})
+    speaker.handle(chat("second one", message_id="m2"))
+    assert _wait(lambda: len(spoken) == 2) and seen == ["hello there"]
