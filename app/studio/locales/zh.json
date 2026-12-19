@@ -917,5 +917,6 @@
  "lesson.widget_4_title": "复制地址",
  "lesson.widget_4_text": "点击复制图标：把地址粘贴到 OBS 的“浏览器”来源。",
  "lesson.widget_done_title": "完成",
- "lesson.widget_done_text": "<b>在 OBS 中显示</b>会在屏幕上显示小部件。"
+ "lesson.widget_done_text": "<b>在 OBS 中显示</b>会在屏幕上显示小部件。",
+ "studio.panel_transition": "过渡"
 }

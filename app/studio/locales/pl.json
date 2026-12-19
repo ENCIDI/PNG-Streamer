@@ -917,5 +917,6 @@
  "lesson.widget_4_title": "Skopiuj adres",
  "lesson.widget_4_text": "Naciśnij ikonę kopiowania: adres trafia do źródła Przeglądarka w OBS.",
  "lesson.widget_done_title": "Gotowe",
- "lesson.widget_done_text": "<b>Pokaż w OBS</b> wyświetla widżet na ekranie."
+ "lesson.widget_done_text": "<b>Pokaż w OBS</b> wyświetla widżet na ekranie.",
+ "studio.panel_transition": "Przejście"
 }

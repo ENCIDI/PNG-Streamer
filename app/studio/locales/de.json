@@ -917,5 +917,6 @@
  "lesson.widget_4_title": "Adresse kopieren",
  "lesson.widget_4_text": "Das Kopieren-Symbol drücken: Die Adresse kommt in eine Browser-Quelle in OBS.",
  "lesson.widget_done_title": "Fertig",
- "lesson.widget_done_text": "<b>In OBS zeigen</b> blendet das Widget auf dem Bildschirm ein."
+ "lesson.widget_done_text": "<b>In OBS zeigen</b> blendet das Widget auf dem Bildschirm ein.",
+ "studio.panel_transition": "Übergang"
 }

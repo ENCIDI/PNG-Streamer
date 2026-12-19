@@ -917,5 +917,6 @@
  "lesson.widget_4_title": "주소 복사",
  "lesson.widget_4_text": "복사 아이콘을 누르세요. 주소는 OBS 브라우저 소스에 붙여 넣습니다.",
  "lesson.widget_done_title": "완료",
- "lesson.widget_done_text": "<b>OBS에 표시</b>는 위젯을 화면에 보여 줍니다."
+ "lesson.widget_done_text": "<b>OBS에 표시</b>는 위젯을 화면에 보여 줍니다.",
+ "studio.panel_transition": "전환"
 }

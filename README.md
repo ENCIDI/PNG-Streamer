@@ -15,7 +15,7 @@
 
 ### 🌟 Key Features
 
-*   🖥️ **Native Qt interface:** dark graphite theme with a lime accent, works the same on Windows and Linux (X11 and Wayland). Six sections — **Launch**, **Sound**, **Images**, **Chat**, **Web panel**, **Settings**.
+*   🖥️ **Native Qt interface:** dark graphite theme with a lime accent, works the same on Windows and Linux (X11 and Wayland). Eight sections — **Launch**, **Sound**, **Images**, **Chat**, **Rewards**, **Voice**, **Web panel**, **Settings**.
 *   🎭 **Image profiles in two modes:**
     *   **Simple**: frames by volume, random blinking and shake.
     *   **Advanced** (beta): the avatar is a scene made in the **Studio** (see below).
@@ -24,7 +24,12 @@
 *   🧩 **ORA import with auto-rig:** export your layers from Krita, GIMP or another editor as `.ora`; mouth, eyes, hair, ears and tails are wired automatically by layer names.
 *   📱 **Web control panel:** turn your phone, tablet or laptop into a Stream Deck — reactions, toggles, sliders, sequences, profile switches, the live avatar, the microphone level and chat. Scan the QR code in the app, no IP addresses to look up. The screen does not go to sleep while the panel is open.
 *   💬 **Twitch chat overlay:** a separate browser source for OBS with names, colors, Twitch and 7TV emotes; messages removed by moderators disappear. Font, colors, layout and animation are yours to set. Read anonymously — no login.
-*   🎁 **Chat triggers:** chat commands, bits, subs, gift subs and raids fire reactions on the avatar.
+*   🧠 **Events:** a node graph of "when this happens, do that" — Twitch events, keys, timers and the microphone drive the avatar, widgets, chat, rewards and speech (beta).
+*   🧩 **Widgets for OBS:** animated alerts and live overlays (boss health, auctions, votes) with their own timelines (beta).
+*   🔊 **Chat speech:** offline neural voices you download once, your own voices from Piper models, system and cloud voices.
+*   🔌 **Plugins:** OBS, StreamElements, Streamlabs, HTTP, ElevenLabs, Piper, and your own.
+*   🟣 **Twitch account:** follows, subs, cheers, raids and channel point rewards as events; manage rewards from the app.
+*   🖥️ **Several avatars at once** and an audio source of your choice: microphone, system audio or one program.
 *   👀 **Live preview:** see exactly what OBS will show. The volume meter shows every frame's thumbnail on its threshold and highlights the active one.
 *   🎤 **Microphone monitoring:** real-time RMS volume capture.
 *   🎧 **Sound profiles:** audio system, device, noise suppression (adaptive or fixed) and a compressor that tames screaming and laughing — applied live while you edit.
@@ -86,7 +91,7 @@ In **Images**, the **In OBS** card of every profile sets where the avatar stands
 ### 🎬 Advanced profiles and the Studio (beta)
 
 > [!WARNING]
-> The Studio is in **beta**: it is still being finished, expect bugs and changes. Scenes save automatically, and **History** rolls back to earlier versions.
+> The Studio, including its **Events** and **Widgets** modes, is in **beta**: it is still being finished, expect bugs and changes. Scenes save automatically, and **History** rolls back to earlier versions.
 
 An advanced profile uses a **scene** made in the **Studio** and decides how it is driven on stream; the scene itself only describes what the avatar can do. One scene can serve several profiles with different settings.
 
@@ -114,6 +119,44 @@ Scene concepts:
 `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo everything, `F` fits the viewer, `Space`+drag pans. Every change is saved within a second, when you switch scenes and when the Studio or the app closes; **History** restores earlier versions. Closing the main window to the tray keeps the Studio open, quitting the app from the tray closes it.
 
 **ORA auto-rig by layer names** (English or Russian): a group or layers with *mouth* + *open*/*closed* become a mouth driven by volume (several *open* layers become stages: a little open, wide open…); *eye* + *open*/*closed* — blinking; *hair*, *ear*, *tail*, *braid* — spring physics.
+
+### 🧠 Events (Studio mode)
+
+**Events** is a node graph of "when this happens, do that", drawn in the Studio's **Events** mode. One board serves the whole program.
+
+*   **Triggers:** chat message and command, follow, subscription, gift subs, cheer (bits), raid, channel point reward, donation, channel event, banned user, a key (press it instead of typing its name, `Ctrl+`/`Alt+` combinations, or a random key), the API, custom events, a timer, the microphone, the app.
+*   **Flow:** if, cooldown, chance, random, sequence, switch, loops (including while), wait, once, gate, counter, functions, try, stop, wait for an event.
+*   **Data:** text, compare, logic, math, lists and for-each, viewer, field, time, typed variables.
+*   **Actions:** the avatar (a reaction, a sequence, which avatar), switch the profile, write to the chat, grant or refund a reward, show a widget, speak aloud, log, publish an event, and anything a plugin adds.
+*   Wires carry values and the program refuses impossible wires with a reason. Values are shown on the wires, a run can be replayed, groups can be switched off with one button, and a group can be saved as a **template** or exported as a `.pgg` file (widgets travel inside it). Ready-made boards (a chat boss, an auction, a yes/no vote) are in the library.
+*   The same events can fire from buttons on the web control panel.
+
+A short tour and hands-on lessons are in the **?** button. Events from Twitch need a sign-in (see below).
+
+### 🧩 Widgets for OBS (Studio mode)
+
+**Widgets** are overlays for OBS made in the Studio's **Widgets** mode from text, images, shapes, progress bars and sounds. A widget is either an **alert** that appears for a moment, or an **overlay** that stays on screen and shows live values (a chat boss's health, an auction bid, a vote count). Each widget has its own keyframed animation with a timeline, easing curves and presets, can pick a random image from a pool, and has its own address (`/w/<name>`) to add as a Browser source. The Studio preview and OBS draw them by the same rules. Widgets are driven by the Events graph (the **Widget** action and the marker trigger) and are shared as `.pgw` packs.
+
+### 🔊 Chat speech
+
+The **Voice** section reads chat messages, donations and rewards aloud.
+
+*   **Neural voices** (built in, offline): download a voice once and the sherpa-onnx engine speaks it on your computer without the internet. The **Voice catalog** reads the list of available voices from GitHub each time, with search and filters by language and license; each voice's license is read from its card. Downloads are checked with SHA-256 and can be resumed.
+*   **Your own voices:** drop a Piper model (`.onnx` with `.onnx.json`), an archive, a folder or a `.pgvoice` file onto the catalog; it is checked, converted when needed and test-spoken. Voices can be exported as `.pgvoice`. See [`docs/custom-voices.md`](docs/custom-voices.md). A voice you add has an unknown license: voices of real people and game characters are protected by rights and used at your own risk.
+*   **System voices** (Windows, SAPI, RHVoice, speech-dispatcher, eSpeak NG) and cloud voices through plugins.
+*   The next phrase is prepared while one plays, the voice follows the script of the message (Cyrillic or Latin), and there are word replacements, a banned-word list, emoji removal, queue limits and skipping messages that waited too long. Moderators can skip with `!skip`.
+
+### 🔌 Plugins
+
+A plugin is a small program the app starts as its own process; it adds events, actions or voices. Built in: OBS control, StreamElements, Streamlabs, an HTTP request, ElevenLabs voices and the Piper program. Install more from a `.pgx` file in **Settings → Plugins**. A plugin has the same rights as the app, so install them only from sources you trust. See [`docs/plugins.md`](docs/plugins.md) to write your own.
+
+### 🟣 Twitch sign-in and rewards
+
+**Settings → Twitch account** signs you in with a code you confirm on twitch.tv, no password is typed into the app. It gives the Events graph follows, subscriptions, cheers, raids, reward redemptions and the right to write to the chat. The **Rewards** section lists every channel point reward with its full settings; the rewards this app made can be edited and deleted there. Tokens are stored in the system keychain (DPAPI on Windows). The chat overlay below needs no sign-in.
+
+### 🖥️ Several avatars and the audio source
+
+The **Launch** section has a tab per avatar, so several avatars can run at once, each with its own sound profile, microphone, blinking and Studio setup. A sound profile takes its input from a microphone, from **system audio** or from **one program** (Windows; on Linux through PipeWire).
 
 ### ⌨️ Hotkeys and the API
 
@@ -153,8 +196,7 @@ The link contains a secret key; after the first visit the device remembers it. *
     *   **Appearance** — font and size, text and background colors, background opacity, corner radius, emote size, text shadow, Twitch name colors; new messages at the bottom or the top, left or right alignment, full width, and the entrance animation (slide, fade or none). **Reset** brings back the default look.
     *   **Messages** — how many are shown and how long they stay (0 — forever); bots (Nightbot, StreamElements…), !commands, messages with links and chosen users can be hidden.
 
-**Chat triggers:** an input of a profile can take its source from the chat — a command (`!tomato`), bits (from N), a subscription, gift subs or a raid (from N viewers), with who may fire it (everyone, subscribers, VIPs, moderators) and cooldowns for everyone and per viewer. The **Chat triggers** card on the Chat screen lists them, shows what fired lately and lets you try a command without a real chat. Channel points and follows need a Twitch login and are not supported yet.
-
+Chat commands, bits, subs, gift subs and raids are handled in the **Events** graph (above), not in the chat settings.
 
 The chat is read anonymously, without logging in. Messages removed by moderators and timed-out users disappear from the overlay too. **7TV** emotes (global and the channel's own, including zero-width ones like RainTime) are shown in the overlay, the preview and the web panel; they can be turned off.
 
@@ -183,6 +225,9 @@ PNGStreamer/
     ├── sound_profiles.json        # Sound profiles (device, noise suppression, compressor)
     ├── images/                    # Simple-mode images (*.png, *.jpg, *.gif, *.webp)
     ├── avatars/<id>/              # Studio projects: avatar.json, assets/, history/
+    ├── voices/                    # Downloaded and added neural voices
+    ├── plugins/                   # Plugins installed from .pgx files
+    ├── event_templates/           # Your saved event board templates
     ├── logs/                      # app.log
     └── backups/                   # Settings backups made before updates
 ```

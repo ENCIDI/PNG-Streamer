@@ -917,5 +917,6 @@
  "lesson.widget_4_title": "Скопіюйте адресу",
  "lesson.widget_4_text": "Натисніть значок копіювання: адресу вставляють у джерело «Браузер» в OBS.",
  "lesson.widget_done_title": "Готово",
- "lesson.widget_done_text": "<b>Показати в OBS</b> покаже віджет на екрані."
+ "lesson.widget_done_text": "<b>Показати в OBS</b> покаже віджет на екрані.",
+ "studio.panel_transition": "Перехід"
 }

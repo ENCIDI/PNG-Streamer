@@ -917,5 +917,6 @@
  "lesson.widget_4_title": "アドレスをコピー",
  "lesson.widget_4_text": "コピーアイコンを押す。アドレスはOBSのブラウザソースに貼り付けます。",
  "lesson.widget_done_title": "完了",
- "lesson.widget_done_text": "<b>OBSで表示</b>でウィジェットを画面に表示します。"
+ "lesson.widget_done_text": "<b>OBSで表示</b>でウィジェットを画面に表示します。",
+ "studio.panel_transition": "トランジション"
 }

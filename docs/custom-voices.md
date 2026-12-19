@@ -1,7 +1,7 @@
 # Custom voices
 
 Besides the voices in the catalog, the chat speech can use voices you bring yourself: any Piper voice, a game character or a voice you trained.
-Open **Speech → Neural voices → Add your own voice…** (or drop a file onto the Voice catalog window).
+Open **Voice → Neural voices → Add your own voice…** (or drop a file onto the Voice catalog window).
 The voice is checked, test-spoken once, shown in the list with an "own" label and selected.
 
 ## What you can add

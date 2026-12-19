@@ -917,5 +917,6 @@
  "lesson.widget_4_title": "Adresi kopyalayın",
  "lesson.widget_4_text": "Kopyala simgesine basın: adres OBS'deki Tarayıcı kaynağına yapıştırılır.",
  "lesson.widget_done_title": "Hazır",
- "lesson.widget_done_text": "<b>OBS'de göster</b> widget'ı ekranda gösterir."
+ "lesson.widget_done_text": "<b>OBS'de göster</b> widget'ı ekranda gösterir.",
+ "studio.panel_transition": "Geçiş"
 }

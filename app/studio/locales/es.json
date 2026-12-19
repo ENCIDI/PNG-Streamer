@@ -917,5 +917,6 @@
  "lesson.widget_4_title": "Copia la dirección",
  "lesson.widget_4_text": "Pulsa el icono de copiar: la dirección va a una fuente Navegador en OBS.",
  "lesson.widget_done_title": "Listo",
- "lesson.widget_done_text": "<b>Mostrar en OBS</b> muestra el widget en pantalla."
+ "lesson.widget_done_text": "<b>Mostrar en OBS</b> muestra el widget en pantalla.",
+ "studio.panel_transition": "Transición"
 }
