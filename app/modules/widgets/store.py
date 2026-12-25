@@ -9,18 +9,22 @@ import os
 import re
 import secrets
 import shutil
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from app import paths
-from app.modules import logging_manager as logm
+from app.modules import logging_manager as logm, safe_zip
 from app.modules.widgets import animate
 
 _LOGGER = logm.get_logger(__name__)
 
 FORMAT = 1
 EXTENSION = ".pgw"
+MAX_PACK_FILES = 1000
+MAX_PACK_BYTES = 300 << 20
+MAX_ASSET_BYTES = 50 << 20
 ELEMENT_TYPES = ("text", "image", "shape", "progress", "sound")
 ALIGNS = ("left", "center", "right")
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
@@ -265,22 +269,29 @@ def export(widget_id: str, destination: Path) -> Path:
 def import_pack(source: Path, widget_id: str = "") -> Optional[Dict[str, Any]]:
     """A .pgw file -> a new widget; paths inside the zip never leave its assets folder."""
     try:
-        with zipfile.ZipFile(source) as pack:
-            raw = json.loads(pack.read("widget.json").decode("utf-8"))
+        with zipfile.ZipFile(source) as pack, tempfile.TemporaryDirectory() as staging:
+            infos = safe_zip.validate(pack, MAX_PACK_FILES, names=False)
+            raw = json.loads(safe_zip.read_member(pack, "widget.json", MAX_ASSET_BYTES).decode("utf-8"))
             widget = normalize(raw, widget_id or "w" + secrets.token_hex(4))
             widget["slug"] = ""
-            target = assets_dir(widget["id"])
-            target.mkdir(parents=True, exist_ok=True)
-            for info in pack.infolist():
+            kept = []
+            budget = MAX_PACK_BYTES
+            for info in infos:
                 parts = Path(info.filename).parts
                 if len(parts) != 2 or parts[0] != "assets" or info.is_dir():
                     continue
                 name = Path(parts[1]).name
                 if Path(name).suffix.lower() not in IMAGE_SUFFIXES | SOUND_SUFFIXES | FONT_SUFFIXES:
                     continue
-                if info.file_size > 50 * 1024 * 1024:
+                if info.file_size > MAX_ASSET_BYTES:
                     continue
-                (target / name).write_bytes(pack.read(info))
+                with pack.open(info) as member:
+                    budget -= safe_zip.copy_limited(member, Path(staging) / name, min(MAX_ASSET_BYTES, budget))
+                kept.append(name)
+            target = assets_dir(widget["id"])
+            target.mkdir(parents=True, exist_ok=True)
+            for name in kept:
+                shutil.copyfile(Path(staging) / name, target / name)
     except (OSError, KeyError, ValueError, zipfile.BadZipFile):
         _LOGGER.warning("Widget pack %s could not be read", source)
         return None

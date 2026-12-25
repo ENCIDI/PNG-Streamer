@@ -98,8 +98,9 @@ class Plugin:
         if kind == "ping":
             self.send({"type": "pong"})
         elif kind == "start":
-            self.settings = message.get("settings") or {}
-            self.plugin_id = message.get("plugin", "")
+            settings = message.get("settings")
+            self.settings = settings if isinstance(settings, dict) else {}
+            self.plugin_id = str(message.get("plugin") or "")
             self._register()
             for function in self._start:
                 threading.Thread(target=self._safe, args=(function, self.settings), daemon=True).start()
@@ -124,9 +125,11 @@ class Plugin:
             self.log("error", traceback.format_exc())
 
     def _call(self, message: Dict[str, Any]) -> None:
-        action = self._actions.get(message.get("id", ""))
+        action_id = message.get("id")
+        action = self._actions.get(action_id) if isinstance(action_id, str) else None
+        props = message.get("props")
         try:
-            ok = bool(action["run"](message.get("props") or {}, message.get("event"))) if action else False
+            ok = bool(action["run"](props if isinstance(props, dict) else {}, message.get("event"))) if action else False
             self.send({"type": "result", "call": message.get("call"), "ok": ok})
         except Exception as error:
             self.log("error", traceback.format_exc())
@@ -145,9 +148,14 @@ class Plugin:
         for line in sys.stdin:
             try:
                 message = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
-            self._handle(message)
+            if not isinstance(message, dict):
+                continue
+            try:
+                self._handle(message)
+            except Exception:
+                self.log("error", traceback.format_exc())
             if self.stopping.is_set():
                 break
         for function in self._stop:

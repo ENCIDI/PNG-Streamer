@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List
 
 from app import features, paths
-from app.modules import logging_manager as logm, logic_manager as lm, storage_manager as sm
+from app.modules import logging_manager as logm, logic_manager as lm, safe_zip, storage_manager as sm
 from app.version import __version__
 
 _LOGGER = logm.get_logger(__name__)
@@ -26,6 +26,7 @@ FORMAT = "pngstreamer-avatar"
 FORMAT_VERSION = 1
 MAX_FILES = 1000
 MAX_TOTAL_BYTES = 400 * 1024 * 1024
+MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 
 
 class PackError(Exception):
@@ -102,47 +103,51 @@ def _unique_name(base: str) -> str:
     return name
 
 
+def _format_version(manifest: Dict[str, Any]) -> int:
+    try:
+        return int(manifest.get("format-version", 0))
+    except (TypeError, ValueError, OverflowError) as error:
+        raise PackError("manifest.json is missing or broken") from error
+
+
+def _checked_manifest(archive: zipfile.ZipFile) -> Dict[str, Any]:
+    try:
+        safe_zip.validate(archive, MAX_FILES, MAX_TOTAL_BYTES, names=False)
+    except safe_zip.ArchiveTooLarge as error:
+        raise PackError("avatar file is too large") from error
+    except safe_zip.UnsafeArchive as error:
+        raise PackError("not an avatar file") from error
+    try:
+        manifest = json.loads(safe_zip.read_member(archive, "manifest.json", MAX_MANIFEST_BYTES).decode("utf-8"))
+    except safe_zip.ArchiveTooLarge as error:
+        raise PackError("avatar file is too large") from error
+    except (KeyError, ValueError) as error:
+        raise PackError("manifest.json is missing or broken") from error
+    if not isinstance(manifest, dict):
+        raise PackError("manifest.json is missing or broken")
+    if manifest.get("format") != FORMAT:
+        raise PackError("not an avatar file")
+    if _format_version(manifest) > FORMAT_VERSION:
+        raise PackError("avatar was made by a newer version of PNG Streamer")
+    return manifest
+
+
 def _open(source: Path):
     try:
         archive = zipfile.ZipFile(source)
     except (OSError, zipfile.BadZipFile) as error:
         raise PackError("not an avatar file") from error
-    infos = archive.infolist()
-    if len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_TOTAL_BYTES:
-        archive.close()
-        raise PackError("avatar file is too large")
     try:
-        manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
-    except (KeyError, ValueError) as error:
+        return archive, _checked_manifest(archive)
+    except Exception:
         archive.close()
-        raise PackError("manifest.json is missing or broken") from error
-    if manifest.get("format") != FORMAT:
-        archive.close()
-        raise PackError("not an avatar file")
-    if int(manifest.get("format-version", 0)) > FORMAT_VERSION:
-        archive.close()
-        raise PackError("avatar was made by a newer version of PNG Streamer")
-    return archive, manifest
+        raise
 
 
 def import_pack(source: Path) -> Dict[str, Any]:
     """Unpack into data/ and add a profile for it."""
-    try:
-        archive = zipfile.ZipFile(source)
-    except (OSError, zipfile.BadZipFile) as error:
-        raise PackError("not an avatar file") from error
+    archive, manifest = _open(source)
     with archive:
-        infos = archive.infolist()
-        if len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_TOTAL_BYTES:
-            raise PackError("avatar file is too large")
-        try:
-            manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
-        except (KeyError, ValueError) as error:
-            raise PackError("manifest.json is missing or broken") from error
-        if manifest.get("format") != FORMAT:
-            raise PackError("not an avatar file")
-        if int(manifest.get("format-version", 0)) > FORMAT_VERSION:
-            raise PackError("avatar was made by a newer version of PNG Streamer")
         if manifest.get("kind") == "studio":
             if not features.STUDIO:
                 raise PackError("this avatar needs a newer version of PNG Streamer")
@@ -168,11 +173,16 @@ def _import_simple(archive: zipfile.ZipFile, manifest: Dict[str, Any]) -> Dict[s
     members = _members(archive, "images")
     paths.IMAGES_DIR.mkdir(parents=True, exist_ok=True)
     renamed: Dict[str, str] = {}
+    budget = MAX_TOTAL_BYTES
     for value in lm.referenced_images(profile):
         name = PurePosixPath(value).name
         if name not in members or Path(name).suffix.lower() not in lm.IMAGE_SUFFIXES:
             raise PackError(f"image missing in avatar file: {value}")
-        data = archive.read(members[name])
+        try:
+            data = safe_zip.read_member(archive, members[name], budget)
+        except safe_zip.ArchiveTooLarge as error:
+            raise PackError("avatar file is too large") from error
+        budget -= len(data)
         target = paths.IMAGES_DIR / name
         counter = 2
         while target.exists() and _sha256(target.read_bytes()) != _sha256(data):

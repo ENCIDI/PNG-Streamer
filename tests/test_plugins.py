@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import json
 import sys
 import time
@@ -96,7 +97,7 @@ def test_plugin_runs_registers_and_survives_crash(tmp_path, events):
     process = PluginProcess(manager, {**read_manifest(make_plugin(tmp_path / "p")), "origin": "dev"})
     process.start()
     try:
-        assert wait(lambda: process.status == "running"), process.log
+        assert wait(lambda: process.status == "running"), "\n".join(l[:150] for l in process.log)
         assert "trigger.plugin.testplug.hit" in nodes.TYPES
         assert nodes.TYPES["trigger.plugin.testplug.hit"].title == "Hit"
         assert "trigger.plugin.testplug.tip" not in nodes.TYPES
@@ -114,7 +115,7 @@ def test_plugin_runs_registers_and_survives_crash(tmp_path, events):
 
         assert manager._run_action(process, "crash", {}, None) is False
         assert wait(lambda: process.status in ("restarting", "starting"), 10)
-        assert wait(lambda: process.status == "running", 20), process.log
+        assert wait(lambda: process.status == "running", 20), "\n".join(l[:150] for l in process.log)
         assert manager._run_action(process, "echo", {"text": "ok"}, None) is True
     finally:
         process.stop()
@@ -130,9 +131,106 @@ def test_plugin_that_keeps_crashing_is_turned_off(tmp_path, monkeypatch):
     process = PluginProcess(manager, {**read_manifest(folder), "origin": "dev"})
     process.start()
     try:
-        assert wait(lambda: process.status == "crashed", 30), process.log
+        assert wait(lambda: process.status == "crashed", 30), "\n".join(l[:150] for l in process.log)
     finally:
         process.stop()
+
+
+POISON = """
+import sys
+from pngstreamer import Plugin
+
+plugin = Plugin()
+plugin.event_type("hit")
+
+LINES = [
+    '{"type":"result","call":[]}',
+    '{"type":"result","call":true}',
+    '{"type":"register","events":5,"actions":"x","tts":1}',
+    '{"type":"register","events":[{"id":"e","standard":[]},7],"actions":[{"id":"a","props":5},"s"]}',
+    '{"type":5}',
+    '{"type":["pong"]}',
+    '12',
+    '"text"',
+    '[1, 2]',
+    'not json',
+    '{"type":"result"',
+    '[' * 100000,
+    '{"type":"event","id":[],"user":{"roles":5},"amount":"x","data":3}',
+]
+
+
+@plugin.action("poison")
+def poison(props, event):
+    for line in LINES:
+        plugin._out.write(line + "\\n")
+    plugin._out.write("y" * 5000 + "\\n")
+    plugin._out.write("z" * 5000)
+    plugin._out.write("\\n")
+    plugin._out.flush()
+    return True
+
+
+@plugin.action("ping")
+def ping(props, event):
+    return True
+
+
+if __name__ == "__main__":
+    plugin.run()
+"""
+
+
+def test_malformed_messages_do_not_stop_the_plugin(tmp_path, monkeypatch):
+    monkeypatch.setattr(host, "MAX_LINE", 1000)
+    warnings = []
+    monkeypatch.setattr(host._LOGGER, "warning", lambda *args, **kwargs: warnings.append(args))
+    manager = Plugins()
+    manager.settings_of = lambda plugin_id: {}
+    original = manager.publish
+    manager.publish = lambda process, message: (_ for _ in ()).throw(RuntimeError("boom"))
+    process = PluginProcess(manager, {**read_manifest(make_plugin(tmp_path / "p", "poisonplug", POISON)),
+                                      "origin": "dev"})
+    process.start()
+    try:
+        assert wait(lambda: process.status == "running"), "\n".join(l[:150] for l in process.log)
+        assert manager._run_action(process, "poison", {}, None) is True
+        assert manager._run_action(process, "ping", {}, None) is True
+        assert process.status == "running" and process._thread.is_alive()
+        assert any("too long" in line for line in process.log), "\n".join(l[:150] for l in process.log)
+        assert warnings
+        manager.publish = original
+        assert manager._run_action(process, "ping", {}, None) is True
+    finally:
+        process.stop()
+
+
+def test_a_message_of_the_wrong_shape_is_ignored(tmp_path):
+    manager = Plugins()
+    process = PluginProcess(manager, {**read_manifest(make_plugin(tmp_path / "p")), "origin": "dev"})
+    waiter = {"done": host.threading.Event(), "result": None}
+    process._calls[1] = waiter
+    for message in ({"type": "result", "call": []}, {"type": "result", "call": True}, {"type": []}, {"type": 3}):
+        process._handle(message)
+    assert not waiter["done"].is_set()
+    process._handle({"type": "register", "events": 5, "actions": "x"})
+    assert process.registered == {"events": [], "actions": [], "tts": False}
+    process._handle({"type": "result", "call": 1, "ok": True})
+    assert waiter["done"].is_set()
+    process.stop()
+
+
+def test_voices_of_the_wrong_shape_are_ignored(tmp_path):
+    manager = Plugins()
+    process = PluginProcess(manager, {**read_manifest(make_plugin(tmp_path / "p")), "origin": "dev"})
+    engine = host._PluginVoices(process)
+    for value in (5, "x", {"id": "a"}, [1, {"id": "v", "name": "V"}]):
+        process.call = lambda message, timeout=0, v=value: {"ok": True, "value": v}
+        assert isinstance(engine.voices(), list)
+    assert engine.voices() == [{"id": f"{engine.id}:v", "name": "V", "language": ""}]
+    process.call = lambda message, timeout=0: {"ok": True, "value": 5}
+    with pytest.raises(RuntimeError):
+        engine.synthesize("a", "b", 1.0, 1.0)
 
 
 def _pack(path: Path, files: dict) -> Path:
@@ -149,14 +247,97 @@ def test_install_keeps_files_inside_the_plugin_folder(tmp_path, monkeypatch):
     manager._save_config = lambda config: None
     manifest = json.dumps({"id": "packed", "run": {"python": "main.py"}})
     source = _pack(tmp_path / "p.pgx", {"inner/plugin.json": manifest, "inner/main.py": "print(1)",
-                                        "inner/../../escape.txt": "x", "inner/lib/mod.py": "x = 1"})
+                                        "inner/lib/mod.py": "x = 1"})
     result = manager.install(source)
     assert result is not None and result["id"] == "packed"
     folder = tmp_path / "installed" / "packed"
     assert (folder / "main.py").exists() and (folder / "lib" / "mod.py").exists()
+    evil = _pack(tmp_path / "traversal.pgx", {"inner/plugin.json": manifest, "inner/../../escape.txt": "x"})
+    assert manager.install(evil) is None
     assert not (tmp_path / "escape.txt").exists() and not (tmp_path / "installed" / "escape.txt").exists()
+    assert [p.name for p in (tmp_path / "installed").iterdir()] == ["packed"]
     assert manager.install(_pack(tmp_path / "bad.pgx", {"readme.txt": "no"})) is None
     assert manager.install(_pack(tmp_path / "evil.pgx", {"plugin.json": '{"id": "../x", "run": {"python": "a"}}'})) is None
+
+
+def _installer(tmp_path, monkeypatch):
+    monkeypatch.setattr(host, "installed_dir", lambda: tmp_path / "installed")
+    manager = Plugins()
+    manager._config = lambda: {}
+    manager._save_config = lambda config: None
+    return manager
+
+
+GOOD_MANIFEST = json.dumps({"id": "packed", "run": {"python": "main.py"}})
+
+
+def _nothing_left(tmp_path) -> bool:
+    folder = tmp_path / "installed"
+    return not folder.exists() or [p.name for p in folder.iterdir()] == []
+
+
+def test_install_refuses_a_symlink_and_leaves_nothing(tmp_path, monkeypatch):
+    manager = _installer(tmp_path, monkeypatch)
+    path = tmp_path / "link.pgx"
+    with zipfile.ZipFile(path, "w") as pack:
+        pack.writestr("plugin.json", GOOD_MANIFEST)
+        info = zipfile.ZipInfo("main.py")
+        info.create_system = 3
+        info.external_attr = 0o120777 << 16
+        pack.writestr(info, "/etc/passwd")
+    assert manager.install(path) is None
+    assert _nothing_left(tmp_path)
+
+
+def test_install_refuses_too_many_files_and_too_much_data(tmp_path, monkeypatch):
+    manager = _installer(tmp_path, monkeypatch)
+    many = _pack(tmp_path / "many.pgx", {"plugin.json": GOOD_MANIFEST, "a": "1", "b": "2", "c": "3"})
+    monkeypatch.setattr(host, "MAX_PACK_FILES", 3)
+    assert manager.install(many) is None
+    monkeypatch.setattr(host, "MAX_PACK_FILES", 100)
+    monkeypatch.setattr(host, "MAX_PACK_MEMBER", 10)
+    big = _pack(tmp_path / "big.pgx", {"plugin.json": GOOD_MANIFEST, "main.py": "x" * 100})
+    assert manager.install(big) is None
+    monkeypatch.setattr(host, "MAX_PACK_MEMBER", 1000)
+    monkeypatch.setattr(host, "MAX_PACK_BYTES", 100)
+    assert manager.install(big) is None
+    assert _nothing_left(tmp_path)
+
+
+def test_install_stops_when_the_real_size_exceeds_the_header(tmp_path, monkeypatch):
+    manager = _installer(tmp_path, monkeypatch)
+    path = _pack(tmp_path / "lie.pgx", {"plugin.json": GOOD_MANIFEST, "main.png": "x" * 10})
+
+    class Lying(zipfile.ZipFile):
+        def open(self, name, *args, **kwargs):
+            text = name.filename if isinstance(name, zipfile.ZipInfo) else name
+            if text == "main.png":
+                return io.BytesIO(b"x" * 5000)
+            return super().open(name, *args, **kwargs)
+
+    monkeypatch.setattr(host.zipfile, "ZipFile", Lying)
+    monkeypatch.setattr(host, "MAX_PACK_MEMBER", 100)
+    assert manager.install(path) is None
+    assert _nothing_left(tmp_path)
+
+
+def test_failed_extraction_removes_the_temp_folder(tmp_path, monkeypatch):
+    manager = _installer(tmp_path, monkeypatch)
+    path = _pack(tmp_path / "ok.pgx", {"plugin.json": GOOD_MANIFEST, "main.py": "print(1)"})
+
+    def fail(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(host.safe_zip, "extract", fail)
+    assert manager.install(path) is None
+    assert _nothing_left(tmp_path)
+
+
+def test_a_broken_manifest_leaves_no_temp_folder(tmp_path, monkeypatch):
+    manager = _installer(tmp_path, monkeypatch)
+    path = _pack(tmp_path / "nomain.pgx", {"plugin.json": json.dumps({"id": "packed", "run": {}})})
+    assert manager.install(path) is None
+    assert _nothing_left(tmp_path)
 
 
 def _load(name: str):

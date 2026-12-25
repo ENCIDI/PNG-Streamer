@@ -9,7 +9,6 @@ import itertools
 import json
 import os
 import re
-import secrets
 import shutil
 import subprocess
 import sys
@@ -17,10 +16,10 @@ import threading
 import time
 import zipfile
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from app import paths
-from app.modules import logging_manager as logm, secrets_store, storage_manager as sm
+from app.modules import logging_manager as logm, safe_zip, secrets_store, storage_manager as sm
 from app.modules.events import nodes
 from app.modules.events.actions import actions
 from app.modules.events.bus import bus
@@ -35,6 +34,11 @@ CALL_TIMEOUT = 5.0
 PING_EVERY = 5.0
 PING_TIMEOUT = 15.0
 MAX_CRASHES = 5
+MAX_LINE = 64 << 20
+MAX_PACK_FILES = 2000
+MAX_PACK_MEMBER = 100 << 20
+MAX_PACK_BYTES = 300 << 20
+MAX_MANIFEST = 1 << 20
 STANDARD_EVENTS = {"donation", "follow", "sub", "resub", "gift", "cheer", "raid", "reward", "chat.message",
                    "chat.command", "stream.online", "stream.offline"}
 _ID = re.compile(r"^[a-z0-9][a-z0-9_-]{1,40}$")
@@ -72,6 +76,15 @@ def read_manifest(folder: Path) -> Optional[Dict[str, Any]]:
             "author": str(raw.get("author") or ""), "homepage": str(raw.get("homepage") or ""),
             "permissions": [str(p) for p in raw.get("permissions") or []], "run": run, "settings": settings,
             "folder": str(folder)}
+
+
+def _dicts(value: Any) -> List[Dict[str, Any]]:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _standard(declared: Dict[str, Any]) -> str:
+    value = declared.get("standard")
+    return value if isinstance(value, str) and value in STANDARD_EVENTS else ""
 
 
 def localized(value: Any, language: str = "") -> str:
@@ -194,18 +207,34 @@ class PluginProcess:
         watchdog = threading.Thread(target=self._watch, args=(self._process,), daemon=True)
         watchdog.start()
         self._write({"type": "start", "plugin": self.id, "api": API, "settings": self.manager.settings_of(self.id)})
-        for raw in self._process.stdout:
+        for raw in self._lines(self._process.stdout):
             try:
                 message = json.loads(raw.decode("utf-8", "replace"))
-            except ValueError:
+            except (ValueError, RecursionError):
                 self.note(raw.decode("utf-8", "replace"))
                 continue
-            if isinstance(message, dict):
+            if not isinstance(message, dict):
+                continue
+            try:
                 self._handle(message)
+            except Exception:
+                _LOGGER.warning("Plugin %s sent a message that could not be handled", self.id, exc_info=True)
         code = self._process.wait()
         if not self._stop.is_set():
             self.note(f"stopped with code {code}")
             self.detail = f"code {code}"
+
+    def _lines(self, stream) -> Iterator[bytes]:
+        while True:
+            raw = stream.readline(MAX_LINE + 1)
+            if not raw:
+                return
+            if len(raw) > MAX_LINE and not raw.endswith(b"\n"):
+                self.note("a message was too long and was dropped")
+                while raw and not raw.endswith(b"\n"):
+                    raw = stream.readline(MAX_LINE + 1)
+                continue
+            yield raw
 
     def _read_errors(self, process: subprocess.Popen) -> None:
         for raw in process.stderr:
@@ -232,13 +261,14 @@ class PluginProcess:
 
     def _handle(self, message: Dict[str, Any]) -> None:
         kind = message.get("type")
+        if not isinstance(kind, str):
+            return
         if kind == "pong":
             self._last_pong = time.monotonic()
         elif kind == "hello":
             self._last_pong = time.monotonic()
         elif kind == "register":
-            self.registered = {"events": [e for e in message.get("events") or [] if isinstance(e, dict)],
-                               "actions": [a for a in message.get("actions") or [] if isinstance(a, dict)],
+            self.registered = {"events": _dicts(message.get("events")), "actions": _dicts(message.get("actions")),
                                "tts": bool(message.get("tts"))}
             self.manager.register(self)
             self._set("running", self.detail)
@@ -249,7 +279,8 @@ class PluginProcess:
         elif kind == "log":
             self.note(f"[{message.get('level', 'info')}] {message.get('text', '')}")
         elif kind == "result":
-            call = self._calls.get(message.get("call"))
+            call_id = message.get("call")
+            call = self._calls.get(call_id) if isinstance(call_id, int) and not isinstance(call_id, bool) else None
             if call is not None:
                 call["result"] = message
                 call["done"].set()
@@ -289,15 +320,15 @@ class _PluginVoices:
         result = self.process.call({"type": "voices"}, timeout=10) or {}
         voices = result.get("value") if result.get("ok") else []
         return [{"id": f"{self.id}:{v.get('id')}", "name": str(v.get("name") or v.get("id")),
-                 "language": str(v.get("language") or "")} for v in voices or [] if isinstance(v, dict)]
+                 "language": str(v.get("language") or "")} for v in _dicts(voices)]
 
     def synthesize(self, text: str, voice: str, rate: float, pitch: float):
         from app.modules.tts.engines import from_wav
 
         result = self.process.call({"type": "speak", "text": text, "voice": voice.split(":", 1)[-1], "rate": rate,
                                     "pitch": pitch}, timeout=60) or {}
-        if not result.get("ok"):
-            raise RuntimeError(result.get("error") or "the plugin did not speak")
+        if not result.get("ok") or not isinstance(result.get("value"), str):
+            raise RuntimeError(str(result.get("error") or "the plugin did not speak"))
         return from_wav(base64.b64decode(result["value"]))
 
 
@@ -450,7 +481,7 @@ class Plugins:
         plugin_id = process.id
         for event in process.registered["events"]:
             event_id = str(event.get("id") or "")
-            if not event_id or event.get("standard") in STANDARD_EVENTS:
+            if not event_id or _standard(event):
                 continue
             kind = f"plugin.{plugin_id}.{event_id}"
             nodes.register(nodes.NodeType(f"trigger.{kind}", "trigger", outputs=[
@@ -463,9 +494,10 @@ class Plugins:
                 continue
             name = f"plugin.{plugin_id}.{action_id}"
             props = [{"id": str(p.get("id")), "type": p.get("type") if p.get("type") in ("text", "number", "bool", "choice")
-                      else "text", "default": p.get("default"), "choices": tuple(p.get("choices") or ()),
+                      else "text", "default": p.get("default"),
+                      "choices": tuple(p["choices"]) if isinstance(p.get("choices"), list) else (),
                       "label": p.get("label")}
-                     for p in action.get("props") or [] if isinstance(p, dict) and p.get("id")]
+                     for p in _dicts(action.get("props")) if p.get("id")]
             nodes.action(f"action.{name}", name, [("text", "text")], props, plugin=plugin_id)
             nodes.TYPES[f"action.{name}"].title = localized(action.get("title")) or action_id
             actions.register(name, lambda values, event, a=action_id, p=process: self._run_action(p, a, values, event))
@@ -492,7 +524,7 @@ class Plugins:
     def publish(self, process: PluginProcess, message: Dict[str, Any]) -> None:
         event_id = str(message.get("id") or "")
         declared = next((e for e in process.registered["events"] if e.get("id") == event_id), {})
-        kind = declared.get("standard") if declared.get("standard") in STANDARD_EVENTS else f"plugin.{process.id}.{event_id}"
+        kind = _standard(declared) or f"plugin.{process.id}.{event_id}"
         raw_user = message.get("user") if isinstance(message.get("user"), dict) else None
         user = make_user(str(raw_user.get("id", "")), str(raw_user.get("login", "")), str(raw_user.get("name", "")),
                          roles=raw_user.get("roles") or ()) if raw_user else None
@@ -506,39 +538,27 @@ class Plugins:
         """A .pgx (zip) -> data/plugins/<id>/; stays off until enabled. Paths cannot leave its folder."""
         try:
             with zipfile.ZipFile(source) as pack:
-                names = pack.namelist()
+                names = [i.filename for i in safe_zip.validate(pack, MAX_PACK_FILES, MAX_PACK_BYTES, MAX_PACK_MEMBER)]
                 prefix = ""
                 if "plugin.json" not in names:
                     roots = {n.split("/", 1)[0] for n in names if "/" in n}
                     if len(roots) == 1 and f"{next(iter(roots))}/plugin.json" in names:
                         prefix = next(iter(roots)) + "/"
-                raw = json.loads(pack.read(prefix + "plugin.json").decode("utf-8"))
-                plugin_id = str(raw.get("id", ""))
+                raw = json.loads(safe_zip.read_member(pack, prefix + "plugin.json", MAX_MANIFEST).decode("utf-8"))
+                plugin_id = str(raw.get("id", "")) if isinstance(raw, dict) else ""
                 if not _ID.match(plugin_id):
                     return None
                 target = installed_dir() / plugin_id
-                temp = installed_dir() / f".{plugin_id}-{secrets.token_hex(3)}"
-                temp.mkdir(parents=True)
-                for info in pack.infolist():
-                    if not info.filename.startswith(prefix) or info.is_dir():
-                        continue
-                    relative = Path(info.filename[len(prefix):])
-                    if relative.is_absolute() or ".." in relative.parts or not relative.parts:
-                        continue
-                    destination = (temp / relative).resolve()
-                    if not str(destination).startswith(str(temp.resolve())):
-                        continue
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    destination.write_bytes(pack.read(info))
+                with safe_zip.temp_folder(installed_dir(), plugin_id) as temp:
+                    safe_zip.extract(pack, temp, MAX_PACK_FILES, MAX_PACK_MEMBER, MAX_PACK_BYTES, prefix)
+                    if read_manifest(temp) is None:
+                        return None
+                    self._stop(plugin_id)
+                    shutil.rmtree(target, ignore_errors=True)
+                    temp.rename(target)
         except (OSError, KeyError, ValueError, zipfile.BadZipFile):
             _LOGGER.warning("Plugin %s could not be installed", source)
             return None
-        if read_manifest(temp) is None:
-            shutil.rmtree(temp, ignore_errors=True)
-            return None
-        self._stop(plugin_id)
-        shutil.rmtree(target, ignore_errors=True)
-        temp.rename(target)
         self.changed()
         return self.manifest(plugin_id)
 

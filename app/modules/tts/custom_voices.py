@@ -15,6 +15,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.modules import safe_zip
 from app.modules.tts import neural
 from app.modules.tts.voices_store import VoiceError
 
@@ -113,16 +114,10 @@ def _title_of(stem: str) -> str:
 
 
 def _copy_limited(source, target: Path, limit: int) -> None:
-    written = 0
-    with open(target, "wb") as out:
-        while True:
-            chunk = source.read(1 << 16)
-            if not chunk:
-                return
-            written += len(chunk)
-            if written > limit:
-                raise VoiceError("unsafe", "file too large")
-            out.write(chunk)
+    try:
+        safe_zip.copy_limited(source, target, limit)
+    except safe_zip.ArchiveTooLarge as error:
+        raise VoiceError("unsafe", "file too large") from error
 
 
 def _wanted(name: str) -> Optional[Tuple[str, int]]:
@@ -144,15 +139,16 @@ def _wanted(name: str) -> Optional[Tuple[str, int]]:
 def _unpack_zip(path: Path, into: Path) -> None:
     try:
         with zipfile.ZipFile(path) as archive:
-            members = archive.infolist()
-            if len(members) > MAX_FILES:
-                raise VoiceError("unsafe", "too many files")
+            try:
+                members = safe_zip.validate(archive, MAX_FILES)
+            except safe_zip.ArchiveTooLarge as error:
+                raise VoiceError("unsafe", "too many files") from error
+            except safe_zip.UnsafeArchive as error:
+                raise VoiceError("unsafe", "bad path") from error
             for member in members:
                 if member.is_dir():
                     continue
                 name = member.filename.replace("\\", "/")
-                if name.startswith("/") or ".." in name.split("/") or ((member.external_attr >> 16) & 0o170000) == 0o120000:
-                    raise VoiceError("unsafe", "bad path")
                 kind = _wanted(name)
                 if kind is None or member.file_size > kind[1]:
                     continue
