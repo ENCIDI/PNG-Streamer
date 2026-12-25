@@ -52,7 +52,7 @@ excludes = [
 
 PLUGIN_STDLIB = ["http.server", "http.client", "webbrowser", "wave", "hashlib", "hmac", "base64", "runpy", "csv",
                  "uuid", "zipfile", "urllib.request", "urllib.parse", "xml.etree.ElementTree", "secrets"]
-studio_modules = collect_submodules("app.studio") + collect_submodules("app.ui.studio") + ["app.ui.i18n_studio"]
+studio_modules = collect_submodules("app.studio") + collect_submodules("app.ui.studio") + ["app.i18n.studio"]
 if "app.studio.engine_marker" not in studio_modules or "app.ui.studio.window" not in studio_modules:
     raise SystemExit("The Studio modules were not found: run from the repository root")
 

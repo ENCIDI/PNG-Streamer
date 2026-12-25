@@ -93,7 +93,7 @@ def localized(value: Any, language: str = "") -> str:
     if not isinstance(value, dict):
         return ""
     if not language:
-        from app.ui import i18n
+        from app import i18n
 
         language = i18n.get_language()
     return str(value.get(language) or value.get("en") or next(iter(value.values()), ""))

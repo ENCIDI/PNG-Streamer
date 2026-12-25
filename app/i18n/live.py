@@ -1,4 +1,4 @@
-"""Strings added in 3.3: several avatars at once and sound sources. Merged into i18n._TRANSLATIONS."""
+"""Strings added in 3.3: several avatars at once and sound sources. Merged into the string tables."""
 
 RU = {
     "slots.name": "Аватар {number}",

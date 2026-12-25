@@ -1,4 +1,4 @@
-"""Strings of the widgets for OBS (3.3). Merged into i18n._TRANSLATIONS."""
+"""Strings of the widgets for OBS (3.3). Merged into the string tables."""
 
 RU = {
     "widgets.mode": "Виджеты",

@@ -427,7 +427,7 @@ def test_studio_value_graph_drag_and_add(application, qt_app):
 
 
 def test_studio_lessons_have_texts_and_advance(application, qt_app):
-    from app.ui import i18n_studio
+    from app.i18n import studio as i18n_studio
     from app.ui.studio import edit_ops as ops
     from app.ui.studio.lessons import LESSONS, start_lesson
 
@@ -988,7 +988,7 @@ def test_mode_tours_highlight_every_part_and_are_translated(application, qt_app)
 
     from PySide6.QtCore import QRectF
 
-    from app.ui import i18n_studio
+    from app.i18n import studio as i18n_studio
     from app.ui.studio import tour, window as studio
 
     sm.update_settings({"studio-tour-events-done": False, "studio-tour-widgets-done": False})

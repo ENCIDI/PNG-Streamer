@@ -1,5 +1,5 @@
 """Strings of the stream tools added in 3.1: web panel and its layout editor, Twitch
-chat overlay, the avatar's place in OBS. Merged into i18n._TRANSLATIONS."""
+chat overlay, the avatar's place in OBS. Merged into the string tables."""
 
 RU = {
     "chat_sample.hello": "привет всем!",

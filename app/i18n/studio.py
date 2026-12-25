@@ -1,5 +1,5 @@
 """Strings of the Studio (kept out of git and the build, see app/features.py).
-Merged into i18n._TRANSLATIONS when the Studio is present."""
+Merged into the string tables when the Studio is present."""
 
 RU = {
     "beta.badge": "бета",

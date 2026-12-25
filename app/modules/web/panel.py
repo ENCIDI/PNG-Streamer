@@ -13,7 +13,7 @@ from app.modules.web.guard import NO_REFERRER, socket_allowed
 from app.modules.web.helpers import FEED_ERRORS, Feed
 from app.modules.web.pages import panel_strings
 from app.modules.web.server import is_running
-from app.ui import i18n
+from app import i18n
 
 PANEL_HEARTBEAT_TIMEOUT = 30.0
 _CHAT_FONTS = {"Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf"}

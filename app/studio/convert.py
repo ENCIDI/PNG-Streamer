@@ -230,7 +230,7 @@ def humanize(doc: Dict[str, Any], language: Optional[str] = None) -> Dict[str, A
     still the technical default, so names the user typed are kept)."""
     if language is None:
         try:
-            from app.ui import i18n
+            from app import i18n
 
             language = i18n.get_language()
         except Exception:

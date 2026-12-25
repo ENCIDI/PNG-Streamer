@@ -1,4 +1,4 @@
-"""Strings of the Studio's modes (the avatar, the events board, the widget editor). Merged into i18n._TRANSLATIONS."""
+"""Strings of the Studio's modes (the avatar, the events board, the widget editor). Merged into the string tables."""
 
 RU = {
     "avatar.mode": "Аватар",

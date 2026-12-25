@@ -145,7 +145,7 @@ def test_all_translation_keys_exist():
     assert set(_TRANSLATIONS["ru"]) == set(_TRANSLATIONS["en"])
     used = set()
     for file in Path("app").rglob("*.py"):
-        if not features.STUDIO and ("studio" in file.parts or file.name == "i18n_studio.py"):
+        if not features.STUDIO and ("studio" in file.parts or file.name == "studio.py" and "i18n" in file.parts):
             continue
         used |= set(re.findall(r'i18n\.t\(\s*"([a-z_]+\.[a-z_]+)"', file.read_text(encoding="utf-8")))
     missing = used - set(_TRANSLATIONS["ru"])

@@ -1,7 +1,7 @@
 from typing import Dict
 
 from app import features
-from app.ui import i18n
+from app import i18n
 
 _KEYS = ("live", "stopped", "reactions", "toggles", "sliders", "avatar", "sound", "chat", "controls", "sequence",
          "reaction", "toggle", "simple_hint", "awake", "tap_awake", "offline", "failed", "denied", "page", "mic", "fullscreen",

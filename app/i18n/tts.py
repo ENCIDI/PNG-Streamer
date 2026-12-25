@@ -1,4 +1,4 @@
-"""Strings of reading chat aloud (3.3). Merged into i18n._TRANSLATIONS."""
+"""Strings of reading chat aloud (3.3). Merged into the string tables."""
 
 RU = {
     "nav.tts": "Озвучка",

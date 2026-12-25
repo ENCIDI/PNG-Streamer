@@ -1,4 +1,4 @@
-"""Strings of the plugins (3.3). Merged into i18n._TRANSLATIONS."""
+"""Strings of the plugins (3.3). Merged into the string tables."""
 
 RU = {
     "plugins.title": "Плагины",

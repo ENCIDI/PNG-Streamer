@@ -22,7 +22,7 @@ To make a release, change the version in `app/version.py`. Then push a tag `vX.Y
 
 | Path | What |
 |---|---|
-| `app/ui` | the Qt interface: `main_window.py`, `screens/` (one file per section), `widgets/`, `i18n*.py` (strings) |
+| `app/ui` | the Qt interface: `main_window.py`, `screens/` (one file per section), `widgets/`, `i18n.py` (the Qt part of the strings) |
 | `app/ui/studio`, `app/studio` | the Studio window (Avatar, Events and Widgets modes) and the animation engine |
 | `app/modules/events` | the event bus, the node graph engine (`nodes*.py`, `canvas.py`), actions, templates |
 | `app/modules/widgets` | OBS widgets: store, animation, runtime |
@@ -31,6 +31,7 @@ To make a release, change the version in `app/version.py`. Then push a tag `vX.Y
 | `app/modules/plugins` | the plugin host: plugins are child processes talking over stdin/stdout (`docs/plugins.md`) |
 | `app/modules/audio_capture`, `slots.py` | audio sources and the avatar slots |
 | `app/modules/web` | the local server: `guard.py` (refuses other web pages and rebound host names, checks the LAN token), `panel.py`, `widgets.py`, `api.py`, `server.py`; `web_manager.py` re-exports the public names |
+| `app/i18n` | the strings without Qt: dictionaries, language state, `t()`, locale loading; `app/ui/i18n.py` adds the Qt translator |
 | `app/assets` | fonts, the web panel, translations (`locales/*.json`) |
 | `app/plugins` | built-in plugins |
 | `packaging` | PyInstaller spec, Windows installer script, AppImage scripts |
@@ -39,7 +40,7 @@ To make a release, change the version in `app/version.py`. Then push a tag `vX.Y
 ## Rules the code follows
 
 * **No comments in code** (`#`, `//`, `/* */`, `<!-- -->`). Names and small functions carry the meaning. Config files keep theirs.
-* **Strings:** every string that the user sees needs an entry in the Russian and English dicts (`app/ui/i18n_*.py`; `app/ui/i18n_studio.py` for the Studio). It also needs an entry in the 11 other languages (`app/assets/locales/*.json`, `app/studio/locales/*.json`). Tests check that the languages have the same keys.
+* **Strings:** every string that the user sees needs an entry in the Russian and English dicts (`app/i18n/*.py`; `app/i18n/studio.py` for the Studio). It also needs an entry in the 11 other languages (`app/assets/locales/*.json`, `app/studio/locales/*.json`). Tests check that the languages have the same keys.
 * **Node names** on the event canvas stay in English in every language.
 * **Documentation** (README, CHANGELOG, `docs/`) is in English only.
 * **Data** lives in `./data` and is never touched by updates. Schemas get new fields as defaults; do not break old files.
