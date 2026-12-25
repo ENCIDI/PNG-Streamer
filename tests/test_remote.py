@@ -386,3 +386,20 @@ def test_an_event_button_calls_the_event_api_and_reaches_the_canvas(data, monkey
         time.sleep(0.02)
     assert seen and seen[0]["data"]["name"] == "votes-reset"
     assert "event: (id) =>" in (wm._PANEL_ASSETS / "panel.html").read_text(encoding="utf-8")
+
+
+def test_widget_images_carry_the_file_version_so_unchanged_ones_are_not_reloaded(data):
+    import os
+
+    name = "flicker.png"
+    path = sm.paths.IMAGES_DIR / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"png")
+    assert wm._file_version(path) == path.stat().st_mtime_ns > 0
+    first = wm._file_version(path)
+    os.utime(path, ns=(first + 5_000_000_000, first + 5_000_000_000))
+    assert wm._file_version(path) != first
+    assert wm._file_version(path.with_name("missing.png")) == 0
+    assert wm._file_version(None) == 0
+    page = TestClient(wm._APP, client=LOCAL).get("/widget").text
+    assert "dataset.url === url" in page and "replaceWith" in page and "visibility: hidden" not in page

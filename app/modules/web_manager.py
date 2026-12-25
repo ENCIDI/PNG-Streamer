@@ -343,16 +343,20 @@ def _output(profile: Dict[str, Any]) -> Dict[str, Any]:
     return normalize_output(profile.get("output"))
 
 
+def _file_version(path: Optional[Path]) -> int:
+    try:
+        return path.stat().st_mtime_ns if path is not None else 0
+    except OSError:
+        return 0
+
+
 def _simple_message(profile: Dict[str, Any]) -> Dict[str, Any]:
-    return {
-        "type": "simple",
-        "output": _output(profile),
-        "images": [
-            {"name": name, "url": "/images/" + quote(name, safe="")}
-            for name in lm.referenced_images(profile)
-            if lm.resolve_image_path(name) is not None
-        ],
-    }
+    images = []
+    for name in lm.referenced_images(profile):
+        path = lm.resolve_image_path(name)
+        if path is not None:
+            images.append({"name": name, "url": "/images/" + quote(name, safe=""), "v": _file_version(path)})
+    return {"type": "simple", "output": _output(profile), "images": images}
 
 
 def _scene_revision(avatar_id: Optional[str]) -> int:
@@ -369,11 +373,18 @@ def _avatar_message(avatar_id: str) -> Optional[Dict[str, Any]]:
     doc = pj.load(avatar_id)
     if doc is None:
         return None
+    folder = pj.assets_dir(avatar_id)
     return {
         "type": "avatar",
         "canvas": doc["canvas"],
         "assets": [
-            {"id": a["id"], "url": f"/avatar/{avatar_id}/assets/{quote(a['file'], safe='')}", "w": a["w"], "h": a["h"]}
+            {
+                "id": a["id"],
+                "url": f"/avatar/{avatar_id}/assets/{quote(a['file'], safe='')}",
+                "w": a["w"],
+                "h": a["h"],
+                "v": _file_version(folder / Path(str(a["file"])).name),
+            }
             for a in doc["assets"]
         ],
     }
@@ -803,8 +814,8 @@ _WIDGET_HTML = """<!doctype html>
     <style>
       html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; width: 100vw; height: 100vh; }
       #simple { position: absolute; inset: 0; }
-      #simple img { position: absolute; visibility: hidden; transform-origin: center; }
-      #simple img.on { visibility: visible; }
+      #simple img { position: absolute; opacity: 0; transform-origin: center; }
+      #simple img.on { opacity: 1; }
       #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
 </style>
   </head>
@@ -842,10 +853,29 @@ _WIDGET_HTML = """<!doctype html>
         const wanted = new Set(list.map((i) => i[key]));
         for (const [name, img] of images) if (!wanted.has(name)) { img.remove(); images.delete(name); }
         for (const item of list) {
-          let img = images.get(item[key]);
-          if (!img) { img = new Image(); img.decoding = "async"; images.set(item[key], img); }
-          img.src = item.url + "?v=" + Date.now();
+          const name = item[key], url = item.url + "?v=" + (item.v || 0), old = images.get(name);
+          if (old && old.dataset.url === url) continue;
+          const fresh = new Image();
+          fresh.decoding = "sync";
+          fresh.dataset.url = url;
+          if (!old) {
+            images.set(name, fresh);
+            fresh.onload = () => { if (mode === "simple") layoutSimple(); };
+          } else {
+            fresh.onload = () => {
+              if (images.get(name) !== old) return;
+              if (old.classList.contains("on")) fresh.classList.add("on");
+              if (old.parentNode) old.replaceWith(fresh);
+              images.set(name, fresh);
+              if (mode === "simple") layoutSimple();
+            };
+          }
+          fresh.src = url;
         }
+      }
+
+      function attachImages() {
+        for (const img of images.values()) if (img.parentNode !== simple) simple.appendChild(img);
       }
 
       function setMode(next) {
@@ -981,7 +1011,7 @@ _WIDGET_HTML = """<!doctype html>
           if (message.type === "simple") {
             setMode("simple"); avatar = null; frames = [];
             loadImages(message.images, "name");
-            simple.replaceChildren(...[...images.values()]);
+            attachImages();
             layoutSimple();
             const name = current; current = null; showSimple(name);
           } else if (message.type === "state") {
