@@ -8,6 +8,7 @@ from app.modules import audio_capture, audio_manager as am, logic_manager as lm,
 from app.modules.events.bus import bus
 
 LOCAL = ("127.0.0.1", 5000)
+LOCAL_HOST = {"host": "127.0.0.1:8642"}
 
 
 @pytest.fixture
@@ -24,7 +25,7 @@ def data(env, monkeypatch):
 def _client():
     from app.modules import web_manager as wm
 
-    return TestClient(wm._APP, client=LOCAL)
+    return TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
 
 
 def test_first_slot_is_the_active_profiles(data):
@@ -164,10 +165,10 @@ def test_widget_and_api_per_slot(data):
     assert client.post(f"/api/profile/{fox['id']}").json()["slot"] == 1
     assert lm.active_image_profile_id() == fox["id"]
     assert client.post("/api/param/x?slot=2").status_code == 409
-    with client.websocket_connect("/ws?slot=2") as ws:
+    with client.websocket_connect("/ws?slot=2", headers=LOCAL_HOST) as ws:
         assert ws.receive_json()["type"] == "simple"
     with pytest.raises(Exception):
-        with client.websocket_connect("/ws?slot=9") as ws:
+        with client.websocket_connect("/ws?slot=9", headers=LOCAL_HOST) as ws:
             ws.receive_json()
 
 

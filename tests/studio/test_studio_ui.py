@@ -53,7 +53,7 @@ def test_api_param_change_reaches_ui(application, qt_app):
     launch = application.window.screens[0]
     assert [b.text() for _, b in launch.param_buttons] == ["Hat"]
 
-    client = TestClient(wm._APP, client=("127.0.0.1", 5000))
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=("127.0.0.1", 5000))
     assert client.post("/api/param/hat").json()["ok"]
     assert client.get("/api/param/nope").status_code == 404
     application.state._poll()

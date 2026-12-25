@@ -11,6 +11,7 @@ from app.modules.events.event import make_event, make_user
 from app.modules.widgets import runtime, store
 
 LOCAL = ("127.0.0.1", 5000)
+LOCAL_HOST = {"host": "127.0.0.1:8642"}
 
 
 @pytest.fixture
@@ -126,13 +127,13 @@ def test_web_routes(data):
     from app.modules import web_manager as wm
 
     widget = store.new_widget("Web", "alert")
-    client = TestClient(wm._APP, client=LOCAL)
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
     page = client.get(f"/w/{widget['id']}")
     assert page.status_code == 200 and "/ws" in page.text
     assert client.get("/w/missing").status_code == 404
     assert client.get("/w/..%2Fx").status_code == 404
     assert client.get(f"/w/{widget['id']}/assets/none.png").status_code == 404
-    with client.websocket_connect(f"/w/{widget['id']}/ws") as ws:
+    with client.websocket_connect(f"/w/{widget['id']}/ws", headers=LOCAL_HOST) as ws:
         first = ws.receive_json()
         assert first["type"] == "widget" and first["widget"]["kind"] == "alert"
     assert client.get(f"/api/widget/{widget['id']}?name=Ann&amount=5").json()["ok"]
@@ -140,7 +141,7 @@ def test_web_routes(data):
     widget["slug"] = "web-alert"
     store.save(widget)
     assert client.get("/w/web-alert").status_code == 200 and client.get("/w/Web-Alert").status_code == 200
-    with client.websocket_connect("/w/web-alert/ws") as ws:
+    with client.websocket_connect("/w/web-alert/ws", headers=LOCAL_HOST) as ws:
         assert ws.receive_json()["widget"]["id"] == widget["id"]
     assert client.get("/api/widget/web-alert?name=Ann").json()["ok"]
 

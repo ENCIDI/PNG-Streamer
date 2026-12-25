@@ -30,7 +30,7 @@ To make a release, change the version in `app/version.py`. Then push a tag `vX.Y
 | `app/modules/twitch`, `twitch_chat.py` | Twitch sign-in, EventSub, rewards, anonymous chat reading |
 | `app/modules/plugins` | the plugin host: plugins are child processes talking over stdin/stdout (`docs/plugins.md`) |
 | `app/modules/audio_capture`, `slots.py` | audio sources and the avatar slots |
-| `app/modules/web_manager.py` | the local server: OBS widget, web panel, API, chat overlay, widgets |
+| `app/modules/web` | the local server: `guard.py` (refuses other web pages and rebound host names, checks the LAN token), `panel.py`, `widgets.py`, `api.py`, `server.py`; `web_manager.py` re-exports the public names |
 | `app/assets` | fonts, the web panel, translations (`locales/*.json`) |
 | `app/plugins` | built-in plugins |
 | `packaging` | PyInstaller spec, Windows installer script, AppImage scripts |

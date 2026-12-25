@@ -169,7 +169,7 @@ def test_api_routes(voice):
     from app.modules import web_manager as wm
 
     speaker, spoken = voice
-    client = TestClient(wm._APP, client=("127.0.0.1", 5000))
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=("127.0.0.1", 5000))
     assert client.get("/api/tts/say?text=hello").json()["queued"]
     assert client.get("/api/tts/say").status_code == 400
     assert client.post("/api/tts/pause").json()["paused"]

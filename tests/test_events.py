@@ -160,7 +160,7 @@ def test_api_event_route(env):
 
     sm.init_storage()
     seen = _collect(bus, ["api.event", "api.call", "panel.button"])
-    client = TestClient(wm._APP, client=("127.0.0.1", 5000))
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=("127.0.0.1", 5000))
     assert client.get("/api/event/rain?count=3").json() == {"ok": True, "event": "rain"}
     assert client.post("/api/event/rain", json={"who": "bot"}).json()["ok"]
     assert client.get("/api/event/" + "x" * 65).status_code == 400

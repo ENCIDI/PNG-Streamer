@@ -2,8 +2,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.modules import lan, storage_manager as sm, twitch_chat as tc, web_manager as wm
+from app.modules.web import panel
 
 LOCAL = ("127.0.0.1", 5000)
+LOCAL_HOST = {"host": "127.0.0.1:8642"}
 PHONE = ("192.168.1.50", 5000)
 
 
@@ -13,20 +15,20 @@ def data(env):
 
 
 def test_local_requests_need_no_token(data):
-    client = TestClient(wm._APP, client=LOCAL)
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
     assert client.get("/api/status").json()["ok"]
     assert client.get("/panel").status_code == 200
 
 
 def test_network_requests_are_refused_while_lan_is_off(data):
-    client = TestClient(wm._APP, client=PHONE)
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=PHONE)
     assert client.get("/api/status").status_code == 403
     assert client.get(f"/panel?token={lan.token()}").status_code == 403
 
 
 def test_pairing_with_token_sets_cookie(data):
     sm.update_settings({"lan-access": True})
-    client = TestClient(wm._APP, client=PHONE)
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=PHONE)
     assert client.get("/panel").status_code == 403
     assert client.get("/api/status").status_code == 403
     assert client.get("/panel?token=wrong").status_code == 403
@@ -45,14 +47,14 @@ def test_pairing_with_token_sets_cookie(data):
 
 def test_public_panel_files_without_token(data):
     sm.update_settings({"lan-access": True})
-    client = TestClient(wm._APP, client=PHONE)
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=PHONE)
     assert client.get("/panel/manifest.json").json()["start_url"] == "/panel"
     assert client.get("/panel/assets/nosleep.mp4").status_code == 403, "only icons and the manifest are public"
 
 
 def test_panel_socket_sends_state(data):
-    client = TestClient(wm._APP, client=LOCAL)
-    with client.websocket_connect("/panel/ws") as ws:
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
+    with client.websocket_connect("/panel/ws", headers=LOCAL_HOST) as ws:
         state = ws.receive_json()
     assert state["type"] == "state" and state["profiles"][0]["name"] == "sample"
     assert state["advanced"] is False and state["chat_enabled"] is False
@@ -60,10 +62,10 @@ def test_panel_socket_sends_state(data):
 
 def test_sockets_refuse_unpaired_devices(data):
     sm.update_settings({"lan-access": True})
-    client = TestClient(wm._APP, client=PHONE)
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=PHONE)
     for path in ("/panel/ws", "/chat/ws", "/ws"):
         with pytest.raises(Exception):
-            with client.websocket_connect(path) as ws:
+            with client.websocket_connect(path, headers=LOCAL_HOST) as ws:
                 ws.receive_json()
 
 
@@ -122,14 +124,14 @@ def _initial_style(page: str) -> dict:
 
 def test_chat_overlay_page_uses_settings(data):
     sm.update_settings({"chat-max": 7, "chat-fade-seconds": 0, "chat-font-size": 30})
-    page = TestClient(wm._APP, client=LOCAL).get("/chat").text
+    page = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL).get("/chat").text
     style = _initial_style(page)
     assert style["max"] == 7 and style["fade"] == 0 and style["font"] == 30
     assert style["bg_css"] == "rgba(13, 14, 18, 0.72)", "the page starts with the saved look, no flash of defaults"
 
 
 def test_chat_overlay_serves_its_font(data):
-    client = TestClient(wm._APP, client=LOCAL)
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
     assert client.get("/chat/fonts/Inter-SemiBold.ttf").status_code == 200
     assert client.get("/chat/fonts/..%2Fapp.py").status_code == 404
     assert client.get("/chat/fonts/OFL.txt").status_code == 404
@@ -149,7 +151,7 @@ def test_chat_filters_bots_and_commands():
 def test_chat_socket_sends_style_first(data):
     sm.update_settings({"chat-font-size": 26, "chat-bg-opacity": 40, "chat-bg-color": "#102030",
                         "chat-direction": "down", "chat-align": "right"})
-    with TestClient(wm._APP, client=LOCAL).websocket_connect("/chat/ws") as ws:
+    with TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL).websocket_connect("/chat/ws", headers=LOCAL_HOST) as ws:
         style = ws.receive_json()
     assert style["type"] == "style" and style["max"] == 12 and style["fade"] == 45 and style["font"] == 26
     assert style["bg_css"] == "rgba(16, 32, 48, 0.40)"
@@ -273,7 +275,7 @@ def test_panel_state_uses_saved_layout(data):
     assert [p["name"] for p in state["pages"]] == ["Only"]
     assert [w["kind"] for w in state["pages"][0]["widgets"]] == ["chips", "meter"]
     assert state["chat_shown"] is False and state["meter_shown"] is True
-    with TestClient(wm._APP, client=LOCAL).websocket_connect("/panel/ws") as ws:
+    with TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL).websocket_connect("/panel/ws", headers=LOCAL_HOST) as ws:
         assert ws.receive_json()["type"] == "state"
         assert ws.receive_json()["type"] == "level"
     sm.update_settings({"panel-layout": None})
@@ -283,9 +285,9 @@ def test_panel_state_uses_saved_layout(data):
 def test_sockets_end_when_clients_leave(data):
     import time
 
-    client = TestClient(wm._APP, client=LOCAL)
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
     for path in ("/panel/ws", "/chat/ws", "/ws"):
-        with client.websocket_connect(path) as ws:
+        with client.websocket_connect(path, headers=LOCAL_HOST) as ws:
             ws.receive_json() if path != "/chat/ws" else None
             assert wm._Feed.active >= 1
         deadline = time.monotonic() + 3
@@ -297,9 +299,9 @@ def test_sockets_end_when_clients_leave(data):
 def test_silent_panel_client_is_dropped(data, monkeypatch):
     import time
 
-    monkeypatch.setattr(wm, "_PANEL_HEARTBEAT_TIMEOUT", 0.6)
-    client = TestClient(wm._APP, client=LOCAL)
-    with client.websocket_connect("/panel/ws") as ws:
+    monkeypatch.setattr(panel, "PANEL_HEARTBEAT_TIMEOUT", 0.6)
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
+    with client.websocket_connect("/panel/ws", headers=LOCAL_HOST) as ws:
         ws.receive_json()
         deadline = time.monotonic() + 3
         while wm._Feed.active and time.monotonic() < deadline:
@@ -359,7 +361,7 @@ def test_avatar_widget_in_the_panel(data):
     layout = {"pages": [{"cols": 4, "items": [{"type": "avatar", "x": 1, "y": 0}]}]}
     widget = pl.resolve(layout, _CONTEXT, _t)["pages"][0]["widgets"][0]
     assert widget["kind"] == "avatar" and (widget["w"], widget["h"]) == (2, 2)
-    page = TestClient(wm._APP, client=LOCAL).get("/panel").text
+    page = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL).get("/panel").text
     assert '`/widget/${w.slot}` : "/widget"' in page, "the panel shows the OBS widget itself"
 
 
@@ -375,7 +377,7 @@ def test_an_event_button_calls_the_event_api_and_reaches_the_canvas(data, monkey
     seen = []
     unsubscribe = bus.subscribe(seen.append, ("api.event",))
     try:
-        client = TestClient(wm._APP, client=LOCAL)
+        client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
         assert client.post("/api/event/votes-reset", headers={"X-PNGS-Source": "panel"}).json()["ok"]
     finally:
         unsubscribe()
@@ -401,5 +403,106 @@ def test_widget_images_carry_the_file_version_so_unchanged_ones_are_not_reloaded
     assert wm._file_version(path) != first
     assert wm._file_version(path.with_name("missing.png")) == 0
     assert wm._file_version(None) == 0
-    page = TestClient(wm._APP, client=LOCAL).get("/widget").text
+    page = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL).get("/widget").text
     assert "dataset.url === url" in page and "replaceWith" in page and "visibility: hidden" not in page
+
+
+FOREIGN = {"origin": "https://evil.example"}
+
+
+def test_foreign_origin_is_refused_on_http(data):
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
+    for method in (client.get, client.post):
+        assert method("/api/param/x", headers=FOREIGN).status_code == 403
+        assert method("/api/event/x", headers=FOREIGN).status_code == 403
+    assert client.get("/api/status", headers={"origin": "null"}).status_code == 403
+    assert client.get("/api/status", headers={"origin": "http://192.168.77.7:8000"}).status_code == 403
+
+
+def test_foreign_origin_is_refused_on_sockets(data):
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
+    for path in ("/panel/ws", "/chat/ws", "/ws", "/tts/ws"):
+        with pytest.raises(Exception):
+            with client.websocket_connect(path, headers={**LOCAL_HOST, **FOREIGN}) as ws:
+                ws.receive_json()
+
+
+def test_requests_without_origin_and_local_origins_pass(data):
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
+    assert client.get("/api/status").json()["ok"]
+    for origin in ("http://127.0.0.1:8642", "http://localhost:8642", "http://[::1]:8642"):
+        assert client.get("/api/status", headers={"origin": origin}).json()["ok"]
+    with client.websocket_connect("/panel/ws", headers={**LOCAL_HOST, "origin": "http://localhost:8642"}) as ws:
+        assert ws.receive_json()["type"] == "state"
+
+
+def test_dns_rebinding_host_is_refused(data):
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
+    assert client.get("/api/status", headers={"host": "evil.example:8642"}).status_code == 403
+    assert client.get("/api/status", headers={"host": "evil.example"}).status_code == 403
+    with pytest.raises(Exception):
+        with client.websocket_connect("/panel/ws", headers={"host": "evil.example"}) as ws:
+            ws.receive_json()
+    assert client.get("/api/status", headers={"host": "localhost:8642"}).json()["ok"]
+
+
+def test_cross_site_fetch_is_refused(data):
+    client = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL)
+    assert client.get("/api/param/x", headers={"sec-fetch-site": "cross-site"}).status_code == 403
+    assert client.get("/api/status", headers={"sec-fetch-site": "same-origin"}).json()["ok"]
+    assert client.get("/api/status", headers={"sec-fetch-site": "none"}).json()["ok"]
+
+
+def test_lan_panel_origin_matches_its_host(data):
+    sm.update_settings({"lan-access": True})
+    client = TestClient(wm._APP, base_url="http://192.168.1.5:8642", client=PHONE)
+    paired = client.get(f"/panel?token={lan.token()}", follow_redirects=False)
+    client.cookies.set(lan.COOKIE, paired.cookies[lan.COOKIE])
+    headers = {"origin": "http://192.168.1.5:8642", "x-pngs-source": "panel"}
+    assert client.post("/api/profile/1", headers=headers).json()["ok"]
+    assert client.post("/api/profile/1", headers={"origin": "https://evil.example"}).status_code == 403
+
+
+def test_lan_token_query_works_only_on_the_panel_entry(data):
+    sm.update_settings({"lan-access": True})
+    client = TestClient(wm._APP, base_url="http://192.168.1.5:8642", client=PHONE)
+    assert client.get(f"/api/status?token={lan.token()}").status_code == 403
+    assert client.get(f"/panel/assets/nosleep.mp4?token={lan.token()}").status_code == 403
+    entry = client.get(f"/panel?token={lan.token()}", follow_redirects=False)
+    assert entry.status_code == 303 and entry.headers["referrer-policy"] == "no-referrer"
+    with pytest.raises(Exception):
+        with client.websocket_connect(f"/panel/ws?token={lan.token()}", headers={"host": "192.168.1.5:8642"}) as ws:
+            ws.receive_json()
+
+
+def test_panel_page_sends_no_referrer(data):
+    response = TestClient(wm._APP, base_url="http://127.0.0.1:8642", client=LOCAL).get("/panel")
+    assert response.headers["referrer-policy"] == "no-referrer"
+
+
+def test_token_is_kept_in_memory(data, monkeypatch):
+    first = lan.ensure_token()
+    monkeypatch.setattr(sm, "load_settings", lambda: pytest.fail("the token must come from memory"))
+    assert lan.token() == first
+
+
+def test_json_body_helper():
+    import asyncio
+
+    class Fake:
+        def __init__(self, raw):
+            self.raw = raw
+
+        async def body(self):
+            return self.raw
+
+        async def json(self):
+            import json
+
+            return json.loads(self.raw)
+
+    run = asyncio.run
+    assert run(wm.json_body(Fake(b""))) == {}
+    assert run(wm.json_body(Fake(b"{bad"))) == {}
+    assert run(wm.json_body(Fake(b"[1]"))) == {}
+    assert run(wm.json_body(Fake(b'{"a": 1}'))) == {"a": 1}

@@ -2,36 +2,52 @@
 
 Off by default. When on, the server listens on all interfaces and every
 request that does not come from this computer must carry the access token
-(set as a cookie when the QR link is opened)."""
+(the QR link opens /panel?token=..., which sets it as a cookie)."""
 import ipaddress
 import secrets
 import socket
-from typing import List, Optional
+from pathlib import Path
+from typing import List, Optional, Tuple
 
+from app import paths
 from app.modules import storage_manager as sm
 
 COOKIE = "pngs_token"
 _LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+_cached: Optional[Tuple[Path, str]] = None
 
 
 def enabled() -> bool:
     return bool(sm.load_settings()["settings"].get("lan-access", False))
 
 
-def token() -> str:
-    """The pairing token; created on first use and kept in settings."""
+def _remember(value: str) -> str:
+    global _cached
+    _cached = (paths.DATA_DIR, value)
+    return value
+
+
+def ensure_token() -> str:
+    """Loads the pairing token into memory; creates and saves it when it is missing."""
     current = str(sm.load_settings()["settings"].get("lan-token") or "")
     if len(current) < 16:
         current = secrets.token_urlsafe(18)
         sm.update_settings({"lan-token": current})
-    return current
+    return _remember(current)
+
+
+def token() -> str:
+    """The pairing token. The server creates it at start, so a request never writes settings."""
+    if _cached is not None and _cached[0] == paths.DATA_DIR:
+        return _cached[1]
+    return ensure_token()
 
 
 def reset_token() -> str:
     """New token: every paired device has to scan the QR code again."""
     new = secrets.token_urlsafe(18)
     sm.update_settings({"lan-token": new})
-    return new
+    return _remember(new)
 
 
 def check_token(value: Optional[str]) -> bool:
