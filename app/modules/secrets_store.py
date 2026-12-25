@@ -5,7 +5,6 @@ only ciphertext). Linux: the desktop keyring through secret-tool when it is ther
 otherwise data/secrets.json readable by the user only."""
 import base64
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -14,6 +13,7 @@ from pathlib import Path
 from typing import Dict, Optional
 
 from app import paths
+from app.modules.fileio import write_json_atomic
 from app.modules import logging_manager as logm
 
 _LOGGER = logm.get_logger(__name__)
@@ -34,13 +34,7 @@ def _read() -> Dict[str, str]:
 
 
 def _write(data: Dict[str, str]) -> None:
-    path = _file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
-    temp.write_text(json.dumps(data, indent=1), encoding="utf-8")
-    if sys.platform != "win32":
-        os.chmod(temp, 0o600)
-    os.replace(temp, path)
+    write_json_atomic(_file(), data, indent=1, mode=0o600, ensure_ascii=True)
 
 
 if sys.platform == "win32":

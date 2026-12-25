@@ -5,7 +5,6 @@ A widget is a description, not a picture: OBS draws it with the page at /w/<id>
 and the Studio draws the same description with Qt by the same rules."""
 import copy
 import json
-import os
 import re
 import secrets
 import shutil
@@ -15,6 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from app import paths
+from app.modules.fileio import write_json_atomic
 from app.modules import logging_manager as logm, safe_zip
 from app.modules.widgets import animate
 
@@ -190,9 +190,7 @@ def save(widget: Dict[str, Any]) -> None:
     target = folder(widget["id"])
     target.mkdir(parents=True, exist_ok=True)
     (target / "assets").mkdir(exist_ok=True)
-    temp = target / "widget.tmp"
-    temp.write_text(json.dumps(normalize(widget, widget["id"]), ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(temp, target / "widget.json")
+    write_json_atomic(target / "widget.json", normalize(widget, widget["id"]), indent=1)
 
 
 def list_widgets() -> List[Dict[str, Any]]:

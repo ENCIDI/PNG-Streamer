@@ -1,13 +1,13 @@
 import copy
 import json
-import os
 import shutil
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app import features, paths
-from app.modules import logging_manager as logm
+from app.modules import chat_style, logging_manager as logm
+from app.modules.fileio import merge_defaults, retry_locked, write_json_atomic
 
 
 _LOGGER = logm.get_logger(__name__)
@@ -73,21 +73,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "tts-gap": 0.3,
         "tts-mod-skip": True,
         "chat-enabled": False,
-        "chat-max": 12,
-        "chat-fade-seconds": 45,
-        "chat-font-size": 20,
-        "chat-bg-opacity": 72,
-        "chat-font-family": "Inter",
-        "chat-text-color": "#FFFFFF",
-        "chat-bg-color": "#0D0E12",
-        "chat-radius": 12,
-        "chat-shadow": True,
-        "chat-name-colors": True,
-        "chat-emote-size": 150,
-        "chat-direction": "up",
-        "chat-align": "left",
-        "chat-full-width": False,
-        "chat-animation": "slide",
+        **chat_style.DEFAULTS,
         "chat-hide-commands": False,
         "chat-hide-links": False,
         "chat-7tv": True,
@@ -137,7 +123,7 @@ def normalize_image_profile(profile: Dict[str, Any]) -> Dict[str, Any]:
             profile["blink-images"] = expressions[0].get("blink-images", [])
     if profile.get("mode") != "advanced" or not profile.get("avatar"):
         profile["mode"] = "simple"
-    result = _merge(SIMPLE_PROFILE_TEMPLATE, profile)
+    result = merge_defaults(SIMPLE_PROFILE_TEMPLATE, profile)
     if result["mode"] == "simple" and not result.get("avatar"):
         result.pop("avatar", None)
     from app.modules.output import normalize_output
@@ -187,26 +173,6 @@ def _sound_profiles_path() -> Path:
     return paths.DATA_DIR / _SOUND_PROFILES_FILE
 
 
-def _merge(defaults: Any, stored: Any) -> Any:
-    if not isinstance(defaults, dict) or not isinstance(stored, dict):
-        return copy.deepcopy(stored)
-    merged = copy.deepcopy(defaults)
-    for key, value in stored.items():
-        merged[key] = _merge(merged[key], value) if key in merged else copy.deepcopy(value)
-    return merged
-
-
-def _retry_locked(action: Callable[[], Any]) -> Any:
-    """On Windows a file being replaced by another thread (or scanned by an
-    antivirus) is briefly locked; try again before giving up."""
-    for delay in (0.01, 0.03, 0.1, 0.3):
-        try:
-            return action()
-        except PermissionError:
-            time.sleep(delay)
-    return action()
-
-
 def _read_json(path: Path) -> Optional[Any]:
     try:
         stat = path.stat()
@@ -217,7 +183,7 @@ def _read_json(path: Path) -> Optional[Any]:
     if cached is not None and cached[0] == signature:
         return copy.deepcopy(cached[1])
     try:
-        data = _retry_locked(lambda: json.loads(path.read_text(encoding="utf-8")))
+        data = retry_locked(lambda: json.loads(path.read_text(encoding="utf-8")))
         _CACHE[path] = (signature, data)
         return copy.deepcopy(data)
     except FileNotFoundError:
@@ -239,13 +205,7 @@ def _read_json(path: Path) -> Optional[Any]:
 
 
 def _write_json(path: Path, data: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_name(f"{path.name}.tmp")
-    with tmp_path.open("w", encoding="utf-8") as json_file:
-        json.dump(data, json_file, ensure_ascii=False, indent=2)
-        json_file.flush()
-        os.fsync(json_file.fileno())
-    _retry_locked(lambda: os.replace(tmp_path, path))
+    write_json_atomic(path, data)
     _CACHE.pop(path, None)
 
 
@@ -328,7 +288,7 @@ def load_settings() -> Dict[str, Any]:
     stored = _read_json(_settings_path())
     if not isinstance(stored, dict):
         return copy.deepcopy(DEFAULT_SETTINGS)
-    return _merge(DEFAULT_SETTINGS, stored)
+    return merge_defaults(DEFAULT_SETTINGS, stored)
 
 
 def save_settings(settings: Dict[str, Any]) -> None:
@@ -421,7 +381,7 @@ def sound_revision() -> int:
 def _with_template(items: Any, template: Dict[str, Any]) -> List[Dict[str, Any]]:
     if not isinstance(items, list):
         return []
-    return [_merge(template, item) for item in items if isinstance(item, dict)]
+    return [merge_defaults(template, item) for item in items if isinstance(item, dict)]
 
 
 def load_profiles() -> Dict[str, Any]:

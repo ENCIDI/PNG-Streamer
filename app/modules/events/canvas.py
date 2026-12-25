@@ -8,7 +8,6 @@ MAX_STEPS steps; waits are timers, at most MAX_WAITS at a time."""
 import collections
 import copy
 import json
-import os
 import random
 import threading
 import time
@@ -16,6 +15,7 @@ from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
 
 from app import paths
 from app.modules import logging_manager as logm
+from app.modules.fileio import write_json_atomic
 from app.modules.numbers import clamp, finite
 from app.modules.events import nodes, nodes_flow
 from app.modules.events.actions import actions
@@ -114,11 +114,7 @@ def load() -> Dict[str, Any]:
 
 
 def save(doc: Dict[str, Any]) -> None:
-    path = _file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
-    temp.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(temp, path)
+    write_json_atomic(_file(), doc, indent=1)
     _snapshot(doc)
     engine.reload(doc)
 

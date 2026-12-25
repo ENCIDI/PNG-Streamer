@@ -4,7 +4,6 @@ A project lives in data/avatars/<id>/: avatar.json, assets/ (images) and
 history/ (snapshots). See docs/internal/studio-design.md for the format."""
 import copy
 import json
-import os
 import re
 import secrets
 import shutil
@@ -13,6 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 from app import paths
+from app.modules.fileio import merge_defaults, write_json_atomic
 from app.modules.numbers import finite
 from app.modules import imagesize, logging_manager as logm
 
@@ -134,15 +134,6 @@ EMPTY_PROJECT: Dict[str, Any] = {
 }
 
 
-def _merge(defaults: Any, stored: Any) -> Any:
-    if not isinstance(defaults, dict) or not isinstance(stored, dict):
-        return copy.deepcopy(stored)
-    merged = copy.deepcopy(defaults)
-    for key, value in stored.items():
-        merged[key] = _merge(merged[key], value) if key in merged else copy.deepcopy(value)
-    return merged
-
-
 def _items(doc: Dict[str, Any], key: str) -> List[Dict[str, Any]]:
     value = doc.get(key)
     return [item for item in value if isinstance(item, dict) and item.get("id")] if isinstance(value, list) else []
@@ -150,14 +141,14 @@ def _items(doc: Dict[str, Any], key: str) -> List[Dict[str, Any]]:
 
 def normalize(doc: Dict[str, Any]) -> Dict[str, Any]:
     """Fill defaults and drop broken entries so the engine never has to guess."""
-    doc = _merge(EMPTY_PROJECT, doc if isinstance(doc, dict) else {})
+    doc = merge_defaults(EMPTY_PROJECT, doc if isinstance(doc, dict) else {})
     doc["format"] = FORMAT
     canvas = doc["canvas"]
     canvas["w"] = max(16, int(finite(canvas.get("w"), 1000)))
     canvas["h"] = max(16, int(finite(canvas.get("h"), 1000)))
     doc["assets"] = [a for a in _items(doc, "assets") if a.get("file")]
 
-    nodes = [_merge(NODE_DEFAULTS, n) for n in _items(doc, "nodes")]
+    nodes = [merge_defaults(NODE_DEFAULTS, n) for n in _items(doc, "nodes")]
     ids = {n["id"] for n in nodes}
     for node in nodes:
         if node["parent"] not in ids or node["parent"] == node["id"]:
@@ -170,13 +161,13 @@ def normalize(doc: Dict[str, Any]) -> Dict[str, Any]:
             node["blend"] = "normal"
     doc["nodes"] = _break_cycles(nodes)
 
-    doc["params"] = [_merge(PARAM_DEFAULTS, p) for p in _items(doc, "params")]
+    doc["params"] = [merge_defaults(PARAM_DEFAULTS, p) for p in _items(doc, "params")]
     for param in doc["params"]:
         if param["type"] not in PARAM_TYPES:
             param["type"] = "number"
         if param["source"] not in PARAM_SOURCES:
             param["source"] = "none"
-    doc["clips"] = [_merge(CLIP_DEFAULTS, c) for c in _items(doc, "clips")]
+    doc["clips"] = [merge_defaults(CLIP_DEFAULTS, c) for c in _items(doc, "clips")]
     for clip in doc["clips"]:
         clip["duration"] = max(1, int(finite(clip["duration"], 1000)))
         if clip["loop"] not in LOOP_MODES:
@@ -185,28 +176,28 @@ def normalize(doc: Dict[str, Any]) -> Dict[str, Any]:
         for track in clip["tracks"]:
             keys = [k for k in track.get("keys", []) if isinstance(k, dict) and "t" in k]
             track["keys"] = sorted(keys, key=lambda k: finite(k.get("t")))
-    doc["machines"] = [_merge(MACHINE_DEFAULTS, m) for m in _items(doc, "machines")]
+    doc["machines"] = [merge_defaults(MACHINE_DEFAULTS, m) for m in _items(doc, "machines")]
     for machine in doc["machines"]:
-        machine["states"] = [_merge(STATE_DEFAULTS, s) for s in _items(machine, "states")]
+        machine["states"] = [merge_defaults(STATE_DEFAULTS, s) for s in _items(machine, "states")]
         state_ids = {s["id"] for s in machine["states"]}
         machine["transitions"] = [
             t
-            for t in (_merge(TRANSITION_DEFAULTS, t) for t in _items(machine, "transitions"))
+            for t in (merge_defaults(TRANSITION_DEFAULTS, t) for t in _items(machine, "transitions"))
             if t["to"] in state_ids and (t["from"] == "*" or t["from"] in state_ids)
         ]
         if machine["entry"] not in state_ids:
             machine["entry"] = machine["states"][0]["id"] if machine["states"] else None
         if machine["mode"] not in ("override", "additive"):
             machine["mode"] = "override"
-    doc["sequences"] = [_merge(SEQUENCE_DEFAULTS, s) for s in _items(doc, "sequences")]
+    doc["sequences"] = [merge_defaults(SEQUENCE_DEFAULTS, s) for s in _items(doc, "sequences")]
     for sequence in doc["sequences"]:
         sequence["tracks"] = [
-            {"items": [_merge(SEQUENCE_ITEM_DEFAULTS, i) for i in t.get("items", []) if isinstance(i, dict)]}
+            {"items": [merge_defaults(SEQUENCE_ITEM_DEFAULTS, i) for i in t.get("items", []) if isinstance(i, dict)]}
             for t in sequence["tracks"]
             if isinstance(t, dict)
         ]
     doc["modifiers"] = [
-        _merge({"enabled": True, "node": None, "type": m.get("type"), **MODIFIER_DEFAULTS[m["type"]]}, m)
+        merge_defaults({"enabled": True, "node": None, "type": m.get("type"), **MODIFIER_DEFAULTS[m["type"]]}, m)
         for m in _items(doc, "modifiers")
         if m.get("type") in MODIFIER_TYPES
     ]
@@ -334,13 +325,7 @@ def save(avatar_id: str, doc: Dict[str, Any], snapshot: bool = False) -> None:
     for param in clean["params"]:
         for key in PROFILE_KEYS:
             param.pop(key, None)
-    data = json.dumps(clean, ensure_ascii=False, indent=1)
-    tmp = path.with_name(path.name + ".tmp")
-    with tmp.open("w", encoding="utf-8") as handle:
-        handle.write(data)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp, path)
+    write_json_atomic(path, clean, indent=1)
     _CACHE.pop(str(path), None)
     if snapshot:
         make_snapshot(avatar_id)
