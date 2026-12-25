@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QGuiApplication
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QPushButton,
     QStackedWidget,
     QVBoxLayout,
@@ -24,7 +23,7 @@ from app.modules import audio_manager as am, calibration, logic_manager as lm, s
 from app.ui import i18n, icons, pixmaps, theme
 from app.ui.calibration_panel import CalibrationPanel, apply_gate
 from app.ui.state import AppState
-from app.ui.widgets.common import Combo, SwitchRow, clear_layout, muted
+from app.ui.widgets.common import Combo, SwitchRow, clear_layout, muted, url_row
 from app.ui.widgets.meter import LevelMeter
 
 
@@ -285,18 +284,7 @@ class OnboardingDialog(QDialog):
         page = QWidget()
         self.done_title, self.done_text = QLabel(), muted()
         layout = _page(self.done_title, self.done_text)
-        row = QHBoxLayout()
-        self.url = QLineEdit()
-        self.url.setObjectName("url")
-        self.url.setReadOnly(True)
-        self.url.setFont(theme.mono_font())
-        self.copy_button = QPushButton()
-        self.copy_button.setObjectName("primary")
-        self.copy_button.setIcon(icons.icon("copy", theme.ACCENT_INK))
-        self.copy_button.setCursor(Qt.PointingHandCursor)
-        self.copy_button.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.url.text()))
-        row.addWidget(self.url, 1)
-        row.addWidget(self.copy_button)
+        row, self.url, self.copy_button = url_row()
         layout.addLayout(row)
         self.obs_steps = muted("", wrap=True)
         layout.addWidget(self.obs_steps)

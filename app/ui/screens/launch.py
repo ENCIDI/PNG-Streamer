@@ -4,7 +4,7 @@ from typing import Any, Dict, Optional
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QGuiApplication
 from PySide6.QtWidgets import (
-    QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
+    QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from app import features
@@ -13,7 +13,7 @@ from app.modules.studio_bridge import bound_params
 from app.ui import i18n, icons, pixmaps, theme
 from app.ui.screens.base import Screen
 from app.ui.state import AppState
-from app.ui.widgets.common import Card, Combo, StatusPill, chip, clear_layout, muted, number_field
+from app.ui.widgets.common import Card, Combo, StatusPill, chip, clear_layout, muted, number_field, url_row
 from app.ui.widgets.dialogs import confirm, prompt_text
 from app.ui.widgets.meter import LevelMeter
 from app.ui.widgets.stage import AvatarStage
@@ -192,6 +192,19 @@ class SlotBar(QWidget):
 class LaunchScreen(Screen):
     def __init__(self, state: AppState):
         super().__init__(state)
+        self._build_header_actions()
+        self._build_slot_bar()
+        self._build_preview_card()
+        self._build_mic_card()
+        self._build_profiles_card()
+        self._build_obs_card()
+        self._build_grid()
+        self._copied = False
+        self._image_profile: Optional[Dict[str, Any]] = None
+        self._connect_state()
+        self.retranslate()
+
+    def _build_header_actions(self) -> None:
         self.pill = StatusPill()
         self.server_button = QPushButton()
         self.server_button.setCursor(Qt.PointingHandCursor)
@@ -199,16 +212,14 @@ class LaunchScreen(Screen):
         self.header.actions.addWidget(self.pill, 0, Qt.AlignVCenter)
         self.header.actions.addWidget(self.server_button, 0, Qt.AlignVCenter)
 
-        self.slot_bar = SlotBar(state)
+    def _build_slot_bar(self) -> None:
+        self.slot_bar = SlotBar(self.state)
         self.slot_bar.chosen.connect(self._on_slot)
         self.root.addWidget(self.slot_bar)
         self.slot_off = muted("", "faint", wrap=True)
         self.root.addWidget(self.slot_off)
 
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(16)
-        grid.setVerticalSpacing(16)
-
+    def _build_preview_card(self) -> None:
         self.preview_card = Card()
         self.stage = AvatarStage()
         self.live_view = _live_view()
@@ -224,6 +235,7 @@ class LaunchScreen(Screen):
         self.preview_card.body.addLayout(params_holder)
         self.param_buttons: list = []
 
+    def _build_mic_card(self) -> None:
         self.mic_card = Card()
         value_row = QHBoxLayout()
         value_row.setSpacing(6)
@@ -244,6 +256,7 @@ class LaunchScreen(Screen):
         self.mic_error = muted("", "danger", wrap=True)
         self.mic_card.body.addWidget(self.mic_error)
 
+    def _build_profiles_card(self) -> None:
         self.profiles_card = Card()
         row = QHBoxLayout()
         row.setSpacing(12)
@@ -265,24 +278,14 @@ class LaunchScreen(Screen):
         self.sound_combo.currentIndexChanged.connect(self._on_sound_profile)
         self.image_combo.currentIndexChanged.connect(self._on_image_profile)
 
+    def _build_obs_card(self) -> None:
         self.obs_card = Card()
-        obs_row = QHBoxLayout()
+        obs_row, self.url, self.copy_button = url_row(self._copy_url)
         obs_row.setSpacing(10)
-        self.url = QLineEdit()
-        self.url.setObjectName("url")
-        self.url.setReadOnly(True)
-        self.url.setFont(theme.mono_font())
-        self.copy_button = QPushButton()
-        self.copy_button.setObjectName("primary")
-        self.copy_button.setIcon(icons.icon("copy", theme.ACCENT_INK))
-        self.copy_button.setCursor(Qt.PointingHandCursor)
-        self.copy_button.clicked.connect(self._copy_url)
         self.port_label = muted()
         self.port = number_field(1, 65535)
         self.port.setFixedWidth(90)
-        self.port.editingFinished.connect(lambda: state.update_settings(server_port=self.port.value()))
-        obs_row.addWidget(self.url, 1)
-        obs_row.addWidget(self.copy_button)
+        self.port.editingFinished.connect(lambda: self.state.update_settings(server_port=self.port.value()))
         obs_row.addSpacing(8)
         obs_row.addWidget(self.port_label)
         obs_row.addWidget(self.port)
@@ -290,6 +293,10 @@ class LaunchScreen(Screen):
         self.obs_hint = muted("", "faint", wrap=True)
         self.obs_card.body.addWidget(self.obs_hint)
 
+    def _build_grid(self) -> None:
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(16)
         grid.addWidget(self.preview_card, 0, 0, 2, 1)
         grid.addWidget(self.mic_card, 0, 1)
         grid.addWidget(self.profiles_card, 1, 1)
@@ -299,16 +306,14 @@ class LaunchScreen(Screen):
         grid.setRowStretch(1, 1)
         self.root.addLayout(grid, 1)
 
-        self._copied = False
-        self._image_profile: Optional[Dict[str, Any]] = None
-
+    def _connect_state(self) -> None:
+        state = self.state
         state.volume_changed.connect(self._on_volume)
         state.server_changed.connect(self._refresh_server)
         state.profiles_changed.connect(self._refresh_profiles)
         state.images_changed.connect(self._refresh_profiles)
         state.microphone_changed.connect(self._refresh_mic)
         state.avatar_changed.connect(self._refresh_param_buttons)
-        self.retranslate()
 
     def retranslate(self) -> None:
         self.header.set_text(i18n.t("launch.title"), i18n.t("launch.subtitle"))
