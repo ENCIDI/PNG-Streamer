@@ -36,10 +36,17 @@ class SettingsScreen(Screen):
     def __init__(self, state: AppState, updater: Updater):
         super().__init__(state)
         self.updater = updater
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(16)
-        grid.setVerticalSpacing(16)
+        self._build_general_card()
+        self._build_api_card()
+        self._build_updates_card()
+        self._build_data_card()
+        self._build_about_card()
+        self._build_page()
+        updater.status_changed.connect(self._refresh_updates)
+        self.retranslate()
 
+    def _build_general_card(self) -> None:
+        state = self.state
         self.general_card = Card()
         language_row = QHBoxLayout()
         self.language_label = QLabel()
@@ -72,6 +79,7 @@ class SettingsScreen(Screen):
         self.general_card.body.addWidget(self.wizard_button, 0, Qt.AlignLeft)
         self.general_card.body.addStretch()
 
+    def _build_api_card(self) -> None:
         self.api_card = Card()
         self.api_hint = muted("", "faint", wrap=True)
         self.api_card.body.addWidget(self.api_hint)
@@ -91,6 +99,8 @@ class SettingsScreen(Screen):
         api_buttons.addStretch()
         self.api_card.body.addLayout(api_buttons)
 
+    def _build_updates_card(self) -> None:
+        state = self.state
         self.updates_card = Card()
         self.updates_row = SwitchRow()
         self.updates_row.toggled.connect(lambda v: state.update_settings(check_updates=v))
@@ -100,11 +110,12 @@ class SettingsScreen(Screen):
         status_row.addWidget(self.update_status, 1)
         self.check_button = QPushButton()
         self.check_button.setCursor(Qt.PointingHandCursor)
-        self.check_button.clicked.connect(lambda: updater.check(manual=True))
+        self.check_button.clicked.connect(lambda: self.updater.check(manual=True))
         status_row.addWidget(self.check_button)
         self.updates_card.body.addLayout(status_row)
         self.updates_card.body.addStretch()
 
+    def _build_data_card(self) -> None:
         self.data_card = Card()
         self.data_hint = muted("", "faint", wrap=True)
         self.data_card.body.addWidget(self.data_hint)
@@ -126,6 +137,7 @@ class SettingsScreen(Screen):
         self.data_card.body.addLayout(data_buttons)
         self.data_card.body.addStretch()
 
+    def _build_about_card(self) -> None:
         self.about_card = Card()
         brand = QHBoxLayout()
         brand.setSpacing(12)
@@ -160,12 +172,16 @@ class SettingsScreen(Screen):
         self.about_card.body.addLayout(about_buttons)
         self.about_card.body.addStretch()
 
+    def _build_page(self) -> None:
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(16)
         grid.addWidget(self.general_card, 0, 0)
         grid.addWidget(self.updates_card, 0, 1)
-        self.twitch_card = TwitchAccountCard(state)
+        self.twitch_card = TwitchAccountCard(self.state)
         grid.addWidget(self.twitch_card, 1, 0, 1, 2)
         grid.addWidget(self.api_card, 2, 0, 1, 2)
-        self.plugins_card = PluginsCard(state)
+        self.plugins_card = PluginsCard(self.state)
         grid.addWidget(self.plugins_card, 3, 0, 1, 2)
         grid.addWidget(self.data_card, 4, 0)
         grid.addWidget(self.about_card, 4, 1)
@@ -181,9 +197,6 @@ class SettingsScreen(Screen):
         content_layout.addStretch()
         scroll.setWidget(content)
         self.root.addWidget(scroll, 1)
-
-        updater.status_changed.connect(self._refresh_updates)
-        self.retranslate()
 
     def showEvent(self, event) -> None:
         self._load_values()
