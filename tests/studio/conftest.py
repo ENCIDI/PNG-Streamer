@@ -2,17 +2,9 @@
 import time
 
 import pytest
-from PySide6.QtWidgets import QApplication
 
 from app.modules import audio_manager as am, storage_manager as sm, web_manager as wm
-from app.ui import i18n, theme
-
-
-@pytest.fixture(scope="session")
-def qt_app():
-    app = QApplication.instance() or QApplication([])
-    theme.apply(app)
-    return app
+from app.ui import i18n
 
 
 @pytest.fixture

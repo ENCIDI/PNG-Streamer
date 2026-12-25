@@ -768,7 +768,10 @@ class Properties(QWidget):
 
     def _element_fields(self, element: Dict[str, Any]) -> None:
         element_id = element["id"]
-        set_ = lambda key: (lambda value: self._set(element_id, key, value))  # noqa: E731
+
+        def set_(key):
+            return lambda value: self._set(element_id, key, value)
+
         self.title.setText(i18n.t(f"widgets.element_{element['type']}"))
         self.hint.setText(i18n.t("widgets.element_id", id=element_id))
         add = self.form.addRow

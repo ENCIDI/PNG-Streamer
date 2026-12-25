@@ -227,8 +227,6 @@ class ProjectPreview(QWidget):
 
     def __init__(self, minimum: int = 220):
         super().__init__()
-        from app.studio.evaluator import AvatarRuntime  # noqa: F401  (import cost paid once)
-
         self.setMinimumSize(minimum, minimum)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.cache = AssetCache()

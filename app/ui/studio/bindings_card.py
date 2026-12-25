@@ -6,7 +6,7 @@ from typing import Any, Callable, Dict, List, Optional
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QFont, QGuiApplication
 from PySide6.QtWidgets import (
-    QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
+    QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
 )
 
 from app.studio import bindings as bd
@@ -112,7 +112,10 @@ class _BindingRow(QFrame):
         start.setValue(round(low * 100))
         full = LabeledSlider(20, 100, lambda v: f"{v}%", i18n.t("bind.curve_high"))
         full.setValue(round(high * 100))
-        update = lambda *_: self._write_curve(start.value() / 100, full.value() / 100, combo.currentData())  # noqa: E731
+
+        def update(*_):
+            self._write_curve(start.value() / 100, full.value() / 100, combo.currentData())
+
         start.valueChanged.connect(update)
         full.valueChanged.connect(update)
         combo.currentIndexChanged.connect(update)

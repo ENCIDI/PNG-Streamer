@@ -1,5 +1,4 @@
 """Settings cards: web control panel (LAN access, link + QR code) and Twitch chat."""
-from typing import Optional
 
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QGuiApplication, QPainter

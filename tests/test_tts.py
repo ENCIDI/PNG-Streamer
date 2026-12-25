@@ -214,53 +214,6 @@ def test_real_windows_voices_speak():
     assert len(samples) > rate // 10 and rate >= 8000
 
 
-@pytest.fixture
-def neural_dir(env, monkeypatch, tmp_path):
-    from app.modules.tts import neural
-
-    sm.init_storage()
-    folder = tmp_path / "voices"
-    monkeypatch.setattr(neural, "voices_dir", lambda: folder)
-    (folder / "espeak-ng-data").mkdir(parents=True)
-    for name in ("vits-piper-ru_RU-dmitri-medium-int8", "vits-piper-en_US-amy-medium-int8"):
-        (folder / name).mkdir()
-        (folder / name / (name + ".onnx")).write_bytes(b"x")
-        (folder / name / "tokens.txt").write_text("a 1", encoding="utf-8")
-    (folder / "broken").mkdir()
-    return folder
-
-
-@pytest.fixture
-def fake_sherpa(monkeypatch):
-    import sys
-    import types
-
-    made = []
-
-    class Audio:
-        def __init__(self, count):
-            self.samples = [0.1] * count
-            self.sample_rate = 22050
-
-    class Tts:
-        def __init__(self, config):
-            self.config = config
-            self.calls = []
-            made.append(self)
-
-        def generate(self, text, sid=0, speed=1.0):
-            self.calls.append((text, speed))
-            return Audio(len(text) * 100)
-
-    module = types.SimpleNamespace(
-        OfflineTts=Tts,
-        OfflineTtsConfig=lambda **kw: types.SimpleNamespace(**kw),
-        OfflineTtsModelConfig=lambda **kw: types.SimpleNamespace(**kw),
-        OfflineTtsVitsModelConfig=lambda **kw: types.SimpleNamespace(**kw))
-    monkeypatch.setitem(sys.modules, "sherpa_onnx", module)
-    return made
-
-
 def test_neural_voices_are_listed_from_the_folder(neural_dir, fake_sherpa):
     from app.modules.tts import neural
 
@@ -308,8 +261,8 @@ def test_neural_voice_needs_espeak_data_and_non_ascii_paths_get_a_plain_copy(neu
     copied = neural.native_path(source, "copy")
     assert copied.startswith(str(tmp_path / "public")) and (tmp_path / "public" / "PNGStreamer" / "voice-cache" / "copy" / "a.txt").exists()
     assert neural.native_path(Path("C:/plain/x"), "x") == str(Path("C:/plain/x"))
-    monkeypatch.setattr(neural, "_short_path", lambda path: "C:\SHORT~1")
-    assert neural.native_path(source, "copy") == "C:\SHORT~1"
+    monkeypatch.setattr(neural, "_short_path", lambda path: r"C:\SHORT~1")
+    assert neural.native_path(source, "copy") == r"C:\SHORT~1"
 
 
 def test_neural_engine_is_the_first_default_voice(env, monkeypatch, neural_dir, fake_sherpa):

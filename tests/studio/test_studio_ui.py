@@ -641,8 +641,6 @@ def test_inspector_follows_the_selection_and_saves_typed_text(application, qt_ap
     qt_app.processEvents()
     assert inspector.title.text() == node_title("action.chat")
     key = nodes.TYPES["action.chat"].props[0]["id"]
-    from PySide6.QtWidgets import QPlainTextEdit
-
     field = inspector.form.itemAt(0, QFormLayout.FieldRole).widget()
     field.setFocus()
     qt_app.processEvents()

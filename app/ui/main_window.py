@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List
 
 from PySide6.QtCore import QByteArray, QSize, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices, QFont, QIcon, QPixmap

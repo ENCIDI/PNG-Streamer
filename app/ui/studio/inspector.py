@@ -552,7 +552,10 @@ class InspectorPanel(QScrollArea):
             holder.setLayout(title)
             f.add_widget(holder)
             kind = modifier["type"]
-            props = lambda: [(i18n.t(f"studio.prop_{p}"), p) for p in pj.NUMERIC_PROPS]  # noqa: E731
+
+            def props():
+                return [(i18n.t(f"studio.prop_{p}"), p) for p in pj.NUMERIC_PROPS]
+
             if kind == "spring":
                 f.add(i18n.t("studio.spring_mode"), ComboField(d, (*base, "mode"), lambda: [
                     (i18n.t("studio.spring_rotation"), "rotation"), (i18n.t("studio.spring_position"), "position")]))

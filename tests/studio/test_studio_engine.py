@@ -1,5 +1,3 @@
-import json
-import math
 import random
 import struct
 import zipfile

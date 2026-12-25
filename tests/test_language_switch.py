@@ -1,18 +1,10 @@
 """Switching the language at runtime must leave no text in the previous language."""
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent
-from PySide6.QtWidgets import QApplication
 
 from app.modules import audio_manager as am, storage_manager as sm, web_manager as wm
-from app.ui import i18n, theme
+from app.ui import i18n
 from language_check import stale_texts
-
-
-@pytest.fixture(scope="module")
-def qt_app():
-    app = QApplication.instance() or QApplication([])
-    theme.apply(app)
-    return app
 
 
 def _pump(qt_app, times=5):

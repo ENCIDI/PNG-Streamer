@@ -6,8 +6,6 @@ import zipfile
 
 import pytest
 
-from test_tts import fake_sherpa, neural_dir
-
 PHONEMES = {"_": [0], "^": [1], "$": [2], " ": [3], "a": [4], "b": [5], "aɪ": [6], "x": [7, 8]}
 
 

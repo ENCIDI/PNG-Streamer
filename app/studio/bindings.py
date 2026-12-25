@@ -12,7 +12,7 @@ working with one flat definition per input."""
 import copy
 from typing import Any, Dict, Iterable, Optional
 
-from app.modules.output import ANCHOR_POINTS, ANCHORS, OUTPUT_DEFAULTS, merge as _merge, normalize_output, num as _num, place  # noqa: F401
+from app.modules.output import merge as _merge, num as _num
 from app.studio.project import PARAM_SOURCES
 
 BINDING_DEFAULTS: Dict[str, Any] = {

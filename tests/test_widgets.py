@@ -161,13 +161,6 @@ def test_qt_drawing_matches_the_layout(qt_app):
     assert image.pixelColor(50, 90).name() == "#00ff00" and image.pixelColor(150, 90).name() == "#0000ff"
 
 
-@pytest.fixture
-def qt_app():
-    from PySide6.QtWidgets import QApplication
-
-    return QApplication.instance() or QApplication([])
-
-
 def _browser():
     import os
     import shutil
@@ -179,9 +172,8 @@ def _browser():
     return shutil.which("chromium") or shutil.which("google-chrome") or shutil.which("chromium-browser")
 
 
-def test_browser_page_looks_like_the_studio(data, qt_app, tmp_path):
+def test_browser_page_looks_like_the_studio(data, qt_app, tmp_path, free_port):
     """The same widget drawn by Qt and by a real browser differs only at antialiased edges."""
-    import socket
     import subprocess
 
     from PySide6.QtGui import QImage
@@ -205,9 +197,7 @@ def test_browser_page_looks_like_the_studio(data, qt_app, tmp_path):
         {"id": "p", "type": "progress", "x": 40, "y": 230, "w": 520, "h": 32, "radius": 16}]}, "wbrowser")
     store.save(widget)
     widget_render.render(widget, runtime.resolve(widget, widget["sample"])).save(str(tmp_path / "qt.png"))
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
+    port = free_port()
     wm.start_server("127.0.0.1", port)
     try:
         subprocess.run([browser, "--headless=new", f"--user-data-dir={tmp_path / 'profile'}", "--hide-scrollbars",
@@ -278,7 +268,6 @@ def test_parallel_widgets_play_at_once(data):
 
 def test_markers_fire_events_and_own_address_opens_the_widget(data):
     from app.modules.events.bus import bus
-    from app.modules.widgets import store as widget_store
 
     widget = store.new_widget("Tomato", "alert")
     widget["clip"]["duration"] = 400

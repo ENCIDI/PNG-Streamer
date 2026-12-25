@@ -1,14 +1,8 @@
 import pytest
-from PySide6.QtWidgets import QApplication
 
 from app.studio import math2d, project as pj
 from app.ui.studio import edit_ops as ops
 from app.ui.studio.document import StudioDocument
-
-
-@pytest.fixture(scope="module")
-def qt_app():
-    return QApplication.instance() or QApplication([])
 
 
 @pytest.fixture

@@ -1,19 +1,9 @@
-import socket
-
 import pytest
-from PySide6.QtWidgets import QApplication
 
 from app.modules import audio_manager as am, logic_manager as lm, storage_manager as sm, web_manager as wm
 from app import features
-from app.ui import i18n, theme
+from app.ui import i18n
 from app.ui.widgets import dialogs
-
-
-@pytest.fixture(scope="session")
-def qt_app():
-    app = QApplication.instance() or QApplication([])
-    theme.apply(app)
-    return app
 
 
 @pytest.fixture
@@ -31,12 +21,6 @@ def application(qt_app, env, monkeypatch):
     app.window.close()
     app.window.deleteLater()
     qt_app.processEvents()
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def test_all_screens_build_and_switch(application, qt_app):
@@ -122,9 +106,9 @@ def test_sound_profile_save(application):
     assert sm.get_sound_profile_by_id(1)["unnoised"] is True
 
 
-def test_server_start_stop_from_state(application):
+def test_server_start_stop_from_state(application, free_port):
     state = application.state
-    port = _free_port()
+    port = free_port()
     assert state.start_server(port)
     assert state.server_running()
     assert state.widget_url() == f"http://127.0.0.1:{port}/widget"
@@ -222,13 +206,13 @@ def test_import_pack_from_screen(application, tmp_path):
     assert screen._selected_id == sm.list_profiles()[1]["id"]
 
 
-def test_widget_socket_on_live_server(application):
+def test_widget_socket_on_live_server(application, free_port):
     import asyncio
     import json
 
     import websockets
 
-    port = _free_port()
+    port = free_port()
     assert application.state.start_server(port)
 
     async def receive():
@@ -360,7 +344,7 @@ def test_chat_appearance_settings(application, qt_app, monkeypatch):
     assert look.direction.value() == "up" and look.text_color.color() == "#FFFFFF"
 
 
-def test_launch_screen_works_on_each_avatar(application, qt_app, monkeypatch):
+def test_launch_screen_works_on_each_avatar(application, qt_app, monkeypatch, free_port):
     from app.modules import slots
     from app.ui.screens.launch import LaunchScreen
 
@@ -376,7 +360,7 @@ def test_launch_screen_works_on_each_avatar(application, qt_app, monkeypatch):
     assert screen.slot_id == 2 and list(screen.slot_bar.buttons) == [1, 2]
     screen.image_combo.setCurrentIndex(screen.image_combo.findData(fox["id"]))
     assert slots.get(2)["image-profile"] == fox["id"] and lm.active_image_profile_id() == 1, "only the second avatar"
-    application.state.start_server(_free_port())
+    application.state.start_server(free_port())
     assert screen.url.text().endswith("/widget/2")
     application.state.update_slot(2, enabled=False)
     qt_app.processEvents()
