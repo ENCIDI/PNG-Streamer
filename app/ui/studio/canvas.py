@@ -35,8 +35,15 @@ def _to_q(m) -> QTransform:
     return QTransform(a, b, c, d, e, f)
 
 
+ARROW_STEPS = {Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0), Qt.Key_Up: (0, -1), Qt.Key_Down: (0, 1)}
+SCALE_CURSORS = {0: Qt.SizeFDiagCursor, 2: Qt.SizeFDiagCursor, 1: Qt.SizeBDiagCursor, 3: Qt.SizeBDiagCursor,
+                 4: Qt.SizeVerCursor, 6: Qt.SizeVerCursor}
 TOOLS = ("select", "rotate", "scale", "pivot", "mesh", "hand", "zoom")
 EDIT_TOOLS = ("select", "rotate", "scale", "pivot", "mesh")
+
+
+def _nudge_amount(event) -> int:
+    return 10 if event.modifiers() & Qt.ShiftModifier else 1
 
 
 class StudioCanvas(QWidget):
@@ -639,40 +646,55 @@ class StudioCanvas(QWidget):
         self._update_cursor()
         self.update()
 
+    @staticmethod
+    def _icon_cursor(name: str, *hotspot: int):
+        from app.ui.studio.tool_icons import cursor
+
+        return cursor(name, *hotspot)
+
     def _update_cursor(self, point: Optional[QPointF] = None) -> None:
         from PySide6.QtWidgets import QApplication
-
-        from app.ui.studio.tool_icons import cursor
 
         if self._space or self.tool == "hand":
             panning = self._drag is not None and self._drag.get("kind") == "pan"
             self.setCursor(Qt.ClosedHandCursor if panning else Qt.OpenHandCursor)
-        elif self.tool == "zoom":
+            return
+        if self.tool == "zoom":
             out = QApplication.keyboardModifiers() & Qt.AltModifier
-            self.setCursor(cursor("zoom_out" if out else "tool_zoom", 8, 8))
-        elif not self.editable:
+            self.setCursor(self._icon_cursor("zoom_out" if out else "tool_zoom", 8, 8))
+            return
+        if not self.editable:
             self.unsetCursor()
-        elif self.tool in ("rotate", "scale", "pivot"):
-            self.setCursor(cursor(f"tool_{self.tool}"))
-        elif self.tool == "mesh" and point is not None and (self.mesh.drawing is not None or (
+            return
+        if self.tool in ("rotate", "scale", "pivot"):
+            self.setCursor(self._icon_cursor(f"tool_{self.tool}"))
+            return
+        if self.tool == "mesh":
+            self._update_mesh_cursor(point)
+            return
+        if self.tool == "select" and point is not None:
+            self._update_select_cursor(point)
+            return
+        self.unsetCursor()
+
+    def _update_mesh_cursor(self, point: Optional[QPointF]) -> None:
+        if point is not None and (self.mesh.drawing is not None or (
                 self.mesh_mode != "brush" and self.mesh.target() is not None)):
             self.setCursor(self.mesh.cursor_for(point))
-        elif self.tool == "mesh" and self.mesh_mode == "brush":
+        elif self.mesh_mode == "brush":
             self.setCursor(Qt.CrossCursor)
-        elif self.tool == "select" and point is not None:
-            node_id = self.document.selected("node")
-            hit = self._hit_handle(point, node_id) if node_id and len(self.document.selected_nodes()) <= 1 else None
-            if hit and hit[0] == "rotate":
-                self.setCursor(cursor("tool_rotate"))
-            elif hit and hit[0] == "scale":
-                self.setCursor({0: Qt.SizeFDiagCursor, 2: Qt.SizeFDiagCursor, 1: Qt.SizeBDiagCursor, 3: Qt.SizeBDiagCursor,
-                                4: Qt.SizeVerCursor, 6: Qt.SizeVerCursor}.get(hit[1], Qt.SizeHorCursor))
-            elif hit and hit[0] == "pivot":
-                self.setCursor(cursor("tool_pivot"))
-            elif self.node_at(point) is not None:
-                self.setCursor(Qt.SizeAllCursor)
-            else:
-                self.unsetCursor()
+        else:
+            self.unsetCursor()
+
+    def _update_select_cursor(self, point: QPointF) -> None:
+        node_id = self.document.selected("node")
+        hit = self._hit_handle(point, node_id) if node_id and len(self.document.selected_nodes()) <= 1 else None
+        if hit and hit[0] == "scale":
+            self.setCursor(SCALE_CURSORS.get(hit[1], Qt.SizeHorCursor))
+        elif hit and hit[0] in ("rotate", "pivot"):
+            self.setCursor(self._icon_cursor(f"tool_{hit[0]}"))
+        elif self.node_at(point) is not None:
+            self.setCursor(Qt.SizeAllCursor)
         else:
             self.unsetCursor()
 
@@ -721,97 +743,172 @@ class StudioCanvas(QWidget):
 
         return QApplication.instance().property("studio_layers")
 
-    def keyPressEvent(self, event) -> None:
+    def _dispatch_key(self, table, event) -> bool:
+        handler = table.get(event.key())
+        return bool(handler and handler(self, event))
+
+    def _key_pan_start(self, event) -> bool:
+        self._space = True
+        self.setCursor(Qt.OpenHandCursor)
+        return True
+
+    def _key_fit(self, event) -> bool:
+        self.fit()
+        return True
+
+    def _key_zoom_actual(self, event) -> bool:
+        if not event.modifiers() & Qt.ControlModifier:
+            return False
+        self.zoom_to(1.0)
+        return True
+
+    def _draw_finish(self, event) -> bool:
+        self.mesh.finish_drawing()
+        return True
+
+    def _draw_cancel(self, event) -> bool:
+        self.mesh.cancel_drawing()
+        return True
+
+    def _draw_undo_point(self, event) -> bool:
+        self.mesh.undo_draw_point()
+        return True
+
+    def _rig_delete(self, event) -> bool:
+        from app.ui.studio import edit_ops as ops
+
+        ids = self.document.selected_nodes()
+        if not ids:
+            return False
+        ops.delete_nodes(self.document, ids)
+        self.status.emit(self._tr("studio.deleted_undo"))
+        return True
+
+    def _rig_copy(self, event) -> bool:
         from PySide6.QtWidgets import QApplication
         from app.ui.studio import edit_ops as ops
 
-        key, mods = event.key(), event.modifiers()
-        if key == Qt.Key_Alt and self.tool == "zoom":
+        ids = self.document.selected_nodes()
+        if not event.modifiers() & Qt.ControlModifier or not ids:
+            return False
+        QApplication.instance().setProperty("studio_layers", ops.copy_nodes(self.document.doc, ids))
+        self.status.emit(self._tr("studio.copied_layers", count=len(ids)))
+        return True
+
+    def _rig_paste(self, event) -> bool:
+        from app.ui.studio import edit_ops as ops
+
+        if not event.modifiers() & Qt.ControlModifier or not self._clipboard():
+            return False
+        ops.paste_nodes(self.document, self._clipboard())
+        return True
+
+    def _rig_duplicate(self, event) -> bool:
+        from app.ui.studio import edit_ops as ops
+
+        ids = self.document.selected_nodes()
+        if not event.modifiers() & Qt.ControlModifier or not ids:
+            return False
+        ops.paste_nodes(self.document, ops.copy_nodes(self.document.doc, ids))
+        return True
+
+    def _rig_select_all(self, event) -> bool:
+        if not event.modifiers() & Qt.ControlModifier:
+            return False
+        self.document.select_nodes([n["id"] for n in self.document.doc["nodes"] if not n.get("locked")])
+        return True
+
+    def _rig_deselect(self, event) -> bool:
+        self.document.select("node", None)
+        return True
+
+    def _mesh_nudge(self, event) -> bool:
+        if not self.mesh.selection:
+            return False
+        dx, dy = ARROW_STEPS[event.key()]
+        amount = _nudge_amount(event)
+        self.mesh.nudge(dx * amount, dy * amount)
+        return True
+
+    def _mesh_select_all(self, event) -> bool:
+        if not event.modifiers() & Qt.ControlModifier:
+            return False
+        self.mesh.select_all()
+        return True
+
+    def _mesh_clear(self, event) -> bool:
+        self.mesh.clear()
+        return True
+
+    _READ_ONLY_KEYS = {Qt.Key_Space: _key_pan_start, Qt.Key_F: _key_fit, Qt.Key_0: _key_zoom_actual}
+    _DRAWING_KEYS = {Qt.Key_Return: _draw_finish, Qt.Key_Enter: _draw_finish, Qt.Key_Escape: _draw_cancel,
+                     Qt.Key_Backspace: _draw_undo_point, Qt.Key_Delete: _draw_undo_point}
+    _RIG_KEYS = {Qt.Key_Delete: _rig_delete, Qt.Key_Backspace: _rig_delete, Qt.Key_C: _rig_copy, Qt.Key_V: _rig_paste,
+                 Qt.Key_D: _rig_duplicate, Qt.Key_A: _rig_select_all, Qt.Key_Escape: _rig_deselect,
+                 Qt.Key_0: _key_zoom_actual}
+    _MESH_EDIT_KEYS = {Qt.Key_Left: _mesh_nudge, Qt.Key_Right: _mesh_nudge, Qt.Key_Up: _mesh_nudge, Qt.Key_Down: _mesh_nudge,
+                       Qt.Key_A: _mesh_select_all, Qt.Key_Escape: _mesh_clear}
+
+    def _key_mesh_drawing(self, event) -> bool:
+        if self.tool != "mesh" or self.mesh.drawing is None:
+            return False
+        self._dispatch_key(self._DRAWING_KEYS, event)
+        return True
+
+    def _key_mesh_delete(self, event) -> bool:
+        if self.tool != "mesh" or event.key() not in (Qt.Key_Delete, Qt.Key_Backspace) or self.mesh.target() is None:
+            return False
+        if self.mesh.selection and not self.mesh.delete_selected():
+            self.status.emit(self._tr("mesh.outline_min"))
+        return True
+
+    def _key_rig(self, event) -> bool:
+        if self.tool == "mesh" or self.controller.mode != "rig":
+            return False
+        return self._dispatch_key(self._RIG_KEYS, event)
+
+    def _key_space(self, event) -> bool:
+        return event.key() == Qt.Key_Space and self._key_pan_start(event)
+
+    def _key_mesh_edit(self, event) -> bool:
+        if self.tool != "mesh" or self.mesh_mode == "brush" or self.mesh.target() is None:
+            return False
+        return self._dispatch_key(self._MESH_EDIT_KEYS, event)
+
+    def _key_nudge(self, event) -> bool:
+        step = ARROW_STEPS.get(event.key())
+        if step is None:
+            return False
+        ids = self.document.selected_nodes()
+        node_id = self.document.selected("node")
+        amount = _nudge_amount(event)
+        dx, dy = step[0] * amount, step[1] * amount
+        if len(ids) > 1:
+            self.controller.edit_many({nid: {"x": round(float(self.controller.current_value(nid, "x") or 0) + dx, 2),
+                                             "y": round(float(self.controller.current_value(nid, "y") or 0) + dy, 2)}
+                                       for nid in ids}, merge="nudge-group")
+            return True
+        if node_id:
+            x = float(self.controller.current_value(node_id, "x") or 0) + dx
+            y = float(self.controller.current_value(node_id, "y") or 0) + dy
+            self.controller.edit_props(node_id, {"x": round(x, 2), "y": round(y, 2)}, merge=f"nudge{node_id}")
+            return True
+        return False
+
+    def _key_fit_view(self, event) -> bool:
+        return event.key() == Qt.Key_F and self._key_fit(event)
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() == Qt.Key_Alt and self.tool == "zoom":
             self._update_cursor()
         if not self.editable:
-            if key == Qt.Key_Space:
-                self._space = True
-                self.setCursor(Qt.OpenHandCursor)
-            elif key == Qt.Key_F:
-                self.fit()
-            elif mods & Qt.ControlModifier and key == Qt.Key_0:
-                self.zoom_to(1.0)
-            else:
+            if not self._dispatch_key(self._READ_ONLY_KEYS, event):
                 super().keyPressEvent(event)
             return
-        ids = self.document.selected_nodes()
-        if self.tool == "mesh" and self.mesh.drawing is not None:
-            if key in (Qt.Key_Return, Qt.Key_Enter):
-                self.mesh.finish_drawing()
-            elif key == Qt.Key_Escape:
-                self.mesh.cancel_drawing()
-            elif key in (Qt.Key_Backspace, Qt.Key_Delete):
-                self.mesh.undo_draw_point()
-            return
-        if self.tool == "mesh" and key in (Qt.Key_Delete, Qt.Key_Backspace) and self.mesh.target() is not None:
-            if self.mesh.selection and not self.mesh.delete_selected():
-                self.status.emit(self._tr("mesh.outline_min"))
-            return
-        if self.tool != "mesh" and self.controller.mode == "rig":
-            if key in (Qt.Key_Delete, Qt.Key_Backspace) and ids:
-                ops.delete_nodes(self.document, ids)
-                self.status.emit(self._tr("studio.deleted_undo"))
-                return
-            if mods & Qt.ControlModifier and key == Qt.Key_C and ids:
-                QApplication.instance().setProperty("studio_layers", ops.copy_nodes(self.document.doc, ids))
-                self.status.emit(self._tr("studio.copied_layers", count=len(ids)))
-                return
-            if mods & Qt.ControlModifier and key == Qt.Key_V and self._clipboard():
-                ops.paste_nodes(self.document, self._clipboard())
-                return
-            if mods & Qt.ControlModifier and key == Qt.Key_D and ids:
-                ops.paste_nodes(self.document, ops.copy_nodes(self.document.doc, ids))
-                return
-            if mods & Qt.ControlModifier and key == Qt.Key_A:
-                self.document.select_nodes([n["id"] for n in self.document.doc["nodes"] if not n.get("locked")])
-                return
-            if key == Qt.Key_Escape:
-                self.document.select("node", None)
-                return
-            if mods & Qt.ControlModifier and key == Qt.Key_0:
-                self.zoom_to(1.0)
-                return
-        if event.key() == Qt.Key_Space:
-            self._space = True
-            self.setCursor(Qt.OpenHandCursor)
-            return
-        node_id = self.document.selected("node")
-        steps = {Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0), Qt.Key_Up: (0, -1), Qt.Key_Down: (0, 1)}
-        if self.tool == "mesh" and self.mesh_mode != "brush" and self.mesh.target() is not None:
-            if event.key() in steps and self.mesh.selection:
-                dx, dy = steps[event.key()]
-                amount = 10 if event.modifiers() & Qt.ShiftModifier else 1
-                self.mesh.nudge(dx * amount, dy * amount)
-                return
-            if event.key() == Qt.Key_A and event.modifiers() & Qt.ControlModifier:
-                self.mesh.select_all()
-                return
-            if event.key() == Qt.Key_Escape:
-                self.mesh.clear()
-                return
-        if len(ids) > 1 and event.key() in steps:
-            dx, dy = steps[event.key()]
-            amount = 10 if event.modifiers() & Qt.ShiftModifier else 1
-            self.controller.edit_many({nid: {"x": round(float(self.controller.current_value(nid, "x") or 0) + dx * amount, 2),
-                                             "y": round(float(self.controller.current_value(nid, "y") or 0) + dy * amount, 2)}
-                                       for nid in ids}, merge="nudge-group")
-            return
-        if node_id and event.key() in steps:
-            dx, dy = steps[event.key()]
-            amount = 10 if event.modifiers() & Qt.ShiftModifier else 1
-            x = float(self.controller.current_value(node_id, "x") or 0) + dx * amount
-            y = float(self.controller.current_value(node_id, "y") or 0) + dy * amount
-            self.controller.edit_props(node_id, {"x": round(x, 2), "y": round(y, 2)}, merge=f"nudge{node_id}")
-            return
-        if event.key() == Qt.Key_F:
-            self.fit()
-            return
-        super().keyPressEvent(event)
+        stages = (self._key_mesh_drawing, self._key_mesh_delete, self._key_rig, self._key_space,
+                  self._key_mesh_edit, self._key_nudge, self._key_fit_view)
+        if not any(stage(event) for stage in stages):
+            super().keyPressEvent(event)
 
     def keyReleaseEvent(self, event) -> None:
         if event.key() == Qt.Key_Space and not event.isAutoRepeat():
@@ -835,58 +932,67 @@ class StudioCanvas(QWidget):
         if not self.editable or self.node_at(event.position()) is None:
             self.fit()
 
-    def mousePressEvent(self, event) -> None:
-        self.setFocus()
-        point = event.position()
-        if event.button() == Qt.MiddleButton or (event.button() == Qt.LeftButton and (self._space or self.tool == "hand")):
-            self.auto_fit = False
-            self._drag = {"kind": "pan", "start": point, "offset": QPointF(self.offset)}
-            self.setCursor(Qt.ClosedHandCursor)
-            return
-        if event.button() == Qt.LeftButton and self.tool == "zoom":
-            self._drag = {"kind": "zoom", "start": point, "zoom": self.zoom, "moved": False,
-                          "out": bool(event.modifiers() & Qt.AltModifier)}
-            return
-        if event.button() != Qt.LeftButton or not self.editable:
-            return
-        if self.tool in ("rotate", "scale", "pivot"):
-            target = self.node_at(point)
-            if target is not None and target not in self.document.selected_nodes():
-                self.document.select("node", target)
-            node_id = self.document.selected("node")
-            if node_id is None:
-                self._drag = {"kind": "marquee", "start": point, "now": point, "additive": False}
-                return
-            self._start_drag(node_id, (self.tool, None), point)
-            return
+    def _start_pan(self, point: QPointF) -> None:
+        self.auto_fit = False
+        self._drag = {"kind": "pan", "start": point, "offset": QPointF(self.offset)}
+        self.setCursor(Qt.ClosedHandCursor)
+
+    def _start_zoom_drag(self, event, point: QPointF) -> None:
+        self._drag = {"kind": "zoom", "start": point, "zoom": self.zoom, "moved": False,
+                      "out": bool(event.modifiers() & Qt.AltModifier)}
+
+    def _press_transform_tool(self, event, point: QPointF) -> bool:
+        target = self.node_at(point)
+        if target is not None and target not in self.document.selected_nodes():
+            self.document.select("node", target)
         node_id = self.document.selected("node")
-        if self.tool == "mesh" and self.mesh.drawing is not None:
+        if node_id is None:
+            self._drag = {"kind": "marquee", "start": point, "now": point, "additive": False}
+        else:
+            self._start_drag(node_id, (self.tool, None), point)
+        return True
+
+    def _press_mesh(self, event, point: QPointF) -> bool:
+        if self.mesh.drawing is not None:
             self.mesh.draw_click(point)
-            return
-        if self.tool == "mesh" and node_id:
-            other = self.node_at(point)
-            if self.mesh.hit(point)[0] == "none" and other is not None and other != node_id:
-                self.document.select("node", other)
-                return
-            if self.mesh_mode == "brush":
-                self._start_mesh_drag(node_id, point)
-            else:
-                self.mesh.press(point, event.modifiers())
-            return
+            return True
+        node_id = self.document.selected("node")
+        if not node_id:
+            return False
+        other = self.node_at(point)
+        if self.mesh.hit(point)[0] == "none" and other is not None and other != node_id:
+            self.document.select("node", other)
+        elif self.mesh_mode == "brush":
+            self._start_mesh_drag(node_id, point)
+        else:
+            self.mesh.press(point, event.modifiers())
+        return True
+
+    _PRESS_TOOLS = {"rotate": _press_transform_tool, "scale": _press_transform_tool, "pivot": _press_transform_tool,
+                    "mesh": _press_mesh}
+
+    def _toggle_in_selection(self, target: str) -> None:
+        ids = self.document.selected_nodes()
+        ids = [n for n in ids if n != target] if target in ids else ids + [target]
+        self.document.select_nodes(ids, target if target in ids else None)
+
+    def _start_marquee(self, point: QPointF, additive: bool) -> None:
+        self._drag = {"kind": "marquee", "start": point, "now": point, "additive": additive}
+        if not additive:
+            self.document.select("node", None)
+
+    def _press_select(self, event, point: QPointF) -> None:
+        node_id = self.document.selected("node")
         multi = len(self.document.selected_nodes()) > 1
         hit = self._hit_handle(point, node_id) if node_id and not multi else None
         if hit is None:
             target = self.node_at(point)
-            if event.modifiers() & (Qt.ShiftModifier | Qt.ControlModifier) and target is not None:
-                ids = self.document.selected_nodes()
-                ids = [n for n in ids if n != target] if target in ids else ids + [target]
-                self.document.select_nodes(ids, target if target in ids else None)
+            modifiers = event.modifiers()
+            if modifiers & (Qt.ShiftModifier | Qt.ControlModifier) and target is not None:
+                self._toggle_in_selection(target)
                 return
             if target is None:
-                self._drag = {"kind": "marquee", "start": point, "now": point,
-                              "additive": bool(event.modifiers() & Qt.ShiftModifier)}
-                if not self._drag["additive"]:
-                    self.document.select("node", None)
+                self._start_marquee(point, bool(modifiers & Qt.ShiftModifier))
                 return
             if target not in self.document.selected_nodes():
                 self.document.select("node", target)
@@ -898,6 +1004,22 @@ class StudioCanvas(QWidget):
                 return
             hit = ("move", None)
         self._start_drag(node_id, hit, point)
+
+    def mousePressEvent(self, event) -> None:
+        self.setFocus()
+        point = event.position()
+        button = event.button()
+        if button == Qt.MiddleButton or (button == Qt.LeftButton and (self._space or self.tool == "hand")):
+            self._start_pan(point)
+            return
+        if button == Qt.LeftButton and self.tool == "zoom":
+            self._start_zoom_drag(event, point)
+            return
+        if button != Qt.LeftButton or not self.editable:
+            return
+        handler = self._PRESS_TOOLS.get(self.tool)
+        if handler is None or not handler(self, event, point):
+            self._press_select(event, point)
 
     def _start_group_move(self, point: QPointF) -> None:
         frame = self._frame()
@@ -953,6 +1075,99 @@ class StudioCanvas(QWidget):
         c, s = math.cos(-angle), math.sin(-angle)
         return dx * c - dy * s, dx * s + dy * c
 
+    @staticmethod
+    def _lock_axis(dx: float, dy: float, modifiers) -> Tuple[float, float]:
+        if modifiers & Qt.ShiftModifier:
+            return (dx, 0) if abs(dx) > abs(dy) else (0, dy)
+        return dx, dy
+
+    def _move_zoom(self, drag: Dict[str, Any], point: QPointF) -> None:
+        dx = point.x() - drag["start"].x()
+        if abs(dx) > 3 or drag["moved"]:
+            drag["moved"] = True
+            self.zoom_at(drag["start"], drag["zoom"] * (1.01 ** dx))
+
+    def _move_pan(self, event, drag: Dict[str, Any], point: QPointF) -> None:
+        self.offset = drag["offset"] + (point - drag["start"])
+        self.update()
+
+    def _move_mesh(self, event, drag: Dict[str, Any], point: QPointF) -> None:
+        self._mesh_drag(point)
+
+    def _move_marquee(self, event, drag: Dict[str, Any], point: QPointF) -> None:
+        drag["now"] = point
+        self.update()
+
+    def _move_group(self, event, drag: Dict[str, Any], point: QPointF) -> None:
+        cx, cy = self.to_canvas(point)
+        dx, dy = self._lock_axis(cx - drag["start"][0], cy - drag["start"][1], event.modifiers())
+        dx, dy = self._snapped(dx, dy, drag.setdefault("box", self._boxes(list(drag["items"]))),
+                               list(drag["items"]), event.modifiers())
+        values = {}
+        for node_id, item in drag["items"].items():
+            a, b, c, d = item["parent_inv"][:4]
+            values[node_id] = {"x": round(item["x"] + a * dx + c * dy, 2), "y": round(item["y"] + b * dx + d * dy, 2)}
+        self.controller.edit_many(values, merge=drag["merge"])
+
+    def _move_layer(self, event, drag: Dict[str, Any], cx: float, cy: float) -> None:
+        sx, sy = drag["start"]
+        node_id = drag["node"]
+        a, b, c, d = drag["parent_inv"][:4]
+        dx, dy = self._snapped(cx - sx, cy - sy, drag.setdefault("box", self._boxes([node_id])),
+                               [node_id], event.modifiers())
+        lx, ly = self._lock_axis(a * dx + c * dy, b * dx + d * dy, event.modifiers())
+        values = drag["values"]
+        self.controller.edit_props(node_id, {"x": round(values["x"] + lx, 2), "y": round(values["y"] + ly, 2)}, merge=drag["merge"])
+
+    def _move_rotate(self, event, drag: Dict[str, Any], cx: float, cy: float) -> None:
+        if "pivot_canvas" not in drag:
+            return
+        px, py = drag["pivot_canvas"]
+        angle = math.degrees(math.atan2(cy - py, cx - px))
+        rotation = drag["values"]["rotation"] + (angle - drag["angle0"])
+        if event.modifiers() & Qt.ShiftModifier:
+            rotation = round(rotation / 15) * 15
+        self.controller.edit_props(drag["node"], {"rotation": round(rotation, 2)}, merge=drag["merge"])
+
+    def _move_scale(self, event, drag: Dict[str, Any], cx: float, cy: float) -> None:
+        if "pivot_canvas" not in drag:
+            return
+        px, py = drag["pivot_canvas"]
+        lx0, ly0 = drag["local0"]
+        lx, ly = self._local(cx - px, cy - py, drag["axis"])
+        rx = lx / lx0 if abs(lx0) > 1e-3 else 1.0
+        ry = ly / ly0 if abs(ly0) > 1e-3 else 1.0
+        index = drag.get("index")
+        if index in (4, 6):
+            rx = 1.0
+        elif index in (5, 7):
+            ry = 1.0
+        elif event.modifiers() & Qt.ShiftModifier:
+            rx = ry = (rx + ry) / 2
+        values = drag["values"]
+        self.controller.edit_props(
+            drag["node"],
+            {"scale_x": round(values["scale_x"] * rx, 4), "scale_y": round(values["scale_y"] * ry, 4)},
+            merge=drag["merge"],
+        )
+
+    def _move_pivot(self, event, drag: Dict[str, Any], cx: float, cy: float) -> None:
+        world = drag.get("world")
+        if world is None:
+            return
+        ix, iy = math2d.apply(math2d.invert(world), cx, cy)
+        wx, wy = math2d.apply(world, ix, iy)
+        px, py = math2d.apply(drag["parent_inv"], wx, wy)
+        self.controller.set_pivot(drag["node"], [ix, iy], [px, py], merge=drag["merge"])
+
+    _MOVE_ONLY = {"pan": _move_pan, "mesh": _move_mesh, "marquee": _move_marquee, "group": _move_group}
+    _MOVE_LAYER = {"move": _move_layer, "rotate": _move_rotate, "scale": _move_scale, "pivot": _move_pivot}
+
+    def _update_hover(self, point: QPointF) -> None:
+        if self.tool == "mesh" and self.editable:
+            self._update_cursor(point)
+            self.update()
+
     def mouseMoveEvent(self, event) -> None:
         drag = self._drag
         point = event.position()
@@ -962,10 +1177,7 @@ class StudioCanvas(QWidget):
             self.update(QRectF(0, 0, self.width(), RULER).toRect().adjusted(0, 0, 0, 1))
             self.update(QRectF(0, 0, RULER, self.height()).toRect().adjusted(0, 0, 1, 0))
         if drag is not None and drag["kind"] == "zoom":
-            dx = point.x() - drag["start"].x()
-            if abs(dx) > 3 or drag["moved"]:
-                drag["moved"] = True
-                self.zoom_at(drag["start"], drag["zoom"] * (1.01 ** dx))
+            self._move_zoom(drag, point)
             return
         if drag is None and not (self.tool == "mesh" and self.editable):
             self._update_cursor(point)
@@ -973,84 +1185,16 @@ class StudioCanvas(QWidget):
             self.mesh.move(point, event.modifiers())
             return
         if drag is None:
-            if self.tool == "mesh" and self.editable:
-                self._update_cursor(point)
-                self.update()
+            self._update_hover(point)
             return
-        if drag["kind"] == "pan":
-            self.offset = drag["offset"] + (point - drag["start"])
-            self.update()
-            return
-        if drag["kind"] == "mesh":
-            self._mesh_drag(point)
-            return
-        if drag["kind"] == "marquee":
-            drag["now"] = point
-            self.update()
-            return
-        if drag["kind"] == "group":
-            cx, cy = self.to_canvas(point)
-            dx, dy = cx - drag["start"][0], cy - drag["start"][1]
-            if event.modifiers() & Qt.ShiftModifier:
-                if abs(dx) > abs(dy):
-                    dy = 0
-                else:
-                    dx = 0
-            dx, dy = self._snapped(dx, dy, drag.setdefault("box", self._boxes(list(drag["items"]))),
-                                   list(drag["items"]), event.modifiers())
-            values = {}
-            for node_id, item in drag["items"].items():
-                a, b, c, d = item["parent_inv"][:4]
-                values[node_id] = {"x": round(item["x"] + a * dx + c * dy, 2), "y": round(item["y"] + b * dx + d * dy, 2)}
-            self.controller.edit_many(values, merge=drag["merge"])
+        terminal = self._MOVE_ONLY.get(drag["kind"])
+        if terminal is not None:
+            terminal(self, event, drag, point)
             return
         cx, cy = self.to_canvas(point)
-        sx, sy = drag["start"]
-        values = drag["values"]
-        node_id = drag["node"]
-        if drag["kind"] == "move":
-            inv = drag["parent_inv"]
-            a, b, c, d = inv[:4]
-            dx, dy = self._snapped(cx - sx, cy - sy, drag.setdefault("box", self._boxes([node_id])),
-                                   [node_id], event.modifiers())
-            lx, ly = a * dx + c * dy, b * dx + d * dy
-            if event.modifiers() & Qt.ShiftModifier:
-                if abs(lx) > abs(ly):
-                    ly = 0
-                else:
-                    lx = 0
-            self.controller.edit_props(node_id, {"x": round(values["x"] + lx, 2), "y": round(values["y"] + ly, 2)}, merge=drag["merge"])
-        elif drag["kind"] == "rotate" and "pivot_canvas" in drag:
-            px, py = drag["pivot_canvas"]
-            angle = math.degrees(math.atan2(cy - py, cx - px))
-            rotation = values["rotation"] + (angle - drag["angle0"])
-            if event.modifiers() & Qt.ShiftModifier:
-                rotation = round(rotation / 15) * 15
-            self.controller.edit_props(node_id, {"rotation": round(rotation, 2)}, merge=drag["merge"])
-        elif drag["kind"] == "scale" and "pivot_canvas" in drag:
-            px, py = drag["pivot_canvas"]
-            lx0, ly0 = drag["local0"]
-            lx, ly = self._local(cx - px, cy - py, drag["axis"])
-            rx = lx / lx0 if abs(lx0) > 1e-3 else 1.0
-            ry = ly / ly0 if abs(ly0) > 1e-3 else 1.0
-            index = drag.get("index")
-            if index in (4, 6):
-                rx = 1.0
-            elif index in (5, 7):
-                ry = 1.0
-            elif event.modifiers() & Qt.ShiftModifier:
-                rx = ry = (rx + ry) / 2
-            self.controller.edit_props(
-                node_id,
-                {"scale_x": round(values["scale_x"] * rx, 4), "scale_y": round(values["scale_y"] * ry, 4)},
-                merge=drag["merge"],
-            )
-        elif drag["kind"] == "pivot" and drag.get("world") is not None:
-            world = drag["world"]
-            ix, iy = math2d.apply(math2d.invert(world), cx, cy)
-            wx, wy = math2d.apply(world, ix, iy)
-            px, py = math2d.apply(drag["parent_inv"], wx, wy)
-            self.controller.set_pivot(node_id, [ix, iy], [px, py], merge=drag["merge"])
+        transform = self._MOVE_LAYER.get(drag["kind"])
+        if transform is not None:
+            transform(self, event, drag, cx, cy)
         self.status.emit(f"{cx:.0f}, {cy:.0f}")
 
     def mouseReleaseEvent(self, event) -> None:
