@@ -67,7 +67,14 @@ class RewardsScreen(Screen):
         self._current: Optional[Dict[str, Any]] = None
         self._color = DEFAULT_COLOR
         self._loaded = False
+        self._build_header_actions()
+        self._build_signed_out()
+        self._build_body()
+        self.retranslate()
+        self._set_color(DEFAULT_COLOR)
+        self._fill(None)
 
+    def _build_header_actions(self) -> None:
         self.reload = QPushButton()
         self.reload.setObjectName("icon")
         self.reload.setIcon(icons.icon("refresh", theme.MUTED, theme.TEXT))
@@ -79,6 +86,7 @@ class RewardsScreen(Screen):
         self.header.actions.addWidget(self.reload)
         self.header.actions.addWidget(self.add)
 
+    def _build_signed_out(self) -> None:
         self.signed_out = QWidget()
         gate = QVBoxLayout(self.signed_out)
         gate.setContentsMargins(0, 0, 0, 0)
@@ -87,16 +95,22 @@ class RewardsScreen(Screen):
         gate_card.body.addWidget(self.signed_out_text)
         self.sign_in = QPushButton()
         self.sign_in.setObjectName("primary")
-        self.sign_in.clicked.connect(lambda: state.page_requested.emit("settings"))
+        self.sign_in.clicked.connect(lambda: self.state.page_requested.emit("settings"))
         gate_card.body.addWidget(self.sign_in, 0, Qt.AlignLeft)
         gate.addWidget(gate_card)
         gate.addStretch()
         self.root.addWidget(self.signed_out, 1)
+
+    def _build_body(self) -> None:
         self.body = QWidget()
         body = QHBoxLayout(self.body)
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(16)
+        self._build_list_card(body)
+        self._build_editor(body)
+        self.root.addWidget(self.body, 1)
 
+    def _build_list_card(self, body: QHBoxLayout) -> None:
         self.list_card = Card()
         self.list = QListWidget()
         self.list.setFrameShape(QFrame.NoFrame)
@@ -105,9 +119,22 @@ class RewardsScreen(Screen):
         self.list_card.setFixedWidth(320)
         body.addWidget(self.list_card)
 
+    def _build_editor(self, body: QHBoxLayout) -> None:
         self.editor = Card()
         self.note = muted("", "faint", wrap=True)
         self.editor.body.addWidget(self.note)
+        self._build_fields()
+        self.message = muted("", "faint", wrap=True)
+        self.editor.body.addWidget(self.message)
+        self._build_editor_buttons()
+        self.editor.body.addStretch()
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidget(self.editor)
+        body.addWidget(scroll, 1)
+
+    def _build_fields(self) -> None:
         self.fields = QWidget()
         form = QFormLayout(self.fields)
         form.setContentsMargins(0, 0, 0, 0)
@@ -142,8 +169,8 @@ class RewardsScreen(Screen):
             self.row_labels[key] = label
             form.addRow(label, widget)
         self.editor.body.addWidget(self.fields)
-        self.message = muted("", "faint", wrap=True)
-        self.editor.body.addWidget(self.message)
+
+    def _build_editor_buttons(self) -> None:
         buttons = QHBoxLayout()
         self.save = QPushButton()
         self.save.setObjectName("primary")
@@ -156,16 +183,6 @@ class RewardsScreen(Screen):
         buttons.addStretch()
         buttons.addWidget(self.delete)
         self.editor.body.addLayout(buttons)
-        self.editor.body.addStretch()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setWidget(self.editor)
-        body.addWidget(scroll, 1)
-        self.root.addWidget(self.body, 1)
-        self.retranslate()
-        self._set_color(DEFAULT_COLOR)
-        self._fill(None)
 
     def showEvent(self, event) -> None:
         super().showEvent(event)

@@ -31,11 +31,24 @@ class SoundScreen(ProfileScreen):
         self._applied_device: Any = object()
         self._devices: List[am.AudioDevice] = []
         self._targets: Dict[str, str] = {"system": "", "app": ""}
+        self._build_input_card()
+        self._build_noise_card()
+        self._build_compressor_card()
+        self.editor_layout.addStretch()
+        self._connect_signals()
+        self.retranslate()
+        self.reload()
 
+    def _build_input_card(self) -> None:
         self.input_card = Card()
         self.source_switch = Segmented()
         self.input_card.body.addWidget(self.source_switch)
+        self._build_mic_box()
+        self._build_target_box()
+        self._build_level_meter()
+        self.editor_layout.addWidget(self.input_card)
 
+    def _build_mic_box(self) -> None:
         self.mic_box = QWidget()
         mic_layout = QVBoxLayout(self.mic_box)
         mic_layout.setContentsMargins(0, 0, 0, 0)
@@ -59,6 +72,7 @@ class SoundScreen(ProfileScreen):
         mic_layout.addWidget(self.linux_hint)
         self.input_card.body.addWidget(self.mic_box)
 
+    def _build_target_box(self) -> None:
         self.target_box = QWidget()
         target_layout = QVBoxLayout(self.target_box)
         target_layout.setContentsMargins(0, 0, 0, 0)
@@ -79,6 +93,8 @@ class SoundScreen(ProfileScreen):
         self.target_hint = muted("", "faint", wrap=True)
         target_layout.addWidget(self.target_hint)
         self.input_card.body.addWidget(self.target_box)
+
+    def _build_level_meter(self) -> None:
         level_row = QHBoxLayout()
         self.level_label = muted()
         self.level_value = QLabel("0")
@@ -91,8 +107,8 @@ class SoundScreen(ProfileScreen):
         self.input_card.body.addWidget(self.meter)
         self.mic_error = muted("", "danger", wrap=True)
         self.input_card.body.addWidget(self.mic_error)
-        self.editor_layout.addWidget(self.input_card)
 
+    def _build_noise_card(self) -> None:
         self.noise_card = Card()
         self.noise_switch = SwitchRow()
         self.noise_switch.label.setFont(theme.font(10.5, QFont.DemiBold))
@@ -108,6 +124,7 @@ class SoundScreen(ProfileScreen):
         self.noise_card.body.addWidget(self.threshold)
         self.editor_layout.addWidget(self.noise_card)
 
+    def _build_compressor_card(self) -> None:
         self.compressor_card = Card()
         self.compressor_switch = SwitchRow()
         self.compressor_switch.label.setFont(theme.font(10.5, QFont.DemiBold))
@@ -120,8 +137,8 @@ class SoundScreen(ProfileScreen):
         sliders.addWidget(self.comp_ratio, 1)
         self.compressor_card.body.addLayout(sliders)
         self.editor_layout.addWidget(self.compressor_card)
-        self.editor_layout.addStretch()
 
+    def _connect_signals(self) -> None:
         self.source_switch.changed.connect(self._on_source_changed)
         self.target_combo.currentIndexChanged.connect(self._changed)
         self.api_combo.currentIndexChanged.connect(self._on_api_changed)
@@ -132,11 +149,8 @@ class SoundScreen(ProfileScreen):
         self.compressor_switch.toggled.connect(self._changed)
         self.comp_threshold.valueChanged.connect(self._changed)
         self.comp_ratio.valueChanged.connect(self._changed)
-        state.volume_changed.connect(self._on_volume)
-        state.microphone_changed.connect(self._refresh_mic_error)
-
-        self.retranslate()
-        self.reload()
+        self.state.volume_changed.connect(self._on_volume)
+        self.state.microphone_changed.connect(self._refresh_mic_error)
 
     def list_profiles(self) -> List[Dict[str, Any]]:
         return sm.list_sound_profiles()
