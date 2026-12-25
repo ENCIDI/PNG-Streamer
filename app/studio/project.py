@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 from app import paths
+from app.modules.numbers import finite
 from app.modules import imagesize, logging_manager as logm
 
 _LOGGER = logm.get_logger(__name__)
@@ -142,14 +143,6 @@ def _merge(defaults: Any, stored: Any) -> Any:
     return merged
 
 
-def _num(value: Any, default: float = 0.0) -> float:
-    try:
-        result = float(value)
-    except (TypeError, ValueError):
-        return default
-    return result if result == result and abs(result) != float("inf") else default
-
-
 def _items(doc: Dict[str, Any], key: str) -> List[Dict[str, Any]]:
     value = doc.get(key)
     return [item for item in value if isinstance(item, dict) and item.get("id")] if isinstance(value, list) else []
@@ -160,8 +153,8 @@ def normalize(doc: Dict[str, Any]) -> Dict[str, Any]:
     doc = _merge(EMPTY_PROJECT, doc if isinstance(doc, dict) else {})
     doc["format"] = FORMAT
     canvas = doc["canvas"]
-    canvas["w"] = max(16, int(_num(canvas.get("w"), 1000)))
-    canvas["h"] = max(16, int(_num(canvas.get("h"), 1000)))
+    canvas["w"] = max(16, int(finite(canvas.get("w"), 1000)))
+    canvas["h"] = max(16, int(finite(canvas.get("h"), 1000)))
     doc["assets"] = [a for a in _items(doc, "assets") if a.get("file")]
 
     nodes = [_merge(NODE_DEFAULTS, n) for n in _items(doc, "nodes")]
@@ -185,13 +178,13 @@ def normalize(doc: Dict[str, Any]) -> Dict[str, Any]:
             param["source"] = "none"
     doc["clips"] = [_merge(CLIP_DEFAULTS, c) for c in _items(doc, "clips")]
     for clip in doc["clips"]:
-        clip["duration"] = max(1, int(_num(clip["duration"], 1000)))
+        clip["duration"] = max(1, int(finite(clip["duration"], 1000)))
         if clip["loop"] not in LOOP_MODES:
             clip["loop"] = "loop"
         clip["tracks"] = [t for t in clip["tracks"] if isinstance(t, dict) and t.get("node") and t.get("prop")]
         for track in clip["tracks"]:
             keys = [k for k in track.get("keys", []) if isinstance(k, dict) and "t" in k]
-            track["keys"] = sorted(keys, key=lambda k: _num(k.get("t")))
+            track["keys"] = sorted(keys, key=lambda k: finite(k.get("t")))
     doc["machines"] = [_merge(MACHINE_DEFAULTS, m) for m in _items(doc, "machines")]
     for machine in doc["machines"]:
         machine["states"] = [_merge(STATE_DEFAULTS, s) for s in _items(machine, "states")]

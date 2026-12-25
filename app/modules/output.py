@@ -6,6 +6,8 @@ x and y are offsets in percent of the source size."""
 import copy
 from typing import Any, Dict
 
+from app.modules.numbers import clamp
+
 ANCHORS = ("center", "bottom", "bottom-left", "bottom-right", "top", "top-left", "top-right", "left", "right")
 OUTPUT_DEFAULTS: Dict[str, Any] = {"anchor": "bottom", "scale": 1.0, "x": 0.0, "y": 0.0, "flip": False}
 ANCHOR_POINTS = {
@@ -15,13 +17,7 @@ ANCHOR_POINTS = {
 
 
 def num(value: Any, default: float, low: float, high: float) -> float:
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return default
-    if number != number:
-        return default
-    return min(max(number, low), high)
+    return clamp(value, low, high, default)
 
 
 def merge(defaults: Dict[str, Any], stored: Any) -> Dict[str, Any]:

@@ -16,6 +16,7 @@ import numpy
 
 from app import paths
 from app.modules import logging_manager as logm, storage_manager as sm
+from app.modules.numbers import clamp
 from app.modules.tts.base import Audio, Engine
 
 _LOGGER = logm.get_logger(__name__)
@@ -178,6 +179,6 @@ class Neural(Engine):
             if name not in self._models:
                 self._models[name] = self._load(name)
             self._used[name] = now
-            audio = self._models[name].generate(text, sid=0, speed=max(0.3, min(3.0, float(rate or 1.0))))
+            audio = self._models[name].generate(text, sid=0, speed=clamp(rate or 1.0, 0.3, 3.0, 1.0))
         samples = numpy.asarray(audio.samples, dtype=numpy.float32)
         return samples, int(audio.sample_rate)

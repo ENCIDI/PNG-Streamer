@@ -16,6 +16,7 @@ from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
 
 from app import paths
 from app.modules import logging_manager as logm
+from app.modules.numbers import clamp, finite
 from app.modules.events import nodes, nodes_flow
 from app.modules.events.actions import actions
 from app.modules.events.bus import bus
@@ -61,8 +62,8 @@ def normalize(doc: Any) -> Dict[str, Any]:
     if not isinstance(doc, dict):
         return result
     view = doc.get("view") if isinstance(doc.get("view"), dict) else {}
-    result["view"] = {"x": float(view.get("x", 0) or 0), "y": float(view.get("y", 0) or 0),
-                      "zoom": min(4.0, max(0.1, float(view.get("zoom", 1) or 1)))}
+    result["view"] = {"x": finite(view.get("x"), 0.0), "y": finite(view.get("y"), 0.0),
+                      "zoom": clamp(view.get("zoom") or 1, 0.1, 4.0, 1.0)}
     seen: Set[str] = set()
     renamed: Dict[str, Dict[str, Dict[str, str]]] = {}
     for raw in doc.get("nodes") or []:
@@ -76,8 +77,8 @@ def normalize(doc: Any) -> Dict[str, Any]:
         props = dict(kind.defaults()) if kind else {}
         if isinstance(raw.get("props"), dict):
             props.update(raw["props"])
-        result["nodes"].append({"id": str(raw["id"]), "type": str(raw["type"]), "x": float(raw.get("x", 0) or 0),
-                                "y": float(raw.get("y", 0) or 0), "props": props,
+        result["nodes"].append({"id": str(raw["id"]), "type": str(raw["type"]), "x": finite(raw.get("x"), 0.0),
+                                "y": finite(raw.get("y"), 0.0), "props": props,
                                 "disabled": bool(raw.get("disabled", False))})
     for raw in doc.get("links") or []:
         try:
@@ -93,23 +94,16 @@ def normalize(doc: Any) -> Dict[str, Any]:
             if not isinstance(raw, dict) or not raw.get("id"):
                 continue
             rect = raw.get("rect") if isinstance(raw.get("rect"), list) and len(raw["rect"]) == 4 else [0, 0, 300, 200]
-            item = {"id": str(raw["id"]), "rect": [float(v) for v in rect]}
+            item = {"id": str(raw["id"]), "rect": [finite(v, 0.0) for v in rect]}
             if key == "groups":
                 item.update(title=str(raw.get("title") or ""), color=str(raw.get("color") or "#5AC8FA"),
                             enabled=bool(raw.get("enabled", True)),
-                            fill=_clamp(raw.get("fill"), 0, 60, 8), border=_clamp(raw.get("border"), 0, 6, 1),
-                            radius=_clamp(raw.get("radius"), 0, 40, 12))
+                            fill=clamp(raw.get("fill"), 0, 60, 8, integer=True), border=clamp(raw.get("border"), 0, 6, 1, integer=True),
+                            radius=clamp(raw.get("radius"), 0, 40, 12, integer=True))
             else:
                 item["text"] = str(raw.get("text") or "")
             result[key].append(item)
     return result
-
-
-def _clamp(value: Any, low: int, high: int, default: int) -> int:
-    try:
-        return max(low, min(high, int(round(float(value)))))
-    except (TypeError, ValueError):
-        return default
 
 
 def load() -> Dict[str, Any]:

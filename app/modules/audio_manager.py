@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app import paths
 from app.modules import audio_capture, logging_manager as logm
+from app.modules.numbers import clamp
 
 _LOGGER = logm.get_logger(__name__)
 
@@ -149,13 +150,6 @@ def _apply_compressor(level: float, threshold: float, ratio: float) -> float:
     return max(min(compressed, 100.0), 0.0)
 
 
-def _clamp(value: Any, low: float, high: float, default: float) -> float:
-    try:
-        return max(low, min(float(value), high))
-    except (TypeError, ValueError):
-        return default
-
-
 def level_of(block) -> float:
     """Loudness of a block of samples on the app's 0..100 scale (-60 dB .. 0 dB)."""
     rms = float(numpy.sqrt(numpy.mean(numpy.square(block)))) if block is not None and len(block) else 0.0
@@ -218,10 +212,10 @@ class AudioSource:
             self.noise_suppression = bool(profile.get("unnoised", False))
             algorithm = profile.get("noise-algorithm", "adaptive")
             self.noise_algorithm = algorithm if algorithm in NOISE_ALGORITHMS else "adaptive"
-            self.noise_threshold = _clamp(profile.get("noise-threshold", 15.0), 0.0, 100.0, 15.0)
+            self.noise_threshold = clamp(profile.get("noise-threshold", 15.0), 0.0, 100.0, 15.0)
             self.compressor_enabled = bool(profile.get("compressor-enabled", False))
-            self.compressor_threshold = _clamp(profile.get("compressor-threshold", 60.0), 0.0, 100.0, 60.0)
-            self.compressor_ratio = _clamp(profile.get("compressor-ratio", 4.0), 1.0, 20.0, 4.0)
+            self.compressor_threshold = clamp(profile.get("compressor-threshold", 60.0), 0.0, 100.0, 60.0)
+            self.compressor_ratio = clamp(profile.get("compressor-ratio", 4.0), 1.0, 20.0, 4.0)
 
     def feed(self, block) -> None:
         level = level_of(block)
@@ -379,7 +373,7 @@ def set_noise_algorithm(name: str) -> None:
 
 
 def set_noise_threshold(value: float) -> None:
-    main.noise_threshold = _clamp(value, 0.0, 100.0, 15.0)
+    main.noise_threshold = clamp(value, 0.0, 100.0, 15.0)
 
 
 def set_compressor(enabled: bool) -> None:
@@ -387,11 +381,11 @@ def set_compressor(enabled: bool) -> None:
 
 
 def set_compressor_threshold(value: float) -> None:
-    main.compressor_threshold = _clamp(value, 0.0, 100.0, 60.0)
+    main.compressor_threshold = clamp(value, 0.0, 100.0, 60.0)
 
 
 def set_compressor_ratio(value: float) -> None:
-    main.compressor_ratio = _clamp(value, 1.0, 20.0, 4.0)
+    main.compressor_ratio = clamp(value, 1.0, 20.0, 4.0)
 
 
 def start_monitor(device_id: Optional[int] = None) -> None:

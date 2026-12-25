@@ -25,6 +25,7 @@ from app.modules.events import nodes
 from app.modules.events.actions import actions
 from app.modules.events.bus import bus
 from app.modules.events.event import make_event, make_user
+from app.modules.numbers import finite
 
 _LOGGER = logm.get_logger(__name__)
 
@@ -496,10 +497,7 @@ class Plugins:
         user = make_user(str(raw_user.get("id", "")), str(raw_user.get("login", "")), str(raw_user.get("name", "")),
                          roles=raw_user.get("roles") or ()) if raw_user else None
         amount = message.get("amount")
-        try:
-            amount = float(amount) if amount is not None else None
-        except (TypeError, ValueError):
-            amount = None
+        amount = finite(amount, None)
         data = message.get("data") if isinstance(message.get("data"), dict) else {}
         bus.publish(make_event(f"plugin:{process.id}", kind, user, message.get("text"), amount,
                                message.get("currency"), {**data, "plugin": process.id}))
