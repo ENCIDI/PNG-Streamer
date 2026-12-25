@@ -159,6 +159,7 @@ function connect() {
       widget = m.widget; widget.anim = m.anim; base = m.assets;
       stage.style.width = `${widget.size[0]}px`; stage.style.height = `${widget.size[1]}px`;
       if (widget.kind === "overlay") { overlayStart = performance.now(); drawOverlay(m.elements); } else stage.replaceChildren();
+      document.body.dataset.ready = "1";
     } else if (m.type === "update") {
       drawOverlay(m.elements);
     } else if (m.type === "show") {

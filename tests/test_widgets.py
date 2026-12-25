@@ -173,10 +173,51 @@ def _browser():
     return shutil.which("chromium") or shutil.which("google-chrome") or shutil.which("chromium-browser")
 
 
-def test_browser_page_looks_like_the_studio(data, qt_app, tmp_path, free_port):
-    """The same widget drawn by Qt and by a real browser differs only at antialiased edges."""
+def _wait_health(port, timeout=10.0):
+    import urllib.request
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1) as reply:
+                if reply.status == 200:
+                    return
+        except OSError:
+            time.sleep(0.1)
+    raise AssertionError("the local server never answered /health")
+
+
+def _visible_pixels(image):
+    return sum(1 for y in range(0, image.height(), 4) for x in range(0, image.width(), 4)
+               if image.pixelColor(x, y).alpha() > 0)
+
+
+def _screenshot(browser, port, tmp_path):
     import subprocess
 
+    from PySide6.QtGui import QImage
+
+    target = tmp_path / "web.png"
+    failures = []
+    for attempt in (1, 2, 3):
+        target.unlink(missing_ok=True)
+        done = subprocess.run(
+            [browser, "--headless=new", f"--user-data-dir={tmp_path / 'profile'}", "--hide-scrollbars",
+             "--force-device-scale-factor=1", "--default-background-color=00000000", "--window-size=600,300",
+             f"--virtual-time-budget={3000 * attempt}", "--dump-dom", f"--screenshot={target}",
+             f"http://127.0.0.1:{port}/w/wbrowser"], timeout=90, capture_output=True, text=True)
+        ready = 'data-ready="1"' in done.stdout
+        image = QImage(str(target))
+        if done.returncode == 0 and ready and not image.isNull() and _visible_pixels(image) > 0:
+            return image
+        failures.append(f"try {attempt}: code={done.returncode} ready={ready} "
+                        f"stderr={done.stderr[-300:]!r}")
+    raise AssertionError("the browser never drew the widget: " + "; ".join(failures))
+
+
+@pytest.mark.browser
+def test_browser_page_looks_like_the_studio(data, qt_app, tmp_path, free_port):
+    """The same widget drawn by Qt and by a real browser differs only at antialiased edges."""
     from PySide6.QtGui import QImage
 
     from app.modules import web_manager as wm
@@ -198,16 +239,17 @@ def test_browser_page_looks_like_the_studio(data, qt_app, tmp_path, free_port):
         {"id": "p", "type": "progress", "x": 40, "y": 230, "w": 520, "h": 32, "radius": 16}]}, "wbrowser")
     store.save(widget)
     widget_render.render(widget, runtime.resolve(widget, widget["sample"])).save(str(tmp_path / "qt.png"))
+    wm.stop_server()
+    assert not wm.is_running()
     port = free_port()
-    wm.start_server("127.0.0.1", port)
+    started, reason = wm.start_server("127.0.0.1", port)
+    assert started, reason
     try:
-        subprocess.run([browser, "--headless=new", f"--user-data-dir={tmp_path / 'profile'}", "--hide-scrollbars",
-                        "--force-device-scale-factor=1", "--default-background-color=00000000", "--window-size=600,300",
-                        "--virtual-time-budget=3000", f"--screenshot={tmp_path / 'web.png'}",
-                        f"http://127.0.0.1:{port}/w/wbrowser"], timeout=90, capture_output=True)
+        _wait_health(port)
+        web = _screenshot(browser, port, tmp_path)
     finally:
         wm.stop_server()
-    qt, web = QImage(str(tmp_path / "qt.png")), QImage(str(tmp_path / "web.png"))
+    qt = QImage(str(tmp_path / "qt.png"))
     assert not web.isNull() and web.size() == qt.size()
     differ = total = 0
     for y in range(0, qt.height(), 2):

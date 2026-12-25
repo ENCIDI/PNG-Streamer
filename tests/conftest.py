@@ -98,3 +98,45 @@ def pytest_ignore_collect(collection_path, config):
     from app import features
 
     return collection_path.name == "studio" and not features.STUDIO
+
+
+def _join_widget_threads(runtime_module):
+    live = runtime_module.widgets
+    live.stop()
+    for channel in list(live._channels.values()):
+        thread = channel.thread
+        if thread is not None and thread.is_alive():
+            thread.join(2.0)
+    live._stop.clear()
+
+
+@pytest.fixture(autouse=True)
+def reset_singletons():
+    from app.modules import twitch_chat
+    from app.modules import web_manager as wm
+    from app.modules.events import bus as bus_module
+    from app.modules.events.canvas import engine
+    from app.modules.plugins.host import plugins
+    from app.modules.tts.service import speaker
+    from app.modules.widgets import runtime
+
+    bus = bus_module.bus
+    with bus._lock:
+        before = list(bus._subscribers)
+    yield
+    wm.stop_server()
+    if engine._ticker is not None or engine._unsubscribe is not None:
+        engine.stop()
+    if speaker._thread is not None or speaker._unsubscribe is not None:
+        speaker.stop()
+    if twitch_chat.chat._thread is not None:
+        twitch_chat.chat.stop()
+    if plugins.running:
+        plugins.stop_all()
+    if any(c.thread is not None for c in runtime.widgets._channels.values()):
+        _join_widget_threads(runtime)
+    bus.drain(2.0)
+    bus.stop()
+    with bus._lock:
+        bus._subscribers[:] = before
+    bus.recent.clear()
