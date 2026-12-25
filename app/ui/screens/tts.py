@@ -17,7 +17,7 @@ from app.ui.screens.base import Screen
 from app.ui.screens.tts_voices import VoiceCatalog, license_line
 from app.ui.state import AppState
 from app.ui.widgets import dialogs
-from app.ui.widgets.common import Card, Combo, LabeledSlider, SwitchRow, muted, number_field
+from app.ui.widgets.common import Card, Combo, LabeledSlider, SwitchRow, action_button, muted, number_field
 
 
 _LOGGER = logm.get_logger(__name__)
@@ -45,7 +45,22 @@ class TtsScreen(Screen):
         speaker.on_change(self.relay.changed.emit)
         self._loading = True
         self._binders: List[Callable[[Dict[str, Any]], None]] = []
+        self._build_scroll()
+        self._build_main_card()
+        self._build_what_card()
+        self._build_voice_card()
+        self._build_voices_card()
+        self._build_who_card()
+        self._build_filter_card()
+        self._build_output_card()
+        self._arrange_cards()
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._refresh_status)
+        self._voices_loaded = False
+        state.server_changed.connect(self._refresh_url)
+        self.retranslate()
 
+    def _build_scroll(self) -> None:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -57,6 +72,7 @@ class TtsScreen(Screen):
         scroll.setWidget(host)
         self.root.addWidget(scroll, 1)
 
+    def _build_main_card(self) -> None:
         self.main_card = Card()
         self.enabled = self._switch("tts-enabled")
         self.main_card.body.addWidget(self.enabled)
@@ -70,6 +86,7 @@ class TtsScreen(Screen):
             status_row.addWidget(button)
         self.main_card.body.addLayout(status_row)
 
+    def _build_what_card(self) -> None:
         self.what_card = Card()
         self.read_chat = self._switch("tts-read-chat")
         self.what_card.body.addWidget(self.read_chat)
@@ -87,6 +104,7 @@ class TtsScreen(Screen):
         self.what_card.body.addWidget(self.subs)
         self.what_card.body.addWidget(self.donations)
 
+    def _build_voice_card(self) -> None:
         self.voice_card = Card()
         self.voice_label = muted()
         self.voice = Combo()
@@ -108,21 +126,23 @@ class TtsScreen(Screen):
         self.voices_hint = muted("", "faint", wrap=True)
         self.voice_card.body.addWidget(self.voices_hint)
 
+    def _build_voices_card(self) -> None:
         self.voices_card = Card()
         self.voices_intro = muted("", "faint", wrap=True)
         self.voices_card.body.addWidget(self.voices_intro)
         self.voices_list = QVBoxLayout()
         self.voices_list.setSpacing(10)
         self.voices_card.body.addLayout(self.voices_list)
-        self.catalog_button = self._action("", "grid", self._open_catalog)
+        self.catalog_button = action_button("", "grid", self._open_catalog)
         self.voices_card.body.addWidget(self.catalog_button)
-        self.own_button = self._action("", "upload", lambda: self._open_catalog(True))
+        self.own_button = action_button("", "upload", lambda: self._open_catalog(True))
         self.voices_card.body.addWidget(self.own_button)
         self.threads_label, self.threads = muted(), self._number("tts-threads", 1, 8)
         self.voices_card.body.addLayout(_row(self.threads_label, self.threads))
         self.threads_hint = muted("", "faint", wrap=True)
         self.voices_card.body.addWidget(self.threads_hint)
 
+    def _build_who_card(self) -> None:
         self.who_card = Card()
         self.who_label, self.who = muted(), Combo()
         self.who.currentIndexChanged.connect(lambda _: self._save("tts-who", self.who.currentData()))
@@ -142,6 +162,7 @@ class TtsScreen(Screen):
         self.mod_skip = self._switch("tts-mod-skip")
         self.who_card.body.addWidget(self.mod_skip)
 
+    def _build_filter_card(self) -> None:
         self.filter_card = Card()
         row = QHBoxLayout()
         row.setSpacing(12)
@@ -173,6 +194,7 @@ class TtsScreen(Screen):
         self.replacements_hint = muted("", "faint", wrap=True)
         self.filter_card.body.addWidget(self.replacements_hint)
 
+    def _build_output_card(self) -> None:
         self.output_card = Card()
         row = QHBoxLayout()
         row.setSpacing(12)
@@ -191,22 +213,23 @@ class TtsScreen(Screen):
         self.output_label, self.output = muted(), Combo()
         self.output.currentIndexChanged.connect(self._on_output)
         self.output_card.body.addLayout(_row(self.output_label, self.output))
-        url_row = QHBoxLayout()
+        url_line = QHBoxLayout()
         self.url = QLineEdit()
         self.url.setReadOnly(True)
         self.url.setObjectName("url")
         self.url.setFont(theme.mono_font(8.5))
         self.copy = self._button("panel_ui.copy", "copy", lambda: QGuiApplication.clipboard().setText(self.url.text()),
                                  text=True)
-        url_row.addWidget(self.url, 1)
-        url_row.addWidget(self.copy)
+        url_line.addWidget(self.url, 1)
+        url_line.addWidget(self.copy)
         self.url_box = QWidget()
-        self.url_box.setLayout(url_row)
-        url_row.setContentsMargins(0, 0, 0, 0)
+        self.url_box.setLayout(url_line)
+        url_line.setContentsMargins(0, 0, 0, 0)
         self.output_card.body.addWidget(self.url_box)
         self.output_hint = muted("", "faint", wrap=True)
         self.output_card.body.addWidget(self.output_hint)
 
+    def _arrange_cards(self) -> None:
         for column, cards in enumerate(((self.main_card, self.voice_card, self.voices_card, self.filter_card),
                                         (self.what_card, self.who_card, self.output_card))):
             stack = QVBoxLayout()
@@ -217,12 +240,6 @@ class TtsScreen(Screen):
             self.grid.addLayout(stack, 0, column)
         self.grid.setColumnStretch(0, 1)
         self.grid.setColumnStretch(1, 1)
-
-        self._timer = QTimer(self)
-        self._timer.timeout.connect(self._refresh_status)
-        self._voices_loaded = False
-        state.server_changed.connect(self._refresh_url)
-        self.retranslate()
 
     def _switch(self, key: str) -> SwitchRow:
         row = SwitchRow()
@@ -296,17 +313,9 @@ class TtsScreen(Screen):
             texts.addWidget(QLabel(f"{known['name']} · {known['language']}{badge}"))
             texts.addWidget(muted(license_line(info["license"], info["usage"]), "faint", wrap=True))
             row.addLayout(texts, 1)
-            row.addWidget(self._action(i18n.t("tts.voice_remove"), "trash",
-                                       lambda _=False, v=known: self._remove_voice(v)))
+            row.addWidget(action_button(i18n.t("tts.voice_remove"), "trash",
+                                        lambda _=False, v=known: self._remove_voice(v)))
             self.voices_list.addWidget(box)
-
-    def _action(self, text: str, icon: str, slot) -> QPushButton:
-        button = QPushButton(" " + text)
-        button.setIcon(icons.icon(icon, theme.TEXT))
-        button.setProperty("text_button", True)
-        button.setCursor(Qt.PointingHandCursor)
-        button.clicked.connect(slot)
-        return button
 
     def _open_catalog(self, import_first: bool = False) -> None:
         dialog = VoiceCatalog(self.window(), self.state, import_first=import_first is True)

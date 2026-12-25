@@ -1,7 +1,7 @@
-from typing import Callable, Optional
+from typing import Callable, Optional, Tuple
 
 from PySide6.QtCore import Property, QEasingCurve, QPointF, QPropertyAnimation, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QColorDialog,
@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QSizePolicy,
     QSlider,
@@ -52,6 +53,31 @@ def number_field(minimum: int, maximum: int, step: int = 1) -> QSpinBox:
     field.setButtonSymbols(QSpinBox.NoButtons)
     field.lineEdit().setTextMargins(10, 0, 10, 0)
     return field
+
+
+def action_button(text: str, icon: str, slot) -> QPushButton:
+    button = QPushButton(" " + text)
+    button.setIcon(icons.icon(icon, theme.TEXT))
+    button.setProperty("text_button", True)
+    button.setCursor(Qt.PointingHandCursor)
+    button.clicked.connect(slot)
+    return button
+
+
+def url_row(copy_slot: Optional[Callable[[], None]] = None) -> Tuple[QHBoxLayout, QLineEdit, QPushButton]:
+    row = QHBoxLayout()
+    url = QLineEdit()
+    url.setObjectName("url")
+    url.setReadOnly(True)
+    url.setFont(theme.mono_font())
+    button = QPushButton()
+    button.setObjectName("primary")
+    button.setIcon(icons.icon("copy", theme.ACCENT_INK))
+    button.setCursor(Qt.PointingHandCursor)
+    button.clicked.connect(copy_slot or (lambda: QGuiApplication.clipboard().setText(url.text())))
+    row.addWidget(url, 1)
+    row.addWidget(button)
+    return row, url, button
 
 
 def clear_layout(layout) -> None:

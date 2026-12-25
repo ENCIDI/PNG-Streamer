@@ -16,7 +16,7 @@ from app.modules.tts import custom_voices, engines, neural, voices_store
 from app.modules.tts.service import settings
 from app.ui import i18n, icons, theme
 from app.ui.state import AppState
-from app.ui.widgets.common import Combo, muted
+from app.ui.widgets.common import Combo, action_button, muted
 
 _LOGGER = logm.get_logger(__name__)
 
@@ -56,9 +56,21 @@ class VoiceCatalog(QDialog):
         super().__init__(parent)
         self.state = state
         self.setAcceptDrops(True)
-        self._importing = False
         self.setWindowTitle("PNG Streamer")
         self.resize(1000, 700)
+        self._init_state()
+        self._build()
+        self._retranslate()
+        self._fill_filters()
+        self._fill()
+        self._start_checks()
+        if not self._voices or voices_store.is_stale():
+            self.reload()
+        if import_first:
+            QTimer.singleShot(0, self.add_own)
+
+    def _init_state(self) -> None:
+        self._importing = False
         self.relay = _Relay()
         self.relay.listed.connect(self._on_listed)
         self.relay.progress.connect(self._on_progress)
@@ -82,6 +94,7 @@ class VoiceCatalog(QDialog):
         self._timer.setInterval(150)
         self._timer.timeout.connect(self._fill)
 
+    def _build(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 20)
         layout.setSpacing(12)
@@ -90,7 +103,12 @@ class VoiceCatalog(QDialog):
         layout.addWidget(self.title)
         self.source = muted("", "faint", wrap=True)
         layout.addWidget(self.source)
+        self._build_filters(layout)
+        self._build_options(layout)
+        self._build_rows(layout)
+        self._build_footer(layout)
 
+    def _build_filters(self, layout: QVBoxLayout) -> None:
         filters = QHBoxLayout()
         filters.setSpacing(8)
         self.search = QLineEdit()
@@ -108,6 +126,7 @@ class VoiceCatalog(QDialog):
         filters.addWidget(self.usage, 2)
         layout.addLayout(filters)
 
+    def _build_options(self, layout: QVBoxLayout) -> None:
         options = QHBoxLayout()
         self.add_button = QPushButton()
         self.add_button.setProperty("text_button", True)
@@ -129,6 +148,7 @@ class VoiceCatalog(QDialog):
         options.addWidget(self.refresh_button)
         layout.addLayout(options)
 
+    def _build_rows(self, layout: QVBoxLayout) -> None:
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QScrollArea.NoFrame)
@@ -140,6 +160,7 @@ class VoiceCatalog(QDialog):
         self.scroll.setWidget(self.host)
         layout.addWidget(self.scroll, 1)
 
+    def _build_footer(self, layout: QVBoxLayout) -> None:
         self.custom_hint = muted("", "faint", wrap=True)
         layout.addWidget(self.custom_hint)
         self.message = muted("", "faint", wrap=True)
@@ -152,15 +173,6 @@ class VoiceCatalog(QDialog):
         self.close_button.clicked.connect(self.accept)
         close.addWidget(self.close_button)
         layout.addLayout(close)
-
-        self._retranslate()
-        self._fill_filters()
-        self._fill()
-        self._start_checks()
-        if not self._voices or voices_store.is_stale():
-            self.reload()
-        if import_first:
-            QTimer.singleShot(0, self.add_own)
 
     def _retranslate(self) -> None:
         self.title.setText(i18n.t("tts.catalog_title"))
@@ -320,30 +332,22 @@ class VoiceCatalog(QDialog):
         texts.addWidget(muted(license_text, "faint", wrap=True))
         row.addLayout(texts, 1)
         if not known and not waiting:
-            row.addWidget(self._action(i18n.t("tts.license_check"), "info",
-                                       lambda _=False, v=voice: self._check_license(v)))
+            row.addWidget(action_button(i18n.t("tts.license_check"), "info",
+                                        lambda _=False, v=voice: self._check_license(v)))
         if self._downloading == voice["id"]:
             row.addWidget(muted(f"{self._progress}%"))
-            row.addWidget(self._action(i18n.t("tts.voice_cancel"), "close", self._cancel.set))
+            row.addWidget(action_button(i18n.t("tts.voice_cancel"), "close", self._cancel.set))
         elif installed:
             row.addWidget(muted(i18n.t("tts.voice_installed")))
             if voice.get("custom"):
-                row.addWidget(self._action(i18n.t("tts.custom_export"), "upload",
-                                           lambda _=False, v=voice: self._export(v)))
+                row.addWidget(action_button(i18n.t("tts.custom_export"), "upload",
+                                            lambda _=False, v=voice: self._export(v)))
         else:
-            button = self._action(i18n.t("tts.voice_download"), "download",
-                                  lambda _=False, v=voice: self._download(v))
+            button = action_button(i18n.t("tts.voice_download"), "download",
+                                   lambda _=False, v=voice: self._download(v))
             button.setEnabled(not self._downloading)
             row.addWidget(button)
         return box
-
-    def _action(self, text: str, icon: str, slot) -> QPushButton:
-        button = QPushButton(" " + text)
-        button.setIcon(icons.icon(icon, theme.TEXT))
-        button.setProperty("text_button", True)
-        button.setCursor(Qt.PointingHandCursor)
-        button.clicked.connect(slot)
-        return button
 
     def add_own(self) -> None:
         if self._importing:
