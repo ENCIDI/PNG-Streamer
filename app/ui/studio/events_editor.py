@@ -1505,82 +1505,90 @@ class Inspector(QWidget):
             return
         self.model.edit(lambda doc: self.model.node(node_id)["props"].__setitem__(key, value), merge=f"{node_id}:{key}")
 
-    def _field(self, node: Dict[str, Any], prop: Dict[str, Any]) -> QWidget:
-        node_id, key, value, kind = node["id"], prop["id"], node["props"].get(prop["id"]), prop["type"]
-        if kind == "typed":
-            kind = nodes.variable_kind(node["props"])
-        elif kind == "profile":
-            kind = "sound_profile" if node["props"].get("kind") == "sound" else "image_profile"
-        if kind == "bool":
-            box = QCheckBox()
-            box.setChecked(bool(value))
-            box.toggled.connect(lambda on: self._set(node_id, key, on))
-            return box
-        if kind == "number":
-            spin = QDoubleSpinBox()
-            spin.setRange(float(prop.get("low", -1_000_000)), float(prop.get("high", 1_000_000)))
-            spin.setDecimals(0 if key in ("slot", "outputs", "every", "count", "minimum") else 2)
-            try:
-                spin.setValue(float(value or 0))
-            except (TypeError, ValueError):
-                spin.setValue(0)
-            spin.editingFinished.connect(lambda: self._set(node_id, key, spin.value()))
-            return spin
-        if kind == "choice":
-            combo = Combo()
-            choices = (prop.get("by_type") or {}).get(node["props"].get("type")) or prop.get("choices") or ()
-            combo.set_items([(_choice_text(c), c) for c in choices], value)
-            combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData()))
-            return combo
-        if kind == "slot":
-            combo = Combo()
-            combo.set_items([(slot_label(s["id"]), s["id"]) for s in slots.list_slots()], int(value or 1))
-            combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData()))
-            return combo
-        if kind == "widget":
-            from app.modules.widgets import store
+    def _data_combo(self, node_id: str, key: str, items, current: Any, convert=None) -> QWidget:
+        combo = Combo()
+        combo.set_items(items, current)
+        combo.currentIndexChanged.connect(
+            lambda _: self._set(node_id, key, convert(combo.currentData()) if convert else combo.currentData()))
+        return combo
 
-            combo = Combo()
-            combo.set_items([(w["name"] or w["id"], w["id"]) for w in store.list_widgets()], value or "")
-            combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData() or ""))
-            return combo
-        if kind == "voice":
-            from app.modules.tts import engines
+    def _field_bool(self, node, prop, value, kind) -> QWidget:
+        node_id, key = node["id"], prop["id"]
+        box = QCheckBox()
+        box.setChecked(bool(value))
+        box.toggled.connect(lambda on: self._set(node_id, key, on))
+        return box
 
-            combo = Combo()
-            combo.set_items([(i18n.t("tts.voice_default"), "")] + [(f"{v['name']} · {v['engine']}", v["id"])
-                                                                  for v in engines.voices()], value or "")
-            combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData()))
-            return combo
-        if kind == "key":
-            capture = KeyCapture()
-            capture.set_key(str(value or ""))
-            capture.captured.connect(lambda name: self._set(node_id, key, name))
-            return capture
-        if kind == "keys":
-            picked = KeyList(keys.split_keys(value))
-            picked.changed.connect(lambda text: self._set(node_id, key, text))
-            return picked
-        if kind in ("param", "image_profile", "sound_profile", "reward", "event_name", "variable", "sequence",
-                    "widget_field", "widget_marker", "function"):
-            combo = Combo()
-            combo.setEditable(kind in EDITABLE)
-            combo.set_items(self._choices(node, kind), value)
-            if kind in EDITABLE and not combo.count():
-                combo.lineEdit().setPlaceholderText(i18n.t("events.pick_empty"))
-            if kind in EDITABLE and value and combo.findData(value) < 0:
-                combo.setEditText(str(value))
-            combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData() or combo.currentText()))
-            if combo.isEditable():
-                combo.lineEdit().editingFinished.connect(lambda: self._set(
-                    node_id, key, combo.currentData() if combo.currentText() == combo.itemText(combo.currentIndex())
-                    else combo.currentText()))
-            return combo
-        if kind == "list":
-            edit = CommitEdit(chr(10).join(nodes.nodes_data.as_text(i) for i in nodes.nodes_data.to_list(value)))
-            edit.setFixedHeight(64)
-            edit.committed.connect(lambda: self._set(node_id, key, nodes.nodes_data.to_list(edit.toPlainText())))
-            return edit
+    def _field_number(self, node, prop, value, kind) -> QWidget:
+        node_id, key = node["id"], prop["id"]
+        spin = QDoubleSpinBox()
+        spin.setRange(float(prop.get("low", -1_000_000)), float(prop.get("high", 1_000_000)))
+        spin.setDecimals(0 if key in ("slot", "outputs", "every", "count", "minimum") else 2)
+        try:
+            spin.setValue(float(value or 0))
+        except (TypeError, ValueError):
+            spin.setValue(0)
+        spin.editingFinished.connect(lambda: self._set(node_id, key, spin.value()))
+        return spin
+
+    def _field_choice(self, node, prop, value, kind) -> QWidget:
+        choices = (prop.get("by_type") or {}).get(node["props"].get("type")) or prop.get("choices") or ()
+        return self._data_combo(node["id"], prop["id"], [(_choice_text(c), c) for c in choices], value)
+
+    def _field_slot(self, node, prop, value, kind) -> QWidget:
+        items = [(slot_label(s["id"]), s["id"]) for s in slots.list_slots()]
+        return self._data_combo(node["id"], prop["id"], items, int(value or 1))
+
+    def _field_widget(self, node, prop, value, kind) -> QWidget:
+        from app.modules.widgets import store
+
+        items = [(w["name"] or w["id"], w["id"]) for w in store.list_widgets()]
+        return self._data_combo(node["id"], prop["id"], items, value or "", lambda data: data or "")
+
+    def _field_voice(self, node, prop, value, kind) -> QWidget:
+        from app.modules.tts import engines
+
+        items = [(i18n.t("tts.voice_default"), "")] + [(f"{v['name']} · {v['engine']}", v["id"]) for v in engines.voices()]
+        return self._data_combo(node["id"], prop["id"], items, value or "")
+
+    def _field_key(self, node, prop, value, kind) -> QWidget:
+        node_id, key = node["id"], prop["id"]
+        capture = KeyCapture()
+        capture.set_key(str(value or ""))
+        capture.captured.connect(lambda name: self._set(node_id, key, name))
+        return capture
+
+    def _field_keys(self, node, prop, value, kind) -> QWidget:
+        node_id, key = node["id"], prop["id"]
+        picked = KeyList(keys.split_keys(value))
+        picked.changed.connect(lambda text: self._set(node_id, key, text))
+        return picked
+
+    def _field_picker(self, node, prop, value, kind) -> QWidget:
+        node_id, key = node["id"], prop["id"]
+        combo = Combo()
+        combo.setEditable(kind in EDITABLE)
+        combo.set_items(self._choices(node, kind), value)
+        if kind in EDITABLE and not combo.count():
+            combo.lineEdit().setPlaceholderText(i18n.t("events.pick_empty"))
+        if kind in EDITABLE and value and combo.findData(value) < 0:
+            combo.setEditText(str(value))
+        combo.currentIndexChanged.connect(lambda _: self._set(node_id, key, combo.currentData() or combo.currentText()))
+        if combo.isEditable():
+            combo.lineEdit().editingFinished.connect(lambda: self._set(
+                node_id, key, combo.currentData() if combo.currentText() == combo.itemText(combo.currentIndex())
+                else combo.currentText()))
+        return combo
+
+    def _field_list(self, node, prop, value, kind) -> QWidget:
+        node_id, key = node["id"], prop["id"]
+        edit = CommitEdit(chr(10).join(nodes.nodes_data.as_text(i) for i in nodes.nodes_data.to_list(value)))
+        edit.setFixedHeight(64)
+        edit.committed.connect(lambda: self._set(node_id, key, nodes.nodes_data.to_list(edit.toPlainText())))
+        return edit
+
+    def _field_text(self, node, prop, value, kind) -> QWidget:
+        node_id, key = node["id"], prop["id"]
         if key in ("template", "lines", "cases") or (key == "text" and node["type"].startswith("action.")):
             edit = CommitEdit(str(value or ""))
             edit.setFixedHeight(64)
@@ -1598,6 +1606,23 @@ class Inspector(QWidget):
         line.editingFinished.connect(lambda: self._set(node_id, key, line.text()))
         return line
 
+    _FIELD_BUILDERS = {
+        "bool": _field_bool, "number": _field_number, "choice": _field_choice, "slot": _field_slot,
+        "widget": _field_widget, "voice": _field_voice, "key": _field_key, "keys": _field_keys, "list": _field_list,
+        "param": _field_picker, "image_profile": _field_picker, "sound_profile": _field_picker,
+        "reward": _field_picker, "event_name": _field_picker, "variable": _field_picker, "sequence": _field_picker,
+        "widget_field": _field_picker, "widget_marker": _field_picker, "function": _field_picker,
+    }
+
+    def _field(self, node: Dict[str, Any], prop: Dict[str, Any]) -> QWidget:
+        kind = prop["type"]
+        if kind == "typed":
+            kind = nodes.variable_kind(node["props"])
+        elif kind == "profile":
+            kind = "sound_profile" if node["props"].get("kind") == "sound" else "image_profile"
+        builder = self._FIELD_BUILDERS.get(kind, Inspector._field_text)
+        return builder(self, node, prop, node["props"].get(prop["id"]), kind)
+
     def _insert_menu(self, node: Dict[str, Any], edit: "CommitEdit") -> QWidget:
         combo = Combo()
         combo.setFocusPolicy(Qt.NoFocus)
@@ -1613,42 +1638,65 @@ class Inspector(QWidget):
         combo.currentIndexChanged.connect(insert)
         return combo
 
-    def _choices(self, node: Dict[str, Any], kind: str) -> List[Tuple[str, Any]]:
-        if kind == "image_profile":
-            return [(p.get("name") or str(p["id"]), str(p["id"])) for p in sm.list_profiles()]
-        if kind == "sound_profile":
-            return [(p.get("name") or str(p["id"]), str(p["id"])) for p in sm.list_sound_profiles()]
-        if kind == "reward":
-            return [(title, title) for title in account.reward_titles() if title]
-        if kind in ("event_name", "variable"):
-            wanted = {"trigger.custom": "action.publish", "action.publish": "trigger.custom",
-                      "flow.wait_event": "action.publish", "data.variable": "data.variable"}[node["type"]]
-            names = sorted({str(n["props"].get("name") or "") for n in self.model.doc["nodes"]
-                            if n["type"] == wanted and n["id"] != node["id"]} - {""})
-            return [(name, name) for name in names]
-        if kind == "widget_field":
-            from app.modules.widgets import store
+    @staticmethod
+    def _profile_options(profiles) -> List[Tuple[str, Any]]:
+        return [(p.get("name") or str(p["id"]), str(p["id"])) for p in profiles]
 
-            found = store.load(str(node["props"].get("widget") or "")) or {}
-            return [(name, name) for name in sorted(found.get("fields") or {})]
-        if kind == "function":
-            return [(name, name) for name in sorted(set(nodes.nodes_flow.function_names(self.model.doc)) - {""})]
-        if kind == "widget_marker":
-            from app.modules.widgets import store
+    def _choices_image_profile(self, node, kind) -> List[Tuple[str, Any]]:
+        return self._profile_options(sm.list_profiles())
 
-            found = store.load(str(node["props"].get("widget") or "")) or {"clip": {"markers": []}}
-            return [(name, name) for name in sorted({m["name"] for m in found["clip"]["markers"]})]
-        if kind == "sequence":
-            from app.modules.studio_bridge import sequence_names
+    def _choices_sound_profile(self, node, kind) -> List[Tuple[str, Any]]:
+        return self._profile_options(sm.list_sound_profiles())
 
-            slot = int(node["props"].get("slot") or 1)
-            profile = lm.get_active_image_profile() if slot == 1 else slots.image_profile(slot)
-            return [(name, name) for name in sequence_names(profile)]
+    def _choices_reward(self, node, kind) -> List[Tuple[str, Any]]:
+        return [(title, title) for title in account.reward_titles() if title]
+
+    def _choices_names(self, node, kind) -> List[Tuple[str, Any]]:
+        wanted = {"trigger.custom": "action.publish", "action.publish": "trigger.custom",
+                  "flow.wait_event": "action.publish", "data.variable": "data.variable"}[node["type"]]
+        names = sorted({str(n["props"].get("name") or "") for n in self.model.doc["nodes"]
+                        if n["type"] == wanted and n["id"] != node["id"]} - {""})
+        return [(name, name) for name in names]
+
+    def _choices_widget_field(self, node, kind) -> List[Tuple[str, Any]]:
+        from app.modules.widgets import store
+
+        found = store.load(str(node["props"].get("widget") or "")) or {}
+        return [(name, name) for name in sorted(found.get("fields") or {})]
+
+    def _choices_function(self, node, kind) -> List[Tuple[str, Any]]:
+        return [(name, name) for name in sorted(set(nodes.nodes_flow.function_names(self.model.doc)) - {""})]
+
+    def _choices_widget_marker(self, node, kind) -> List[Tuple[str, Any]]:
+        from app.modules.widgets import store
+
+        found = store.load(str(node["props"].get("widget") or "")) or {"clip": {"markers": []}}
+        return [(name, name) for name in sorted({m["name"] for m in found["clip"]["markers"]})]
+
+    @staticmethod
+    def _slot_profile(node):
         slot = int(node["props"].get("slot") or 1)
-        profile = lm.get_active_image_profile() if slot == 1 else slots.image_profile(slot)
+        return lm.get_active_image_profile() if slot == 1 else slots.image_profile(slot)
+
+    def _choices_sequence(self, node, kind) -> List[Tuple[str, Any]]:
+        from app.modules.studio_bridge import sequence_names
+
+        return [(name, name) for name in sequence_names(self._slot_profile(node))]
+
+    def _choices_param(self, node, kind) -> List[Tuple[str, Any]]:
+        profile = self._slot_profile(node)
         from app.modules.studio_bridge import bound_params
 
         return [(p.get("name") or p["id"], p["id"]) for p in bound_params(profile)]
+
+    _CHOICE_SOURCES = {
+        "image_profile": _choices_image_profile, "sound_profile": _choices_sound_profile, "reward": _choices_reward,
+        "event_name": _choices_names, "variable": _choices_names, "widget_field": _choices_widget_field,
+        "function": _choices_function, "widget_marker": _choices_widget_marker, "sequence": _choices_sequence,
+    }
+
+    def _choices(self, node: Dict[str, Any], kind: str) -> List[Tuple[str, Any]]:
+        return self._CHOICE_SOURCES.get(kind, Inspector._choices_param)(self, node, kind)
 
     def _test(self) -> None:
         if self._node_id:
