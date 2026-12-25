@@ -36,11 +36,6 @@ if features.STUDIO:
 
     TRANSLATIONS["ru"].update(studio.RU)
     TRANSLATIONS["en"].update(studio.EN)
-for _obsolete in [k for k in TRANSLATIONS["ru"] if k.startswith(("animation.", "expressions.")) and k not in (
-    "expressions.copy_command", "expressions.command_hint", "expressions.hotkey_placeholder", "expressions.command_copied",
-)]:
-    TRANSLATIONS["ru"].pop(_obsolete, None)
-    TRANSLATIONS["en"].pop(_obsolete, None)
 
 
 def _load_locales() -> None:
