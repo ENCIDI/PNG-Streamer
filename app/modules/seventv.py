@@ -11,7 +11,7 @@ import time
 import urllib.request
 from typing import Any, Callable, Dict, List, Optional
 
-from app.modules import logging_manager as logm
+from app.modules import logging_manager as logm, net
 
 _LOGGER = logm.get_logger(__name__)
 
@@ -22,16 +22,10 @@ _ZERO_WIDTH_SET_FLAG = 1
 _ZERO_WIDTH_EMOTE_FLAG = 1 << 8
 
 
-def _ssl_context():
-    from app.modules import update_manager as um
-
-    return um._ssl_context()
-
-
 def _fetch(url: str) -> Optional[Dict[str, Any]]:
     request = urllib.request.Request(url, headers={"User-Agent": "PNGStreamer"})
     try:
-        with urllib.request.urlopen(request, context=_ssl_context(), timeout=15) as response:
+        with net.open_url(request, timeout=15) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
         if error.code != 404:

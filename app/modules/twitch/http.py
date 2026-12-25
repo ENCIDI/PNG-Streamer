@@ -1,25 +1,14 @@
 """Small JSON-over-HTTPS helper for the Twitch endpoints."""
 import json
-import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Dict, Optional, Tuple
 
+from app.modules import net
 from app.version import __version__
 
 TIMEOUT = 15
-
-
-def _context() -> Optional[ssl.SSLContext]:
-    try:
-        import certifi
-
-        context = ssl.create_default_context()
-        context.load_verify_locations(cafile=certifi.where())
-        return context
-    except Exception:
-        return None
 
 
 def request(method: str, url: str, form: Optional[Dict[str, Any]] = None, body: Optional[Dict[str, Any]] = None,
@@ -34,9 +23,8 @@ def request(method: str, url: str, form: Optional[Dict[str, Any]] = None, body: 
         data = json.dumps(body).encode("utf-8")
         all_headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=all_headers, method=method)
-    context = _context() if url.startswith("https:") else None
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT, context=context) as response:
+        with urllib.request.urlopen(req, timeout=TIMEOUT, context=net.ssl_context() if url.startswith("https:") else None) as response:
             return response.status, _json(response.read())
     except urllib.error.HTTPError as error:
         return error.code, _json(error.read())

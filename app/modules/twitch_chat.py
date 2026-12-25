@@ -6,12 +6,11 @@ overlay never keeps showing them."""
 import collections
 import random
 import socket
-import ssl
 import threading
 import time
 from typing import Any, Callable, Deque, Dict, List, Optional
 
-from app.modules import logging_manager as logm
+from app.modules import logging_manager as logm, net
 from app.modules.events.bus import bus
 from app.modules.events.twitch_irc import events_from
 from app.modules.chat_style import has_link
@@ -225,13 +224,7 @@ class TwitchChat:
             delay = min(delay * 2, 60.0)
 
     def _session(self) -> None:
-        context = ssl.create_default_context()
-        try:
-            import certifi
-
-            context.load_verify_locations(cafile=certifi.where())
-        except Exception:
-            pass
+        context = net.ssl_context()
         raw = socket.create_connection((HOST, PORT), timeout=15)
         sock = context.wrap_socket(raw, server_hostname=HOST)
         self._socket = sock

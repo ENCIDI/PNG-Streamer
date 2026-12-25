@@ -8,7 +8,6 @@ import json
 import os
 import re
 import shutil
-import ssl
 import tarfile
 import tempfile
 import threading
@@ -19,7 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from app import paths
-from app.modules import logging_manager as logm
+from app.modules import logging_manager as logm, net
 from app.modules.tts import neural
 from app.version import __version__
 
@@ -91,7 +90,7 @@ def _get(url: str, timeout: int = 30) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": f"PNGStreamer/{__version__}",
                                                    "Accept": "application/vnd.github+json, text/plain, */*"})
     try:
-        with urllib.request.urlopen(request, timeout=timeout, context=_context()) as response:
+        with net.open_url(request, timeout=timeout) as response:
             return response.read(MAX_LISTING)
     except urllib.error.HTTPError as error:
         raise VoiceError("missing" if error.code == 404 else "network", str(error.code))
@@ -223,17 +222,6 @@ def is_installed(voice_id: str) -> bool:
     return voice_id in installed()
 
 
-def _context() -> Optional[ssl.SSLContext]:
-    try:
-        import certifi
-
-        context = ssl.create_default_context()
-        context.load_verify_locations(cafile=certifi.where())
-        return context
-    except Exception:
-        return None
-
-
 def _download(url: str, target: Path, size: int, progress: Optional[Callable[[int, int], None]],
               cancel: Optional[Callable[[], bool]]) -> None:
     done = target.stat().st_size if target.exists() else 0
@@ -244,8 +232,7 @@ def _download(url: str, target: Path, size: int, progress: Optional[Callable[[in
     if done:
         headers["Range"] = f"bytes={done}-"
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30,
-                                    context=_context()) as response:
+        with net.open_url(urllib.request.Request(url, headers=headers), timeout=30) as response:
             if done and response.status != 206:
                 done = 0
             with open(target, "ab" if done else "wb") as out:

@@ -20,10 +20,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-import certifi
-
 from app import paths
-from app.modules import logging_manager as logm, storage_manager as sm
+from app.modules import logging_manager as logm, net, storage_manager as sm
 from app.version import __version__
 
 _LOGGER = logm.get_logger(__name__)
@@ -119,9 +117,7 @@ def parse_sums(text: str) -> Dict[str, str]:
 
 
 def _ssl_context() -> ssl.SSLContext:
-    context = ssl.create_default_context()
-    context.load_verify_locations(cafile=certifi.where())
-    return context
+    return net.ssl_context(strict=True)
 
 
 def _open(url: str):
