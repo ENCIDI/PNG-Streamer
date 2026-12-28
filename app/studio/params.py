@@ -1,7 +1,7 @@
 """Runtime parameter values: sources (microphone, blink timer, input), curves,
 smoothing and triggers."""
 import random
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 TRIGGER_TIMEOUT_MS = 1000
 
@@ -131,39 +131,71 @@ class ParamState:
 
     def update(self, inputs: Inputs, now: float, dt: float) -> None:
         volume = min(max(inputs.volume / 100.0, 0.0), 1.0)
+        frame = (inputs, volume, now, dt)
         for pid, definition in self.defs.items():
-            source = definition["source"]
-            kind = definition["type"]
-            if source == "mic.volume" and kind == "number":
-                self._smooth(pid, definition, curve_value(definition["curve"], volume), dt)
-            elif source == "mic.speaking":
-                self.values[pid] = volume >= float(definition.get("threshold", 0.1))
-            elif source in ("mic.start", "mic.end"):
-                speaking = volume >= float(definition.get("threshold", 0.1))
-                was_speaking = self._speaking.get(pid, False)
-                self._speaking[pid] = speaking
-                if kind == "trigger" and speaking != was_speaking and (source == "mic.start") == speaking:
-                    self.triggers[pid] = now
-            elif source == "blink" and kind == "trigger":
-                self._blink(pid, definition, now)
-            elif source == "time" and kind == "number":
-                self.values[pid] = now / 1000.0
-            elif source == "keyboard":
-                if kind == "trigger":
-                    if inputs.key_presses:
-                        self.triggers[pid] = now
-                else:
-                    self.values[pid] = bool(inputs.keyboard) if kind == "bool" else (1.0 if inputs.keyboard else 0.0)
-            elif source == "keyboard.press" and inputs.key_presses and kind == "trigger":
-                self.triggers[pid] = now
-            elif source in ("mouse.x", "mouse.y") and kind == "number":
-                raw = inputs.mouse_x if source == "mouse.x" else inputs.mouse_y
-                low, high = float(definition["min"]), float(definition["max"])
-                self._smooth(pid, definition, low + (raw + 1) / 2 * (high - low), dt)
-            if kind == "bool" and pid in self._held:
+            handler = self._SOURCES.get(definition["source"])
+            if handler is not None:
+                handler(self, pid, definition, frame)
+            if definition["type"] == "bool" and pid in self._held:
                 self.values[pid] = self._held[pid] or bool(self._manual.get(pid, False))
         for pid in [p for p, fired in self.triggers.items() if now - fired > TRIGGER_TIMEOUT_MS]:
             self.triggers.pop(pid, None)
+
+    def _from_volume(self, pid: str, definition: Dict[str, Any], frame: Tuple[Inputs, float, float, float]) -> None:
+        if definition["type"] == "number":
+            self._smooth(pid, definition, curve_value(definition["curve"], frame[1]), frame[3])
+
+    def _from_speaking(self, pid: str, definition: Dict[str, Any], frame: Tuple[Inputs, float, float, float]) -> None:
+        self.values[pid] = frame[1] >= float(definition.get("threshold", 0.1))
+
+    def _from_speech_edge(self, pid: str, definition: Dict[str, Any], frame: Tuple[Inputs, float, float, float]) -> None:
+        speaking = frame[1] >= float(definition.get("threshold", 0.1))
+        was_speaking = self._speaking.get(pid, False)
+        self._speaking[pid] = speaking
+        starting = definition["source"] == "mic.start"
+        if definition["type"] == "trigger" and speaking != was_speaking and starting == speaking:
+            self.triggers[pid] = frame[2]
+
+    def _from_blink(self, pid: str, definition: Dict[str, Any], frame: Tuple[Inputs, float, float, float]) -> None:
+        if definition["type"] == "trigger":
+            self._blink(pid, definition, frame[2])
+
+    def _from_time(self, pid: str, definition: Dict[str, Any], frame: Tuple[Inputs, float, float, float]) -> None:
+        if definition["type"] == "number":
+            self.values[pid] = frame[2] / 1000.0
+
+    def _from_keyboard(self, pid: str, definition: Dict[str, Any], frame: Tuple[Inputs, float, float, float]) -> None:
+        inputs, kind = frame[0], definition["type"]
+        if kind == "trigger":
+            if inputs.key_presses:
+                self.triggers[pid] = frame[2]
+        else:
+            self.values[pid] = bool(inputs.keyboard) if kind == "bool" else (1.0 if inputs.keyboard else 0.0)
+
+    def _from_key_press(self, pid: str, definition: Dict[str, Any], frame: Tuple[Inputs, float, float, float]) -> None:
+        if frame[0].key_presses and definition["type"] == "trigger":
+            self.triggers[pid] = frame[2]
+
+    def _from_mouse(self, pid: str, definition: Dict[str, Any], frame: Tuple[Inputs, float, float, float]) -> None:
+        if definition["type"] != "number":
+            return
+        inputs = frame[0]
+        raw = inputs.mouse_x if definition["source"] == "mouse.x" else inputs.mouse_y
+        low, high = float(definition["min"]), float(definition["max"])
+        self._smooth(pid, definition, low + (raw + 1) / 2 * (high - low), frame[3])
+
+    _SOURCES = {
+        "mic.volume": _from_volume,
+        "mic.speaking": _from_speaking,
+        "mic.start": _from_speech_edge,
+        "mic.end": _from_speech_edge,
+        "blink": _from_blink,
+        "time": _from_time,
+        "keyboard": _from_keyboard,
+        "keyboard.press": _from_key_press,
+        "mouse.x": _from_mouse,
+        "mouse.y": _from_mouse,
+    }
 
     def _smooth(self, pid: str, definition: Dict[str, Any], target: float, dt: float) -> None:
         current = float(self.values.get(pid, target))
