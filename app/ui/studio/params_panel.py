@@ -131,6 +131,22 @@ class ParamsPanel(QWidget):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(8)
         self.setStatusTip(i18n.t("studio.inputs_hint"))
+        layout.addLayout(self._build_head())
+        content = self._build_scroll(layout)
+        self.rows: Dict[str, _ParamRow] = {}
+        content.addWidget(self._build_simulation(controller))
+        content.addStretch()
+
+        self.document.changed.connect(lambda paths: self.rebuild() if any(p and p[0] == "params" for p in paths) else None)
+        controller.simulation_changed.connect(self._sync_sim)
+        controller.mode_changed.connect(self._sync_sim)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._update_values)
+        self._timer.start(66)
+        self.rebuild()
+        self._sync_sim()
+
+    def _build_head(self) -> QHBoxLayout:
         head = QHBoxLayout()
         add = QPushButton(" " + i18n.t("studio.add_param"))
         add.setIcon(icons.icon("plus", theme.TEXT))
@@ -139,7 +155,9 @@ class ParamsPanel(QWidget):
         add.setMenu(menu)
         head.addWidget(add)
         head.addStretch()
-        layout.addLayout(head)
+        return head
+
+    def _build_scroll(self, layout: QVBoxLayout) -> QVBoxLayout:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -155,8 +173,9 @@ class ParamsPanel(QWidget):
         content.addWidget(rows)
         scroll.setWidget(holder)
         layout.addWidget(scroll, 1)
-        self.rows: Dict[str, _ParamRow] = {}
+        return content
 
+    def _build_simulation(self, controller: StudioController) -> QFrame:
         sim = QFrame()
         self.sim = sim
         sim.setObjectName("subcard")
@@ -165,6 +184,17 @@ class ParamsPanel(QWidget):
         sim_layout.setSpacing(6)
         sim_layout.addWidget(eyebrow(i18n.t("studio.simulation")))
         sim_layout.addWidget(muted(i18n.t("sim.controls"), "muted", wrap=True))
+        self._build_profile_picker(sim_layout, controller)
+        sim_layout.addLayout(self._build_mic_row(controller))
+        sim_layout.addLayout(self._build_volume_row(controller))
+        sim_layout.addWidget(muted(i18n.t("sim.mouse"), "faint", wrap=True))
+        sim_layout.addWidget(self._build_typing_button(controller))
+        sim_layout.addLayout(self._build_record_row())
+        self.sim_hint = muted("", "faint", wrap=True)
+        sim_layout.addWidget(self.sim_hint)
+        return sim
+
+    def _build_profile_picker(self, sim_layout: QVBoxLayout, controller: StudioController) -> None:
         self.profile_combo = Combo()
         self.profile_combo.setSizeAdjustPolicy(Combo.AdjustToMinimumContentsLengthWithIcon)
         self.profile_combo.setMinimumContentsLength(8)
@@ -174,13 +204,17 @@ class ParamsPanel(QWidget):
         self.profile_hint = muted("", "faint", wrap=True)
         sim_layout.addWidget(self.profile_hint)
         self._syncing = False
+
+    def _build_mic_row(self, controller: StudioController) -> QHBoxLayout:
         mic_row = QHBoxLayout()
         mic_row.addWidget(QLabel(i18n.t("studio.live_mic")), 1)
         self.mic_switch = Switch()
         self.mic_switch.setChecked(controller.live_mic)
         self.mic_switch.toggled.connect(controller.set_live_mic)
         mic_row.addWidget(self.mic_switch)
-        sim_layout.addLayout(mic_row)
+        return mic_row
+
+    def _build_volume_row(self, controller: StudioController) -> QHBoxLayout:
         volume_row = QHBoxLayout()
         self.volume_label = muted(i18n.t("sim.mic_level"))
         volume_row.addWidget(self.volume_label)
@@ -192,35 +226,25 @@ class ParamsPanel(QWidget):
         self.volume_value = muted("0%")
         self.volume_value.setFixedWidth(36)
         volume_row.addWidget(self.volume_value)
-        sim_layout.addLayout(volume_row)
-        sim_layout.addWidget(muted(i18n.t("sim.mouse"), "faint", wrap=True))
+        return volume_row
+
+    def _build_typing_button(self, controller: StudioController) -> QPushButton:
         typing = QPushButton(" " + i18n.t("sim.typing"))
         typing.setIcon(icons.icon("key", theme.TEXT))
         typing.setToolTip(i18n.t("sim.typing_tip"))
         typing.pressed.connect(lambda: (setattr(controller, "sim_typing", True),
                                         setattr(controller, "sim_presses", controller.sim_presses + 1)))
         typing.released.connect(lambda: setattr(controller, "sim_typing", False))
-        sim_layout.addWidget(typing)
+        return typing
+
+    def _build_record_row(self) -> QHBoxLayout:
         record_row = QHBoxLayout()
         self.record = QPushButton()
         self.record.setIcon(icons.icon("record", theme.DANGER))
         self.record.clicked.connect(self._toggle_record)
         record_row.addWidget(self.record)
         record_row.addStretch()
-        sim_layout.addLayout(record_row)
-        self.sim_hint = muted("", "faint", wrap=True)
-        sim_layout.addWidget(self.sim_hint)
-        content.addWidget(sim)
-        content.addStretch()
-
-        self.document.changed.connect(lambda paths: self.rebuild() if any(p and p[0] == "params" for p in paths) else None)
-        controller.simulation_changed.connect(self._sync_sim)
-        controller.mode_changed.connect(self._sync_sim)
-        self._timer = QTimer(self)
-        self._timer.timeout.connect(self._update_values)
-        self._timer.start(66)
-        self.rebuild()
-        self._sync_sim()
+        return record_row
 
     def fill_add_menu(self, menu: QMenu) -> None:
         for kind in ("trigger", "bool", "number"):
