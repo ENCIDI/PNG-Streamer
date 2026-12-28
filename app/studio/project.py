@@ -147,61 +147,99 @@ def normalize(doc: Dict[str, Any]) -> Dict[str, Any]:
     canvas["w"] = max(16, int(finite(canvas.get("w"), 1000)))
     canvas["h"] = max(16, int(finite(canvas.get("h"), 1000)))
     doc["assets"] = [a for a in _items(doc, "assets") if a.get("file")]
+    doc["nodes"] = _normalize_nodes(doc)
+    doc["params"] = _normalize_params(doc)
+    doc["clips"] = _normalize_clips(doc)
+    doc["machines"] = _normalize_machines(doc)
+    doc["sequences"] = _normalize_sequences(doc)
+    doc["modifiers"] = _normalize_modifiers(doc)
+    return doc
 
+
+def _normalize_node(node: Dict[str, Any], ids: set) -> None:
+    if node["parent"] not in ids or node["parent"] == node["id"]:
+        node["parent"] = None
+    if node.get("mesh") is not None:
+        from app.studio import mesh as meshes
+
+        node["mesh"] = meshes.normalize(node["mesh"])
+    if node["blend"] not in BLEND_MODES:
+        node["blend"] = "normal"
+
+
+def _normalize_nodes(doc: Dict[str, Any]) -> List[Dict[str, Any]]:
     nodes = [merge_defaults(NODE_DEFAULTS, n) for n in _items(doc, "nodes")]
     ids = {n["id"] for n in nodes}
     for node in nodes:
-        if node["parent"] not in ids or node["parent"] == node["id"]:
-            node["parent"] = None
-        if node.get("mesh") is not None:
-            from app.studio import mesh as meshes
+        _normalize_node(node, ids)
+    return _break_cycles(nodes)
 
-            node["mesh"] = meshes.normalize(node["mesh"])
-        if node["blend"] not in BLEND_MODES:
-            node["blend"] = "normal"
-    doc["nodes"] = _break_cycles(nodes)
 
-    doc["params"] = [merge_defaults(PARAM_DEFAULTS, p) for p in _items(doc, "params")]
-    for param in doc["params"]:
+def _normalize_params(doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    params = [merge_defaults(PARAM_DEFAULTS, p) for p in _items(doc, "params")]
+    for param in params:
         if param["type"] not in PARAM_TYPES:
             param["type"] = "number"
         if param["source"] not in PARAM_SOURCES:
             param["source"] = "none"
-    doc["clips"] = [merge_defaults(CLIP_DEFAULTS, c) for c in _items(doc, "clips")]
-    for clip in doc["clips"]:
-        clip["duration"] = max(1, int(finite(clip["duration"], 1000)))
-        if clip["loop"] not in LOOP_MODES:
-            clip["loop"] = "loop"
-        clip["tracks"] = [t for t in clip["tracks"] if isinstance(t, dict) and t.get("node") and t.get("prop")]
-        for track in clip["tracks"]:
-            keys = [k for k in track.get("keys", []) if isinstance(k, dict) and "t" in k]
-            track["keys"] = sorted(keys, key=lambda k: finite(k.get("t")))
-    doc["machines"] = [merge_defaults(MACHINE_DEFAULTS, m) for m in _items(doc, "machines")]
-    for machine in doc["machines"]:
-        machine["states"] = [merge_defaults(STATE_DEFAULTS, s) for s in _items(machine, "states")]
-        state_ids = {s["id"] for s in machine["states"]}
-        machine["transitions"] = [
-            t
-            for t in (merge_defaults(TRANSITION_DEFAULTS, t) for t in _items(machine, "transitions"))
-            if t["to"] in state_ids and (t["from"] == "*" or t["from"] in state_ids)
-        ]
-        if machine["entry"] not in state_ids:
-            machine["entry"] = machine["states"][0]["id"] if machine["states"] else None
-        if machine["mode"] not in ("override", "additive"):
-            machine["mode"] = "override"
-    doc["sequences"] = [merge_defaults(SEQUENCE_DEFAULTS, s) for s in _items(doc, "sequences")]
-    for sequence in doc["sequences"]:
+    return params
+
+
+def _normalize_clip(clip: Dict[str, Any]) -> None:
+    clip["duration"] = max(1, int(finite(clip["duration"], 1000)))
+    if clip["loop"] not in LOOP_MODES:
+        clip["loop"] = "loop"
+    clip["tracks"] = [t for t in clip["tracks"] if isinstance(t, dict) and t.get("node") and t.get("prop")]
+    for track in clip["tracks"]:
+        keys = [k for k in track.get("keys", []) if isinstance(k, dict) and "t" in k]
+        track["keys"] = sorted(keys, key=lambda k: finite(k.get("t")))
+
+
+def _normalize_clips(doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    clips = [merge_defaults(CLIP_DEFAULTS, c) for c in _items(doc, "clips")]
+    for clip in clips:
+        _normalize_clip(clip)
+    return clips
+
+
+def _normalize_machine(machine: Dict[str, Any]) -> None:
+    machine["states"] = [merge_defaults(STATE_DEFAULTS, s) for s in _items(machine, "states")]
+    state_ids = {s["id"] for s in machine["states"]}
+    machine["transitions"] = [
+        t
+        for t in (merge_defaults(TRANSITION_DEFAULTS, t) for t in _items(machine, "transitions"))
+        if t["to"] in state_ids and (t["from"] == "*" or t["from"] in state_ids)
+    ]
+    if machine["entry"] not in state_ids:
+        machine["entry"] = machine["states"][0]["id"] if machine["states"] else None
+    if machine["mode"] not in ("override", "additive"):
+        machine["mode"] = "override"
+
+
+def _normalize_machines(doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    machines = [merge_defaults(MACHINE_DEFAULTS, m) for m in _items(doc, "machines")]
+    for machine in machines:
+        _normalize_machine(machine)
+    return machines
+
+
+def _normalize_sequences(doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    sequences = [merge_defaults(SEQUENCE_DEFAULTS, s) for s in _items(doc, "sequences")]
+    for sequence in sequences:
         sequence["tracks"] = [
             {"items": [merge_defaults(SEQUENCE_ITEM_DEFAULTS, i) for i in t.get("items", []) if isinstance(i, dict)]}
             for t in sequence["tracks"]
             if isinstance(t, dict)
         ]
-    doc["modifiers"] = [
+    return sequences
+
+
+def _normalize_modifiers(doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [
         merge_defaults({"enabled": True, "node": None, "type": m.get("type"), **MODIFIER_DEFAULTS[m["type"]]}, m)
         for m in _items(doc, "modifiers")
         if m.get("type") in MODIFIER_TYPES
     ]
-    return doc
 
 
 def _break_cycles(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
