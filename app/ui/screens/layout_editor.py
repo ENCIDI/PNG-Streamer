@@ -409,15 +409,28 @@ class GridCanvas(QWidget):
         p.save()
         if info["missing"]:
             p.setOpacity(p.opacity() * 0.45)
-        title_font = theme.font(9.5, QFont.DemiBold)
-        small = theme.font(8)
         if kind == "label":
-            p.setPen(theme.color(theme.MUTED))
-            p.setFont(theme.font(8, QFont.DemiBold))
-            align = (Qt.AlignHCenter if item.get("align") == "center" else Qt.AlignLeft) | Qt.AlignBottom
-            p.drawText(r.adjusted(6, 4, -6, -6), align, info["title"].upper())
+            self._paint_label(p, item, info, r)
             p.restore()
             return
+        self._paint_card(p, kind, r, color)
+        inner = r.adjusted(12, 10, -12, -10)
+        p.setPen(theme.color(theme.TEXT))
+        p.setFont(theme.font(9.5, QFont.DemiBold))
+        painter = self._ITEM_PAINTERS.get(kind)
+        if painter is not None:
+            painter(self, p, item, info, r, inner, color)
+        if info["missing"]:
+            self._paint_missing(p, kind, r)
+        p.restore()
+
+    def _paint_label(self, p: QPainter, item: Dict[str, Any], info: Dict[str, Any], r: QRectF) -> None:
+        p.setPen(theme.color(theme.MUTED))
+        p.setFont(theme.font(8, QFont.DemiBold))
+        align = (Qt.AlignHCenter if item.get("align") == "center" else Qt.AlignLeft) | Qt.AlignBottom
+        p.drawText(r.adjusted(6, 4, -6, -6), align, info["title"].upper())
+
+    def _paint_card(self, p: QPainter, kind: str, r: QRectF, color: str) -> None:
         p.setPen(QPen(theme.color(theme.BORDER), 1))
         p.setBrush(theme.color("#181A21" if kind == "button" else theme.SURFACE))
         p.drawRoundedRect(r, 14, 14)
@@ -427,105 +440,122 @@ class GridCanvas(QWidget):
             p.setClipPath(path)
             p.fillRect(QRectF(r.left(), r.top(), 4, r.height()), theme.color(color))
             p.setClipping(False)
-        inner = r.adjusted(12, 10, -12, -10)
-        p.setPen(theme.color(theme.TEXT))
-        p.setFont(title_font)
-        if kind == "button":
-            p.drawText(inner, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, info["title"])
-            p.setPen(theme.color(theme.FAINT))
-            p.setFont(small)
-            p.drawText(inner, Qt.AlignLeft | Qt.AlignBottom, info["sub"])
-        elif kind == "slider":
-            vertical = item["h"] > item["w"]
-            p.drawText(inner, Qt.AlignLeft | Qt.AlignTop, info["title"])
-            accent = theme.color(color or theme.ACCENT)
-            if vertical:
-                cx = inner.center().x()
-                top, bottom = inner.top() + 26, inner.bottom() - 4
-                p.setPen(QPen(theme.color(theme.SURFACE_3), 5, Qt.SolidLine, Qt.RoundCap))
-                p.drawLine(QPointF(cx, top), QPointF(cx, bottom))
-                mid = (top + bottom) / 2
-                p.setPen(QPen(accent, 5, Qt.SolidLine, Qt.RoundCap))
-                p.drawLine(QPointF(cx, mid), QPointF(cx, bottom))
-                p.setPen(Qt.NoPen)
-                p.setBrush(accent)
-                p.drawEllipse(QPointF(cx, mid), 7, 7)
-            else:
-                y = inner.bottom() - 8
-                p.setPen(QPen(theme.color(theme.SURFACE_3), 5, Qt.SolidLine, Qt.RoundCap))
-                p.drawLine(QPointF(inner.left(), y), QPointF(inner.right(), y))
-                mid = inner.left() + inner.width() * 0.45
-                p.setPen(QPen(accent, 5, Qt.SolidLine, Qt.RoundCap))
-                p.drawLine(QPointF(inner.left(), y), QPointF(mid, y))
-                p.setPen(Qt.NoPen)
-                p.setBrush(accent)
-                p.drawEllipse(QPointF(mid, y), 7, 7)
-        elif kind in ("profiles", "sounds"):
-            p.setPen(theme.color(theme.MUTED))
-            p.setFont(small)
-            p.drawText(inner, Qt.AlignLeft | Qt.AlignTop, info["title"])
-            names = list((self.model.catalog["profiles"] if kind == "profiles" else self.model.catalog["sound_profiles"]).values())
-            x, y = inner.left(), inner.top() + 20
-            p.setFont(theme.font(8.5))
-            metrics = QFontMetricsF(p.font())
-            for index, name in enumerate(names):
-                w = metrics.horizontalAdvance(name) + 20
-                if x + w > inner.right() and x > inner.left():
-                    x, y = inner.left(), y + 30
-                if y + 26 > r.bottom():
-                    break
-                chip = QRectF(x, y, min(w, inner.width()), 26)
-                p.setPen(QPen(theme.color(theme.ACCENT if index == 0 else theme.BORDER), 1))
-                p.setBrush(theme.color(theme.SURFACE_2))
-                p.drawRoundedRect(chip, 9, 9)
-                p.setPen(theme.color(theme.ACCENT if index == 0 else theme.TEXT))
-                p.drawText(chip, Qt.AlignCenter, metrics.elidedText(name, Qt.ElideRight, chip.width() - 12))
-                x += w + 6
-        elif kind == "avatar":
-            preview = self._avatar_preview(item.get("slot", 1))
-            p.fillRect(inner.adjusted(-6, -4, 6, 4), theme.color("#14161B"))
-            if preview is not None:
-                scaled = preview.scaled(inner.size().toSize(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
-                x = inner.center().x() - scaled.width() / 2
-                y = inner.bottom() - scaled.height()
-                p.drawPixmap(QPointF(x, y), scaled)
-            p.setPen(theme.color(theme.MUTED))
-            p.setFont(small)
-            p.drawText(inner, Qt.AlignLeft | Qt.AlignTop, info["title"])
-        elif kind == "meter":
-            p.setPen(theme.color(theme.MUTED))
-            p.setFont(small)
-            p.drawText(inner, Qt.AlignLeft | Qt.AlignTop, info["title"])
-            bar = QRectF(inner.left(), inner.center().y() + 2, inner.width(), 10)
+
+    def _paint_missing(self, p: QPainter, kind: str, r: QRectF) -> None:
+        p.setOpacity(1.0)
+        p.setPen(theme.color(theme.WARNING))
+        p.setFont(theme.font(7.5))
+        text = i18n.t("grid.chat_off") if kind == "chat" else i18n.t("grid.missing")
+        p.drawText(r.adjusted(8, 6, -8, -6), Qt.AlignRight | Qt.AlignTop | Qt.TextWordWrap, text)
+
+    def _paint_caption(self, p: QPainter, info: Dict[str, Any], inner: QRectF) -> None:
+        p.setPen(theme.color(theme.MUTED))
+        p.setFont(theme.font(8))
+        p.drawText(inner, Qt.AlignLeft | Qt.AlignTop, info["title"])
+
+    def _paint_button(self, p: QPainter, item: Dict[str, Any], info: Dict[str, Any], r: QRectF, inner: QRectF,
+                      color: str) -> None:
+        p.drawText(inner, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, info["title"])
+        p.setPen(theme.color(theme.FAINT))
+        p.setFont(theme.font(8))
+        p.drawText(inner, Qt.AlignLeft | Qt.AlignBottom, info["sub"])
+
+    def _paint_slider(self, p: QPainter, item: Dict[str, Any], info: Dict[str, Any], r: QRectF, inner: QRectF,
+                      color: str) -> None:
+        p.drawText(inner, Qt.AlignLeft | Qt.AlignTop, info["title"])
+        accent = theme.color(color or theme.ACCENT)
+        if item["h"] > item["w"]:
+            self._paint_slider_vertical(p, inner, accent)
+        else:
+            self._paint_slider_horizontal(p, inner, accent)
+
+    def _paint_slider_vertical(self, p: QPainter, inner: QRectF, accent: QColor) -> None:
+        cx = inner.center().x()
+        top, bottom = inner.top() + 26, inner.bottom() - 4
+        p.setPen(QPen(theme.color(theme.SURFACE_3), 5, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(cx, top), QPointF(cx, bottom))
+        mid = (top + bottom) / 2
+        p.setPen(QPen(accent, 5, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(cx, mid), QPointF(cx, bottom))
+        p.setPen(Qt.NoPen)
+        p.setBrush(accent)
+        p.drawEllipse(QPointF(cx, mid), 7, 7)
+
+    def _paint_slider_horizontal(self, p: QPainter, inner: QRectF, accent: QColor) -> None:
+        y = inner.bottom() - 8
+        p.setPen(QPen(theme.color(theme.SURFACE_3), 5, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(inner.left(), y), QPointF(inner.right(), y))
+        mid = inner.left() + inner.width() * 0.45
+        p.setPen(QPen(accent, 5, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(inner.left(), y), QPointF(mid, y))
+        p.setPen(Qt.NoPen)
+        p.setBrush(accent)
+        p.drawEllipse(QPointF(mid, y), 7, 7)
+
+    def _paint_chips(self, p: QPainter, item: Dict[str, Any], info: Dict[str, Any], r: QRectF, inner: QRectF,
+                     color: str) -> None:
+        self._paint_caption(p, info, inner)
+        kind = item["type"]
+        names = list((self.model.catalog["profiles"] if kind == "profiles" else self.model.catalog["sound_profiles"]).values())
+        x, y = inner.left(), inner.top() + 20
+        p.setFont(theme.font(8.5))
+        metrics = QFontMetricsF(p.font())
+        for index, name in enumerate(names):
+            w = metrics.horizontalAdvance(name) + 20
+            if x + w > inner.right() and x > inner.left():
+                x, y = inner.left(), y + 30
+            if y + 26 > r.bottom():
+                break
+            chip = QRectF(x, y, min(w, inner.width()), 26)
+            p.setPen(QPen(theme.color(theme.ACCENT if index == 0 else theme.BORDER), 1))
+            p.setBrush(theme.color(theme.SURFACE_2))
+            p.drawRoundedRect(chip, 9, 9)
+            p.setPen(theme.color(theme.ACCENT if index == 0 else theme.TEXT))
+            p.drawText(chip, Qt.AlignCenter, metrics.elidedText(name, Qt.ElideRight, chip.width() - 12))
+            x += w + 6
+
+    def _paint_avatar(self, p: QPainter, item: Dict[str, Any], info: Dict[str, Any], r: QRectF, inner: QRectF,
+                      color: str) -> None:
+        preview = self._avatar_preview(item.get("slot", 1))
+        p.fillRect(inner.adjusted(-6, -4, 6, 4), theme.color("#14161B"))
+        if preview is not None:
+            scaled = preview.scaled(inner.size().toSize(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            x = inner.center().x() - scaled.width() / 2
+            y = inner.bottom() - scaled.height()
+            p.drawPixmap(QPointF(x, y), scaled)
+        self._paint_caption(p, info, inner)
+
+    def _paint_meter(self, p: QPainter, item: Dict[str, Any], info: Dict[str, Any], r: QRectF, inner: QRectF,
+                     color: str) -> None:
+        self._paint_caption(p, info, inner)
+        bar = QRectF(inner.left(), inner.center().y() + 2, inner.width(), 10)
+        p.setPen(Qt.NoPen)
+        p.setBrush(theme.color(theme.SURFACE_3))
+        p.drawRoundedRect(bar, 5, 5)
+        p.setBrush(theme.color(theme.ACCENT))
+        p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * 0.6, bar.height()), 5, 5)
+
+    def _paint_chat(self, p: QPainter, item: Dict[str, Any], info: Dict[str, Any], r: QRectF, inner: QRectF,
+                    color: str) -> None:
+        self._paint_caption(p, info, inner)
+        y = inner.top() + 22
+        widths = (0.8, 0.55, 0.9, 0.4, 0.7, 0.6)
+        colors = ("#FF7AC6", "#5AC8FA", "#C8F65A", "#B58CFF", "#FFB547", "#FF6B6B")
+        for index in range(20):
+            if y + 22 > inner.bottom():
+                break
+            line = QRectF(inner.left(), y, inner.width() * widths[index % 6], 22)
             p.setPen(Qt.NoPen)
-            p.setBrush(theme.color(theme.SURFACE_3))
-            p.drawRoundedRect(bar, 5, 5)
-            p.setBrush(theme.color(theme.ACCENT))
-            p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * 0.6, bar.height()), 5, 5)
-        elif kind == "chat":
-            p.setPen(theme.color(theme.MUTED))
-            p.setFont(small)
-            p.drawText(inner, Qt.AlignLeft | Qt.AlignTop, info["title"])
-            y = inner.top() + 22
-            widths = (0.8, 0.55, 0.9, 0.4, 0.7, 0.6)
-            colors = ("#FF7AC6", "#5AC8FA", "#C8F65A", "#B58CFF", "#FFB547", "#FF6B6B")
-            for index in range(20):
-                if y + 22 > inner.bottom():
-                    break
-                line = QRectF(inner.left(), y, inner.width() * widths[index % 6], 22)
-                p.setPen(Qt.NoPen)
-                p.setBrush(theme.color(theme.SURFACE_2))
-                p.drawRoundedRect(line, 8, 8)
-                p.setBrush(theme.color(colors[index % 6]))
-                p.drawRoundedRect(QRectF(line.left() + 8, line.top() + 8, min(40, line.width() * 0.3), 6), 3, 3)
-                y += 28
-        if info["missing"]:
-            p.setOpacity(1.0)
-            p.setPen(theme.color(theme.WARNING))
-            p.setFont(theme.font(7.5))
-            text = i18n.t("grid.chat_off") if kind == "chat" else i18n.t("grid.missing")
-            p.drawText(r.adjusted(8, 6, -8, -6), Qt.AlignRight | Qt.AlignTop | Qt.TextWordWrap, text)
-        p.restore()
+            p.setBrush(theme.color(theme.SURFACE_2))
+            p.drawRoundedRect(line, 8, 8)
+            p.setBrush(theme.color(colors[index % 6]))
+            p.drawRoundedRect(QRectF(line.left() + 8, line.top() + 8, min(40, line.width() * 0.3), 6), 3, 3)
+            y += 28
+
+    _ITEM_PAINTERS = {
+        "button": _paint_button, "slider": _paint_slider, "profiles": _paint_chips, "sounds": _paint_chips,
+        "avatar": _paint_avatar, "meter": _paint_meter, "chat": _paint_chat,
+    }
 
     def _avatar_preview(self, slot_id: int = 1):
         """A slot's avatar for the avatar widget's picture (cached briefly)."""
