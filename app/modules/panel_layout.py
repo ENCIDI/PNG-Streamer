@@ -207,64 +207,106 @@ def _widget(item: Dict[str, Any], context: Dict[str, Any], lookup: Dict[str, Dic
             t: Callable[[str], str]) -> Optional[Dict[str, Any]]:
     kind = item["type"]
     base = {"id": item["id"], "x": item["x"], "y": item["y"], "w": item["w"], "h": item["h"]}
-    if kind == "button":
-        action, target = item["action"], item["target"]
-        if action == "param":
-            param = lookup["params"].get(target)
-            if param is None or not param.get("manual") or param["type"] == "number":
-                return None
-            name = param.get("name") or param["id"]
-            sub = param.get("hotkey") or t("panel.toggle" if param["type"] == "bool" else "panel.reaction")
-            action = "toggle" if param["type"] == "bool" else "trigger"
-        elif action == "sequence":
-            sequence = lookup["sequences"].get(target)
-            if sequence is None:
-                return None
-            name, sub = sequence["name"], t("panel.sequence")
-        elif action == "event":
-            name, sub = str(target), t("panel.event")
-        else:
-            source = lookup["profiles" if action == "profile" else "sound_profiles"]
-            try:
-                profile = source.get(int(target))
-            except (TypeError, ValueError):
-                profile = None
-            if profile is None:
-                return None
-            target = profile["id"]
-            name, sub = profile["name"], t("panel.avatar" if action == "profile" else "panel.sound")
-            action = "profile" if action == "profile" else "sound"
-        widget = {**base, "kind": "button", "action": action, "target": target, "label": item["label"] or name,
-                  "sub": sub, "color": item["color"]}
-        if action in ("profile", "sound"):
-            widget["slot"] = _slot(item, context)
-            if widget["slot"] is None:
-                return None
-        return widget
-    if kind == "slider":
-        param = lookup["params"].get(item["target"])
-        if param is None or param["type"] != "number" or not param.get("manual"):
-            return None
-        return {**base, "kind": "slider", "target": param["id"], "label": item["label"] or param.get("name") or param["id"],
-                "min": param.get("min", 0), "max": param.get("max", 1), "color": item["color"]}
-    if kind == "label":
-        return {**base, "kind": "label", "text": item["text"], "align": item["align"]} if item["text"] else None
-    if kind == "chat":
-        return {**base, "kind": "chat"} if context.get("chat_enabled") else None
+    builder = _BUILDERS.get(kind) if isinstance(kind, str) else None
+    if builder is not None:
+        return builder(item, base, context, lookup, t)
     if kind in SLOT_KINDS:
-        slot = _slot(item, context)
-        if slot is None:
-            return None
-        base["slot"] = slot
-        suffix = _slot_suffix(slot, context)
-        if kind == "profiles":
-            return {**base, "kind": "chips", "action": "profile", "title": t("panel.avatar") + suffix,
-                    "items": context["profiles"]}
-        if kind == "sounds":
-            return {**base, "kind": "chips", "action": "sound", "title": t("panel.sound") + suffix,
-                    "items": context["sound_profiles"]}
-        return {**base, "kind": "avatar"}
+        return _slot_widget(kind, item, base, context, t)
     return {**base, "kind": "meter"}
+
+
+def _param_button(target: Any, lookup: Dict[str, Dict[Any, Dict[str, Any]]], t: Callable[[str], str]) -> Optional[Tuple[str, str, str, Any]]:
+    param = lookup["params"].get(target)
+    if param is None or not param.get("manual") or param["type"] == "number":
+        return None
+    name = param.get("name") or param["id"]
+    sub = param.get("hotkey") or t("panel.toggle" if param["type"] == "bool" else "panel.reaction")
+    return name, sub, "toggle" if param["type"] == "bool" else "trigger", target
+
+
+def _sequence_button(target: Any, lookup: Dict[str, Dict[Any, Dict[str, Any]]], t: Callable[[str], str]) -> Optional[Tuple[str, str, str, Any]]:
+    sequence = lookup["sequences"].get(target)
+    if sequence is None:
+        return None
+    return sequence["name"], t("panel.sequence"), "sequence", target
+
+
+def _event_button(target: Any, lookup: Dict[str, Dict[Any, Dict[str, Any]]], t: Callable[[str], str]) -> Optional[Tuple[str, str, str, Any]]:
+    return str(target), t("panel.event"), "event", target
+
+
+def _profile_button(action: str, target: Any, lookup: Dict[str, Dict[Any, Dict[str, Any]]],
+                    t: Callable[[str], str]) -> Optional[Tuple[str, str, str, Any]]:
+    source = lookup["profiles" if action == "profile" else "sound_profiles"]
+    try:
+        profile = source.get(int(target))
+    except (TypeError, ValueError):
+        profile = None
+    if profile is None:
+        return None
+    return (profile["name"], t("panel.avatar" if action == "profile" else "panel.sound"),
+            "profile" if action == "profile" else "sound", profile["id"])
+
+
+def _button_widget(item: Dict[str, Any], base: Dict[str, Any], context: Dict[str, Any],
+                   lookup: Dict[str, Dict[Any, Dict[str, Any]]], t: Callable[[str], str]) -> Optional[Dict[str, Any]]:
+    action, target = item["action"], item["target"]
+    if action == "param":
+        found = _param_button(target, lookup, t)
+    elif action == "sequence":
+        found = _sequence_button(target, lookup, t)
+    elif action == "event":
+        found = _event_button(target, lookup, t)
+    else:
+        found = _profile_button(action, target, lookup, t)
+    if found is None:
+        return None
+    name, sub, action, target = found
+    widget = {**base, "kind": "button", "action": action, "target": target, "label": item["label"] or name,
+              "sub": sub, "color": item["color"]}
+    if action in ("profile", "sound"):
+        widget["slot"] = _slot(item, context)
+        if widget["slot"] is None:
+            return None
+    return widget
+
+
+def _slider_widget(item: Dict[str, Any], base: Dict[str, Any], context: Dict[str, Any],
+                   lookup: Dict[str, Dict[Any, Dict[str, Any]]], t: Callable[[str], str]) -> Optional[Dict[str, Any]]:
+    param = lookup["params"].get(item["target"])
+    if param is None or param["type"] != "number" or not param.get("manual"):
+        return None
+    return {**base, "kind": "slider", "target": param["id"], "label": item["label"] or param.get("name") or param["id"],
+            "min": param.get("min", 0), "max": param.get("max", 1), "color": item["color"]}
+
+
+def _label_widget(item: Dict[str, Any], base: Dict[str, Any], context: Dict[str, Any],
+                  lookup: Dict[str, Dict[Any, Dict[str, Any]]], t: Callable[[str], str]) -> Optional[Dict[str, Any]]:
+    return {**base, "kind": "label", "text": item["text"], "align": item["align"]} if item["text"] else None
+
+
+def _chat_widget(item: Dict[str, Any], base: Dict[str, Any], context: Dict[str, Any],
+                 lookup: Dict[str, Dict[Any, Dict[str, Any]]], t: Callable[[str], str]) -> Optional[Dict[str, Any]]:
+    return {**base, "kind": "chat"} if context.get("chat_enabled") else None
+
+
+def _slot_widget(kind: str, item: Dict[str, Any], base: Dict[str, Any], context: Dict[str, Any],
+                 t: Callable[[str], str]) -> Optional[Dict[str, Any]]:
+    slot = _slot(item, context)
+    if slot is None:
+        return None
+    base["slot"] = slot
+    suffix = _slot_suffix(slot, context)
+    if kind == "profiles":
+        return {**base, "kind": "chips", "action": "profile", "title": t("panel.avatar") + suffix,
+                "items": context["profiles"]}
+    if kind == "sounds":
+        return {**base, "kind": "chips", "action": "sound", "title": t("panel.sound") + suffix,
+                "items": context["sound_profiles"]}
+    return {**base, "kind": "avatar"}
+
+
+_BUILDERS = {"button": _button_widget, "slider": _slider_widget, "label": _label_widget, "chat": _chat_widget}
 
 
 def _slot(item: Dict[str, Any], context: Dict[str, Any]) -> Optional[int]:
