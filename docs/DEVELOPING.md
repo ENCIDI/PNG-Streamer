@@ -24,6 +24,8 @@ To make a release, change the version in `app/version.py`. Then push a tag `vX.Y
 |---|---|
 | `app/ui` | the Qt interface: `main_window.py`, `screens/` (one file per section), `widgets/`, `i18n.py` (the Qt part of the strings) |
 | `app/ui/studio`, `app/studio` | the Studio window (Avatar, Events and Widgets modes) and the animation engine |
+| `app/ui/studio/window.py` | `StudioWindow` (setup, close, the one-window accessors `current()` and `close_current()`); its methods live in mixins: `window_menus.py` (actions and menus), `window_chrome.py` (central area, options bar, status bar), `window_workspace.py` (modes, pages, tools, dock layouts), `window_scenes.py` (open, close, save scenes), `window_layers.py` (edit, layer, key and view actions), `window_mesh.py` (mesh bar); `window_parts.py` has the constants, `Dock` and `Transport` |
+| `app/ui/studio/events_editor.py` | the Events mode: `EventsEditor`, the run log, and a re-export of every name from `events_model.py` (data and `BoardModel`), `events_items.py` (node, wire and frame items), `events_board.py` (`BoardView`), `events_library.py` (node list and templates), `events_inspector.py` (field builders) |
 | `app/modules/events` | the event bus, the node graph engine (`nodes*.py`, `canvas.py`), actions, templates |
 | `app/modules/widgets` | OBS widgets: store, animation, runtime |
 | `app/modules/tts` | chat speech: engines (`neural.py` with sherpa-onnx, OneCore, SAPI, eSpeak), the queue (`service.py`), filters, the voice list and downloads (`voices_store.py`), your own voices (`custom_voices.py`) |
