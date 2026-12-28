@@ -1,3 +1,4 @@
+import golden_events_normalize
 import golden_project_normalize
 import golden_panel_widget
 import golden_params_update
@@ -14,3 +15,7 @@ def test_panel_widget_matches_recording():
 
 def test_project_normalize_matches_recording():
     compare("project_normalize", golden_project_normalize.run())
+
+
+def test_events_normalize_matches_recording():
+    compare("events_normalize", golden_events_normalize.run())
