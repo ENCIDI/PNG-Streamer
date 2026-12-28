@@ -464,102 +464,132 @@ class TimelineView(QWidget):
         if clip is None:
             return
         menu = QMenu(self)
-        item = menus.item
-        controller = self.controller
         t = max(0.0, min(self._snap(self.t_of(point.x()), Qt.NoModifier), float(clip["duration"])))
         line = self._line_at(point.y())
         if point.y() < RULER_H:
-            menus.title(menu, cliptime.time_text(t))
-            item(menu, i18n.t("timeline.playhead_here"), lambda: controller.set_playhead(t), "play")
-            menu.addSeparator()
-            item(menu, i18n.t("timeline.work_start_here"), lambda: controller.set_work_area(start=t), shortcut="B")
-            item(menu, i18n.t("timeline.work_end_here"), lambda: controller.set_work_area(end=t), shortcut="N")
-            item(menu, i18n.t("menu.work_clear"), controller.clear_work_area, enabled=controller.work_area is not None)
-            menu.addSeparator()
-            item(menu, i18n.t("timeline.duration_here"), lambda: self.document.set(
-                ("clips", clip["id"], "duration"), max(50, int(round(t))), text="clip length"), enabled=t >= 50)
-            menu.addSeparator()
-            self._view_items(menu)
+            self._ruler_menu(menu, clip, t)
         elif point.y() < RULER_H + MARKERS_H:
-            marker = self._marker_at(point)
-            if marker is not None:
-                data = clip["markers"][marker]
-                menus.title(menu, data.get("name") or i18n.t("studio.marker"))
-                item(menu, i18n.t("timeline.playhead_to_marker"), lambda: controller.set_playhead(float(data.get("t", 0))), "play")
-                item(menu, i18n.t("studio.rename") + "…", lambda: self._rename_marker(marker), "edit")
-                fire = menu.addMenu(i18n.t("studio.marker_fire"))
-                for param in [p for p in self.document.doc["params"] if p["type"] == "trigger"]:
-                    item(fire, param["name"] or param["id"], lambda pid=param["id"]: self._marker_fire(marker, pid),
-                         checked=data.get("fire") == param["id"])
-                item(fire, i18n.t("studio.none"), lambda: self._marker_fire(marker, None), checked=not data.get("fire"))
-                menu.addSeparator()
-                item(menu, i18n.t("studio.delete"), lambda: self._delete_marker(marker), "trash", danger=True)
-            else:
-                item(menu, i18n.t("timeline.add_marker_here"), lambda: self._add_marker(t), "plus")
+            self._markers_menu(menu, clip, point, t)
         elif line is not None and point.x() < NAMES_W:
-            node_id = line["node"]
-            node = self.document.get(("nodes", node_id), {})
-            if line["kind"] == "group":
-                menus.title(menu, node.get("name") or node_id)
-                props = [track["prop"] for track in line["tracks"]]
-                item(menu, i18n.t("timeline.key_layer"), lambda: controller.add_keys(node_id, props), "key", "I",
-                     enabled=bool(props))
-                item(menu, i18n.t("timeline.select_layer_keys"), lambda: self._select_tracks(line["tracks"]))
-                menu.addSeparator()
-                folded = node_id in self.folded
-                item(menu, i18n.t("timeline.unfold" if folded else "timeline.fold"), lambda: self._fold({node_id}, not folded))
-                item(menu, i18n.t("timeline.fold_all"), lambda: self._fold(self._group_ids(), True))
-                item(menu, i18n.t("timeline.unfold_all"), lambda: self._fold(self._group_ids(), False))
-                menu.addSeparator()
-                self._add_track_menu(menu, node)
-                item(menu, i18n.t("timeline.delete_layer_tracks"), lambda: self._delete_tracks(line["tracks"]), "trash",
-                     danger=True)
-            else:
-                track = line["track"]
-                menus.title(menu, f"{node.get('name') or node_id} · {prop_label(track['prop'])}")
-                state = controller.key_state(node_id, track["prop"])
-                item(menu, i18n.t("timeline.unkey_here" if state == "key" else "timeline.key_here"),
-                     lambda: controller.toggle_key(node_id, track["prop"]), "key")
-                item(menu, i18n.t("timeline.select_track_keys"), lambda: self._select_tracks([track]))
-                menu.addSeparator()
-                item(menu, i18n.t("studio.delete_track"), lambda: self._delete_track(track), "trash", danger=True)
+            self._line_menu(menu, line)
         else:
-            key = self._key_at(point)
-            if key is not None:
-                selected = set(self.document.selected("keys"))
-                if key not in selected:
-                    selected = {key}
-                    self.document.select("keys", selected, focus=False)
-                menus.title(menu, i18n.t("timeline.keys_selected", count=len(selected)))
-                ease_menu = menu.addMenu(i18n.t("studio.ease"))
-                for name in easing.PRESET_NAMES:
-                    label = i18n.t(f"keys.ease_{name}") if name in ("linear", "hold") else name
-                    item(ease_menu, label, lambda n=name: ops.set_ease(self.document, clip["id"], selected, n))
-                item(menu, i18n.t("timeline.playhead_to_key"), lambda: controller.set_playhead(key[2]), "play")
-                menu.addSeparator()
-                item(menu, i18n.t("menu.cut"), lambda: (self._copy(), self._delete()), shortcut="Ctrl+X")
-                item(menu, i18n.t("studio.copy"), self._copy, "copy", "Ctrl+C")
-                item(menu, i18n.t("studio.paste"), lambda: self._paste_at(t), shortcut="Ctrl+V", enabled=bool(self.clipboard))
-                menu.addSeparator()
-                item(menu, i18n.t("studio.delete"), self._delete, "trash", "Del", danger=True)
-            else:
-                track = self._row_at(point.y())
-                if track is not None:
-                    item(menu, i18n.t("studio.add_key_here"), lambda: self.mouseDoubleClickEvent(_FakeEvent(point)), "key")
-                    item(menu, i18n.t("timeline.select_track_keys"), lambda: self._select_tracks([track]))
-                    menu.addSeparator()
-                item(menu, i18n.t("timeline.paste_here"), lambda: self._paste_at(t), shortcut="Ctrl+V",
-                     enabled=bool(self.clipboard))
-                item(menu, i18n.t("menu.select_all"), self._select_all, shortcut="Ctrl+A",
-                     enabled=any(tr["keys"] for tr in clip["tracks"]))
-                menu.addSeparator()
-                node_id = self.document.selected("node")
-                node = self.document.get(("nodes", node_id)) if node_id else None
-                if node:
-                    self._add_track_menu(menu, node)
-                self._view_items(menu)
+            self._area_menu(menu, clip, point, t)
         if not menu.isEmpty():
             menus.popup(menu, global_point)
+
+    def _ruler_menu(self, menu: QMenu, clip: Dict[str, Any], t: float) -> None:
+        item = menus.item
+        controller = self.controller
+        menus.title(menu, cliptime.time_text(t))
+        item(menu, i18n.t("timeline.playhead_here"), lambda: controller.set_playhead(t), "play")
+        menu.addSeparator()
+        item(menu, i18n.t("timeline.work_start_here"), lambda: controller.set_work_area(start=t), shortcut="B")
+        item(menu, i18n.t("timeline.work_end_here"), lambda: controller.set_work_area(end=t), shortcut="N")
+        item(menu, i18n.t("menu.work_clear"), controller.clear_work_area, enabled=controller.work_area is not None)
+        menu.addSeparator()
+        item(menu, i18n.t("timeline.duration_here"), lambda: self.document.set(
+            ("clips", clip["id"], "duration"), max(50, int(round(t))), text="clip length"), enabled=t >= 50)
+        menu.addSeparator()
+        self._view_items(menu)
+
+    def _markers_menu(self, menu: QMenu, clip: Dict[str, Any], point: QPointF, t: float) -> None:
+        item = menus.item
+        marker = self._marker_at(point)
+        if marker is None:
+            item(menu, i18n.t("timeline.add_marker_here"), lambda: self._add_marker(t), "plus")
+            return
+        data = clip["markers"][marker]
+        menus.title(menu, data.get("name") or i18n.t("studio.marker"))
+        item(menu, i18n.t("timeline.playhead_to_marker"), lambda: self.controller.set_playhead(float(data.get("t", 0))), "play")
+        item(menu, i18n.t("studio.rename") + "…", lambda: self._rename_marker(marker), "edit")
+        fire = menu.addMenu(i18n.t("studio.marker_fire"))
+        for param in [p for p in self.document.doc["params"] if p["type"] == "trigger"]:
+            item(fire, param["name"] or param["id"], lambda pid=param["id"]: self._marker_fire(marker, pid),
+                 checked=data.get("fire") == param["id"])
+        item(fire, i18n.t("studio.none"), lambda: self._marker_fire(marker, None), checked=not data.get("fire"))
+        menu.addSeparator()
+        item(menu, i18n.t("studio.delete"), lambda: self._delete_marker(marker), "trash", danger=True)
+
+    def _line_menu(self, menu: QMenu, line: Dict[str, Any]) -> None:
+        node_id = line["node"]
+        node = self.document.get(("nodes", node_id), {})
+        if line["kind"] == "group":
+            self._layer_menu(menu, line, node_id, node)
+        else:
+            self._property_menu(menu, line["track"], node_id, node)
+
+    def _layer_menu(self, menu: QMenu, line: Dict[str, Any], node_id: str, node: Dict[str, Any]) -> None:
+        item = menus.item
+        controller = self.controller
+        menus.title(menu, node.get("name") or node_id)
+        props = [track["prop"] for track in line["tracks"]]
+        item(menu, i18n.t("timeline.key_layer"), lambda: controller.add_keys(node_id, props), "key", "I",
+             enabled=bool(props))
+        item(menu, i18n.t("timeline.select_layer_keys"), lambda: self._select_tracks(line["tracks"]))
+        menu.addSeparator()
+        folded = node_id in self.folded
+        item(menu, i18n.t("timeline.unfold" if folded else "timeline.fold"), lambda: self._fold({node_id}, not folded))
+        item(menu, i18n.t("timeline.fold_all"), lambda: self._fold(self._group_ids(), True))
+        item(menu, i18n.t("timeline.unfold_all"), lambda: self._fold(self._group_ids(), False))
+        menu.addSeparator()
+        self._add_track_menu(menu, node)
+        item(menu, i18n.t("timeline.delete_layer_tracks"), lambda: self._delete_tracks(line["tracks"]), "trash",
+             danger=True)
+
+    def _property_menu(self, menu: QMenu, track: Dict[str, Any], node_id: str, node: Dict[str, Any]) -> None:
+        item = menus.item
+        controller = self.controller
+        menus.title(menu, f"{node.get('name') or node_id} · {prop_label(track['prop'])}")
+        state = controller.key_state(node_id, track["prop"])
+        item(menu, i18n.t("timeline.unkey_here" if state == "key" else "timeline.key_here"),
+             lambda: controller.toggle_key(node_id, track["prop"]), "key")
+        item(menu, i18n.t("timeline.select_track_keys"), lambda: self._select_tracks([track]))
+        menu.addSeparator()
+        item(menu, i18n.t("studio.delete_track"), lambda: self._delete_track(track), "trash", danger=True)
+
+    def _area_menu(self, menu: QMenu, clip: Dict[str, Any], point: QPointF, t: float) -> None:
+        key = self._key_at(point)
+        if key is not None:
+            self._key_menu(menu, clip, key, t)
+        else:
+            self._empty_menu(menu, clip, point, t)
+
+    def _key_menu(self, menu: QMenu, clip: Dict[str, Any], key: Tuple[str, str, float], t: float) -> None:
+        item = menus.item
+        selected = set(self.document.selected("keys"))
+        if key not in selected:
+            selected = {key}
+            self.document.select("keys", selected, focus=False)
+        menus.title(menu, i18n.t("timeline.keys_selected", count=len(selected)))
+        ease_menu = menu.addMenu(i18n.t("studio.ease"))
+        for name in easing.PRESET_NAMES:
+            label = i18n.t(f"keys.ease_{name}") if name in ("linear", "hold") else name
+            item(ease_menu, label, lambda n=name: ops.set_ease(self.document, clip["id"], selected, n))
+        item(menu, i18n.t("timeline.playhead_to_key"), lambda: self.controller.set_playhead(key[2]), "play")
+        menu.addSeparator()
+        item(menu, i18n.t("menu.cut"), lambda: (self._copy(), self._delete()), shortcut="Ctrl+X")
+        item(menu, i18n.t("studio.copy"), self._copy, "copy", "Ctrl+C")
+        item(menu, i18n.t("studio.paste"), lambda: self._paste_at(t), shortcut="Ctrl+V", enabled=bool(self.clipboard))
+        menu.addSeparator()
+        item(menu, i18n.t("studio.delete"), self._delete, "trash", "Del", danger=True)
+
+    def _empty_menu(self, menu: QMenu, clip: Dict[str, Any], point: QPointF, t: float) -> None:
+        item = menus.item
+        track = self._row_at(point.y())
+        if track is not None:
+            item(menu, i18n.t("studio.add_key_here"), lambda: self.mouseDoubleClickEvent(_FakeEvent(point)), "key")
+            item(menu, i18n.t("timeline.select_track_keys"), lambda: self._select_tracks([track]))
+            menu.addSeparator()
+        item(menu, i18n.t("timeline.paste_here"), lambda: self._paste_at(t), shortcut="Ctrl+V",
+             enabled=bool(self.clipboard))
+        item(menu, i18n.t("menu.select_all"), self._select_all, shortcut="Ctrl+A",
+             enabled=any(tr["keys"] for tr in clip["tracks"]))
+        menu.addSeparator()
+        node_id = self.document.selected("node")
+        node = self.document.get(("nodes", node_id)) if node_id else None
+        if node:
+            self._add_track_menu(menu, node)
+        self._view_items(menu)
 
     def _view_items(self, menu: QMenu) -> None:
         menus.item(menu, i18n.t("timeline.fit"), lambda: self.panel.view_fit() if self.panel else None, "fit")
