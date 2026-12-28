@@ -103,6 +103,8 @@
  "images.add_frame": "Dodaj klatkę",
  "images.blink": "Mruganie",
  "images.blink_duration": "Czas trwania, ms",
+ "images.release_delay": "Opóźnienie przed obniżeniem, ms",
+ "images.release_delay_hint": "Awatar przechodzi na niższą klatkę dopiero wtedy, gdy głośność pozostaje poniżej poziomu bieżącej klatki przez ten czas. Dzięki temu awatar nie skacze między klatkami w przerwach mowy. 0 wyłącza opóźnienie.",
  "images.blink_hint": "Losowy odstęp między mrugnięciami i czas trwania mrugnięcia.",
  "images.blink_image": "Podczas mrugania",
  "images.blink_max": "Odstęp do, ms",

@@ -103,6 +103,8 @@
  "images.add_frame": "Añadir fotograma",
  "images.blink": "Parpadeo",
  "images.blink_duration": "Duración, ms",
+ "images.release_delay": "Retraso antes de bajar, ms",
+ "images.release_delay_hint": "El avatar pasa a un fotograma inferior solo si el volumen queda por debajo del nivel del fotograma actual durante este tiempo. Así el avatar no salta entre fotogramas en las pausas del habla. 0 desactiva el retraso.",
  "images.blink_hint": "Intervalo aleatorio entre parpadeos y cuánto dura un parpadeo.",
  "images.blink_image": "Al parpadear",
  "images.blink_max": "Intervalo hasta, ms",

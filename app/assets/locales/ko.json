@@ -103,6 +103,8 @@
  "images.add_frame": "프레임 추가",
  "images.blink": "깜빡임",
  "images.blink_duration": "지속 시간, ms",
+ "images.release_delay": "낮추기 전 지연, ms",
+ "images.release_delay_hint": "음량이 이 시간 동안 현재 프레임의 수준보다 낮게 유지될 때만 아바타가 더 낮은 프레임으로 바뀝니다. 말 사이의 쉬는 구간에서 아바타가 프레임 사이를 오가지 않습니다. 0이면 지연이 꺼집니다.",
  "images.blink_hint": "깜빡임 사이의 무작위 간격과 깜빡임 지속 시간.",
  "images.blink_image": "깜빡일 때",
  "images.blink_max": "간격 최대, ms",

@@ -7,6 +7,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app import features, paths
 from app.modules import chat_style, logging_manager as logm
+from app.modules.numbers import clamp
 from app.modules.fileio import merge_defaults, retry_locked, write_json_atomic
 
 
@@ -99,6 +100,7 @@ SIMPLE_PROFILE_TEMPLATE: Dict[str, Any] = {
         "duration-ms": 100,
     },
     "blink-images": [],
+    "release-delay-ms": 150,
     "output": {"anchor": "bottom", "scale": 1.0, "x": 0.0, "y": 0.0, "flip": False},
     "bindings": {},
 }
@@ -124,6 +126,7 @@ def normalize_image_profile(profile: Dict[str, Any]) -> Dict[str, Any]:
     if profile.get("mode") != "advanced" or not profile.get("avatar"):
         profile["mode"] = "simple"
     result = merge_defaults(SIMPLE_PROFILE_TEMPLATE, profile)
+    result["release-delay-ms"] = clamp(result.get("release-delay-ms"), 0, 2000, 150, integer=True)
     if result["mode"] == "simple" and not result.get("avatar"):
         result.pop("avatar", None)
     from app.modules.output import normalize_output

@@ -103,6 +103,8 @@
  "images.add_frame": "Ajouter une image",
  "images.blink": "Clignement",
  "images.blink_duration": "Durée, ms",
+ "images.release_delay": "Délai avant la descente, ms",
+ "images.release_delay_hint": "L'avatar passe à une image inférieure seulement si le volume reste sous le niveau de l'image actuelle pendant ce temps. Ainsi l'avatar ne saute pas entre les images pendant les pauses de la parole. 0 désactive le délai.",
  "images.blink_hint": "Intervalle aléatoire entre les clignements et durée d'un clignement.",
  "images.blink_image": "Pendant le clignement",
  "images.blink_max": "Intervalle max, ms",

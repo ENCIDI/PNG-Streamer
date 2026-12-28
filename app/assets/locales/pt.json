@@ -103,6 +103,8 @@
  "images.add_frame": "Adicionar quadro",
  "images.blink": "Piscar",
  "images.blink_duration": "Duração, ms",
+ "images.release_delay": "Atraso antes de baixar, ms",
+ "images.release_delay_hint": "O avatar passa para um quadro inferior só quando o volume fica abaixo do nível do quadro atual durante este tempo. Assim o avatar não salta entre quadros nas pausas da fala. 0 desativa o atraso.",
  "images.blink_hint": "Intervalo aleatório entre piscadas e quanto tempo dura cada piscada.",
  "images.blink_image": "Ao piscar",
  "images.blink_max": "Intervalo até, ms",

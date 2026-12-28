@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app import features, paths
 from app.modules import audio_manager as am, storage_manager as sm
+from app.modules.numbers import clamp
 
 
 _BLINK_LOCK = threading.Lock()
@@ -208,6 +209,48 @@ def _pick_image_entry(profile: Dict[str, Any], volume: float) -> Optional[Dict[s
     return selected
 
 
+RELEASE_DELAY_DEFAULT_MS = 150
+RELEASE_IDLE_RESET_S = 1.0
+_HOLDS: Dict[Any, Dict[str, Any]] = {}
+_HOLD_LOCK = threading.Lock()
+
+
+def release_delay_ms(profile: Optional[Dict[str, Any]]) -> int:
+    value = profile.get("release-delay-ms", RELEASE_DELAY_DEFAULT_MS) if profile else RELEASE_DELAY_DEFAULT_MS
+    return int(clamp(value, 0, 2000, RELEASE_DELAY_DEFAULT_MS, integer=True))
+
+
+def reset_holds() -> None:
+    with _HOLD_LOCK:
+        _HOLDS.clear()
+
+
+def _held_entry(profile: Dict[str, Any], volume: float, slot: Any) -> Optional[Dict[str, Any]]:
+    """The frame for this volume, but a lower frame is shown only after the volume stayed below the
+    current frame for the profile's release delay. Going up is immediate."""
+    images = sorted(_normalize_images(profile.get("images", [])), key=lambda item: item.get("volume-level", 0))
+    target = _pick_image_entry(profile, volume)
+    delay = release_delay_ms(profile) / 1000.0
+    if target is None or not images:
+        return target
+    target_index = next((i for i, image in enumerate(images) if image == target), 0)
+    signature = (profile.get("id"), tuple(image.get("volume-level", 0) for image in images))
+    now = time.monotonic()
+    with _HOLD_LOCK:
+        hold = _HOLDS.setdefault(slot, {"signature": None, "index": 0, "since": None, "seen": 0.0})
+        stale = now - hold["seen"] > RELEASE_IDLE_RESET_S
+        hold["seen"] = now
+        if delay <= 0 or stale or signature != hold["signature"] or target_index >= hold["index"]:
+            hold.update(signature=signature, index=target_index, since=None)
+            return images[target_index]
+        if hold["since"] is None:
+            hold["since"] = now
+        if now - hold["since"] >= delay:
+            hold.update(index=target_index, since=None)
+            return images[target_index]
+        return images[min(hold["index"], len(images) - 1)]
+
+
 def sorted_frames(profile: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Frames of a simple profile ordered by threshold."""
     return sorted(_normalize_images(profile.get("images", [])), key=lambda item: item.get("volume-level", 0))
@@ -326,7 +369,7 @@ def compute_state(volume: Optional[float] = None, profile: Optional[Dict[str, An
     if profile is None or is_advanced(profile):
         return state
     frames = sorted_frames(profile)
-    selected = _pick_image_entry(profile, current_volume)
+    selected = _held_entry(profile, current_volume, slot)
     if selected is None:
         return state
     index = next((i for i, frame in enumerate(frames) if frame == selected), 0)

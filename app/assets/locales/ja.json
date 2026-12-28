@@ -103,6 +103,8 @@
  "images.add_frame": "フレームを追加",
  "images.blink": "まばたき",
  "images.blink_duration": "長さ(ms)",
+ "images.release_delay": "下げるまでの遅延(ms)",
+ "images.release_delay_hint": "音量がこの時間だけ現在のフレームのレベルを下回り続けたときにだけ、アバターは下のフレームに切り替わります。これにより、話の合間にアバターがフレーム間を飛び回りません。0 で遅延を無効にします。",
  "images.blink_hint": "まばたきの間隔(ランダム)と、まばたき 1 回の長さ。",
  "images.blink_image": "まばたき中",
  "images.blink_max": "間隔の最大(ms)",

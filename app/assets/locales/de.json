@@ -103,6 +103,8 @@
  "images.add_frame": "Bild hinzufügen",
  "images.blink": "Blinzeln",
  "images.blink_duration": "Dauer, ms",
+ "images.release_delay": "Verzögerung vor dem Absenken, ms",
+ "images.release_delay_hint": "Der Avatar wechselt erst zu einem niedrigeren Bild, wenn die Lautstärke so lange unter der Stufe des aktuellen Bildes bleibt. So springt der Avatar in Sprechpausen nicht zwischen den Bildern. 0 schaltet die Verzögerung aus.",
  "images.blink_hint": "Zufälliger Abstand zwischen dem Blinzeln und wie lange ein Blinzeln dauert.",
  "images.blink_image": "Beim Blinzeln",
  "images.blink_max": "Abstand bis, ms",

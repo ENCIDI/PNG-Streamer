@@ -103,6 +103,8 @@
  "images.add_frame": "Aggiungi fotogramma",
  "images.blink": "Battito di ciglia",
  "images.blink_duration": "Durata, ms",
+ "images.release_delay": "Ritardo prima di scendere, ms",
+ "images.release_delay_hint": "L'avatar passa a un fotogramma inferiore solo se il volume resta sotto il livello del fotogramma attuale per questo tempo. Così l'avatar non salta tra i fotogrammi nelle pause del parlato. 0 disattiva il ritardo.",
  "images.blink_hint": "Intervallo casuale tra un battito e l'altro e quanto dura un battito.",
  "images.blink_image": "Durante il battito",
  "images.blink_max": "Intervallo fino a, ms",

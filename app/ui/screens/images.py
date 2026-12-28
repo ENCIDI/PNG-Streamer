@@ -242,6 +242,14 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         self.frames_card.body.addWidget(self.add_button, 0, Qt.AlignLeft)
         self.drop_hint = muted("", "faint")
         self.frames_card.body.addWidget(self.drop_hint)
+        self.release_label = muted("", "faint")
+        self.release_delay = number_field(0, 2000, 50)
+        self.release_delay.valueChanged.connect(self._changed)
+        release_row = QHBoxLayout()
+        release_row.addWidget(self.release_label)
+        release_row.addWidget(self.release_delay)
+        release_row.addStretch(1)
+        self.frames_card.body.addLayout(release_row)
         self.simple_layout.addWidget(self.frames_card)
 
         self.blink_card = Card()
@@ -288,6 +296,7 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
             "images": [{"id": 0, "path-to-image": first, "volume-level": 0, "shake-level": 0}] if first else [],
             "blink": dict(sm.SIMPLE_PROFILE_TEMPLATE["blink"]),
             "blink-images": [],
+            "release-delay-ms": sm.SIMPLE_PROFILE_TEMPLATE["release-delay-ms"],
         }
 
     def load_editor(self, profile: Dict[str, Any]) -> None:
@@ -313,6 +322,7 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         self.blink_min.setValue(min_ms)
         self.blink_max.setValue(max_ms)
         self.blink_duration.setValue(duration_ms)
+        self.release_delay.setValue(lm.release_delay_ms(profile))
         self._bindings = dict(profile.get("bindings") or {})
         self.output_card.set_value(profile.get("output"))
         self._renumber()
@@ -337,6 +347,7 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
             "mode": self._mode,
             "images": images,
             "blink-images": blink_images,
+            "release-delay-ms": self.release_delay.value(),
             "blink": {
                 "interval-min-ms": self.blink_min.value(),
                 "interval-max-ms": self.blink_max.value(),
@@ -582,6 +593,9 @@ class ImagesScreen(AdvancedMixin, ProfileScreen):
         self.add_button.setText(" " + i18n.t("images.add_frame"))
         self.empty_label.setText(i18n.t("images.drop_hint"))
         self.drop_hint.setText(i18n.t("images.drop_hint"))
+        self.release_label.setText(i18n.t("images.release_delay"))
+        self.release_delay.setToolTip(i18n.t("images.release_delay_hint"))
+        self.release_label.setToolTip(i18n.t("images.release_delay_hint"))
         self.blink_card.set_title(i18n.t("images.blink"))
         self.blink_hint.setText(i18n.t("images.blink_hint"))
         for label, key in zip(self.blink_labels, ("images.blink_min", "images.blink_max", "images.blink_duration")):

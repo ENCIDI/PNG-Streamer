@@ -103,6 +103,8 @@
  "images.add_frame": "Kare ekle",
  "images.blink": "Göz kırpma",
  "images.blink_duration": "Süre, ms",
+ "images.release_delay": "Düşürmeden önce gecikme, ms",
+ "images.release_delay_hint": "Ses düzeyi bu süre boyunca mevcut karenin düzeyinin altında kalırsa avatar daha alçak bir kareye geçer. Böylece avatar konuşma aralarında kareler arasında zıplamaz. 0 gecikmeyi kapatır.",
  "images.blink_hint": "Göz kırpmalar arasındaki rastgele aralık ve bir kırpmanın ne kadar sürdüğü.",
  "images.blink_image": "Göz kırparken",
  "images.blink_max": "Aralık en çok, ms",

@@ -103,6 +103,8 @@
  "images.add_frame": "添加帧",
  "images.blink": "眨眼",
  "images.blink_duration": "时长，ms",
+ "images.release_delay": "降低前的延迟，ms",
+ "images.release_delay_hint": "只有当音量在这段时间内一直低于当前帧的等级时，头像才会切换到更低的帧。这样头像不会在说话的停顿中来回跳帧。0 表示关闭延迟。",
  "images.blink_hint": "两次眨眼之间的随机间隔，以及每次眨眼持续的时间。",
  "images.blink_image": "眨眼时",
  "images.blink_max": "间隔上限，ms",
