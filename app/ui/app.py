@@ -22,7 +22,7 @@ from app.modules.tts.service import speaker as tts_speaker
 from app.modules.twitch.account import account as twitch_account
 from app.modules import slots
 from app.modules.studio_bridge import service as avatar_service, stop_all as stop_all_avatars
-from app.ui import i18n, linux_setup, theme
+from app.ui import i18n, linux_setup, theme, wheel_guard
 from app.ui.hotkeys import HotkeyManager
 from app.ui.main_window import MainWindow, app_icon
 from app.ui.onboarding import OnboardingDialog
@@ -369,6 +369,7 @@ def run(argv: Optional[List[str]] = None) -> int:
     qt_app.setQuitOnLastWindowClosed(False)
     qt_app.setWindowIcon(app_icon())
     theme.apply(qt_app)
+    wheel_guard.install(qt_app)
     _capture_qt_messages()
 
     if not self_test and linux_setup.needed() and linux_setup.run():
